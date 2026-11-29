@@ -411,32 +411,30 @@ def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=
     (raw / '00000.xml').write_text(xml, encoding='utf-8')
     root = ET.fromstring(xml)
     context = read_review_context(root, kind)
-    detail_state = None
+    detail_seen, no_review_entry_marker = False, None
     if state['arrived']:
         reason, arrival_reason = 'target_scanned', None
     else:
         # 2.9.2 没认出点评页也照样落报告：这是可数的未知布局，不是「没跑过」。
         reason, arrival_reason = 'arrival_failed', state['reason']
-        # 2.9.2.1 停在景点详情页但页面上根本没有点评入口（例如「暂无评分」）时，
-        #         这既不是未知布局也不是失败：平台就是没有可采的点评。
-        if allow_detail_probe:
+        if allow_detail_probe and kind == 'sight':
+            from sight_snapshot import parse_sight_snapshot, sight_detail_without_reviews
+
             try:
-                from sight_snapshot import parse_sight_snapshot, sight_detail_without_reviews
-                detail_state = parse_sight_snapshot(xml, place)
+                no_reviews = sight_detail_without_reviews(xml, place)
+                if no_reviews is not None:
+                    no_review_entry_marker = no_reviews['marker']
+                    reason, arrival_reason = 'no_review_entry', None
+                else:
+                    parse_sight_snapshot(xml, place)
+                detail_seen = True
             except (ValueError, ET.ParseError):
-                # 2.9.2.2 只有标题 + 「暂无评分」的简化详情页解析不了，但那同样说明没有点评。
-                try:
-                    detail_state = sight_detail_without_reviews(xml, place)
-                except (ValueError, ET.ParseError):
-                    detail_state = None
-            if detail_state is not None and (detail_state.get('status') == 'no_reviews'
-                                             or not detail_state.get('review_display')):
-                reason, arrival_reason = 'no_review_entry', None
+                pass
     report = {'kind': kind, 'place': place, 'count': 0, 'screens': 1, 'reason': reason,
-              'error': '' if state['arrived'] else ARRIVAL_HINT.get(state['reason'], '未识别为评论页面'),
+              'error': ARRIVAL_HINT.get(state['reason'], '未识别为评论页面') if reason == 'arrival_failed' else '',
               'arrival_reason': arrival_reason, 'run_id': run_id, 'target_scope': 'target_only',
               # 2.9.3 详情页读到了但页面没有点评入口：留证据，别和「未知布局」混为一谈。
-              'detail_seen': detail_state is not None,
+              'detail_seen': detail_seen,
               'review_entry_missing': reason == 'no_review_entry',
               'complete': False,
               # 2.9.3 身份没核对上时绝不记数字：屏幕可能停在别的对象上，
@@ -446,6 +444,8 @@ def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=
                                     'scope': 'current_run_ui_controls_only'} if state['arrived'] else None),
               'limitations': ['只读取屏幕上可见的「全部」计数，不采点评',
                               '页面不会把页签标注为已选中，此处只记录看到的数字']}
+    if no_review_entry_marker is not None:
+        report['no_review_entry_marker'] = no_review_entry_marker
     if object_id is not None:
         report.update(object_id=str(object_id), identity_source=identity_source, identity_id_verified=False)
     temporary = folder / f'report-{run_id}.json.{uuid.uuid4().hex}.tmp'
@@ -459,16 +459,9 @@ def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=
 
 
 def progress_reason(unchanged, empty, no_new, passed_known=True):
-    # /* ===== 步骤3.2.1：把「跑不动」拆成两种；数据源：连续计数；操作：1) 屏幕没变=卡住 2) 有推进但没新点评=到顶 ===== */
-    # 3.2.1.1 实测：汉拿山温泉列表能一直滑（每屏都有内容），但 55 个作者之后全是见过的，
-    #         而页面「全部」写 520——这是通道到顶，不是「卡住」，两者的后续动作完全不同。
-    # 3.2.1.2 但续采是从列表顶部开始的：已采 119 条时，前几屏必然是旧数据。
-    #         只有「本次已读到的点评数达到开始前的已采数」（= 越过了已知区），
-    #         连读 6 屏没有新增才能说明这一侧到底；否则只是还没滑过旧数据。
-    if unchanged >= 5 or empty >= 15:
+    # 重复屏和空屏只能说明采集暂未推进。推进后仍读到重复点评也不能证明列表到底。
+    if unchanged >= 5 or empty >= 15 or (empty == 0 and no_new >= 6 and passed_known):
         return 'stalled_unverified'
-    if no_new >= 6 and passed_known:
-        return 'source_capped'
     return None
 
 
@@ -527,10 +520,9 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     observed_keys = {} if scoped else None
     reason, error, unchanged, empty, screens = 'screen_budget_reached', '', 0, 0, 0
     no_new = 0
-    # 本次运行读到的点评（用来判断是否已经滑过「已采区域」）。
-    seen_this_run = set()
     arrival_state = None
     initial = store.count() if scoped else store.count(kind, place)
+    passed_known = not scoped or initial == 0
     total = initial
     previous = None
     track_review_motion = scoped and kind == 'sight'
@@ -686,22 +678,16 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             total = store.count() if scoped else store.count(kind, place)
             read_status = f'；本次读到 {len(observed_keys)} 条不同点评' if refresh else ''
             progress(f'已读取 {screens} 屏；本对象累计 {total} 条；本次新增 {total - initial} 条{read_status}')
-            # 3.2 页面不变、无卡片、以及「有推进但没新点评」分别计数：
-            #     前两者是卡住，后者是这一侧列表到底了，不能混成一个原因。
+            # 3.2 页面不变、空屏和越过旧记录后的重复屏分别统计。
             signature = tuple(texts)
             unchanged = unchanged + 1 if signature == previous else 0
             previous = signature
             empty = empty + 1 if not rows else 0
-            progressed = (len(observed_keys) if refresh else total) > previous_total
-            no_new = 0 if progressed else no_new + 1
-            previous_total = len(observed_keys) if refresh else total
-            # 3.2.2 续采从顶部开始：先滑过已采的旧点评，才谈得上「到头」。
-            #       旧入口（非 scoped 的 Store）没有 review_key，保持原有判定。
-            key_of = getattr(store, 'review_key', None)
-            if key_of is not None:
-                seen_this_run.update(key_of(row) for row in rows)
-                passed_known = len(seen_this_run) >= initial
-            else:
+            progressed = len(observed_keys) > previous_read_count if refresh else total > previous_total
+            no_new = no_new + 1 if passed_known and rows and not progressed else 0
+            # 已读点评使用数据库规范指纹，包含本次新增。与累计量对齐才说明也读过所有旧点评。
+            # 读到最后一条旧点评的这一屏仍属于旧区，不计入其后的重复屏。
+            if scoped and len(observed_keys) >= total:
                 passed_known = True
             stop_reason = progress_reason(unchanged, empty, no_new, passed_known)
             if stop_reason is not None:

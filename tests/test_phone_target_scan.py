@@ -5,9 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 from coverage_audit import write_coverage_audit
 from runner import Adb, scan_phone_target
+from sight_snapshot import parse_sight_snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +17,42 @@ FIXTURE = Path(__file__).parent / 'fixtures' / 'sight-review-live-yungang.xml'
 
 
 class ScanPhoneTargetTests(unittest.TestCase):
+    def test_only_explicit_matching_detail_marker_can_show_no_review_entry(self):
+        xml = FIXTURE.with_name('sight-detail-no-reviews.xml').read_text('utf-8')
+        with tempfile.TemporaryDirectory() as folder:
+            adb = Adb('adb', 'test')
+            with patch('runner.time.sleep'), patch.object(adb, 'ensure_foreground'), \
+                    patch.object(adb, 'snapshot', return_value=xml):
+                report = scan_phone_target(adb, 'sight', '长白山大峡谷漂流', folder,
+                                           object_id='123', allow_detail_probe=True)
+                wrong = scan_phone_target(adb, 'sight', '其他景点', folder,
+                                          object_id='456', allow_detail_probe=True)
+            self.assertEqual(report['reason'], 'no_review_entry')
+            self.assertTrue(report['review_entry_missing'])
+            self.assertTrue(report['detail_seen'])
+            self.assertEqual(report['no_review_entry_marker'], '暂无评分')
+            persisted = json.loads(next(Path(folder).glob(f"report-{report['run_id']}.json")).read_text('utf-8'))
+            self.assertEqual(persisted['no_review_entry_marker'], '暂无评分')
+            self.assertEqual(wrong['reason'], 'arrival_failed')
+            self.assertNotIn('no_review_entry_marker', wrong)
+
+    def test_detail_with_missing_review_count_is_unverified(self):
+        xml = FIXTURE.with_name('sight-review-nav-detail.xml').read_text('utf-8')
+        root = ET.fromstring(xml)
+        next(node for node in root.iter('node') if node.get('text') == '1099条点评').set('text', '')
+        detail = ET.tostring(root, encoding='unicode')
+        self.assertNotIn('review_display', parse_sight_snapshot(detail, '长白山西景区'))
+        with tempfile.TemporaryDirectory() as folder:
+            adb = Adb('adb', 'test')
+            with patch('runner.time.sleep'), patch.object(adb, 'ensure_foreground'), \
+                    patch.object(adb, 'snapshot', return_value=detail):
+                report = scan_phone_target(adb, 'sight', '长白山西景区', folder,
+                                           object_id='123', allow_detail_probe=True)
+            self.assertEqual(report['reason'], 'arrival_failed')
+            self.assertTrue(report['detail_seen'])
+            self.assertFalse(report['review_entry_missing'])
+            self.assertNotIn('no_review_entry_marker', report)
+
     def test_scan_writes_report_with_all_count(self):
         # /* ===== 步骤1：只读全部计数；数据源：真实点评页样本；操作：1) 落报告 2) 不采点评 ===== */
         logger.info('开始全部计数扫描测试')
