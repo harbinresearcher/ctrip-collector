@@ -3,7 +3,6 @@ import io
 import json
 import logging
 import tempfile
-import time
 import threading
 import unittest
 from pathlib import Path
@@ -12,7 +11,7 @@ from urllib.error import HTTPError, URLError
 
 from coverage_audit import write_coverage_audit
 from drive import drive_rounds
-from gap_collect import collect_gaps, gap_candidates
+from gap_collect import blocked_signal, collect_gaps, gap_candidates
 from network import blocked_status, collect_network, is_blocked, load_target
 
 logger = logging.getLogger(__name__)
@@ -139,24 +138,24 @@ class BlockedCircuitTests(unittest.TestCase):
                 elif identity == 2:
                     second = url
             seen = []
-            release = threading.Event()
-            # 3.2.1 非被拦对象先挂住，保证「被拦结果先被观察到」是确定的，不靠线程启动顺序。
-            #       没有这一步，瞬间返回的假采集会让 3、4 号在观察之前就发请求（测试会抖动）。
-            def delayed_release():
-                time.sleep(0.2)
-                release.set()
+            observed_block = threading.Event()
 
-            timer = threading.Thread(target=delayed_release, daemon=True)
-            timer.start()
+            def observe_dispatcher_result(result):
+                signal = blocked_signal(result)
+                if signal is not None:
+                    observed_block.set()
+                return signal
 
             def collector(url, output, limit, stop, emit):
                 seen.append(url)
                 if url == first:
                     return blocked_result()
-                release.wait(5)
+                if not observed_block.wait(5):
+                    raise AssertionError('dispatch did not observe the in-flight block')
                 return {'reason': 'target_reached', 'error': '', 'export_error': '', 'complete': False}
 
-            report = collect_gaps(folder, 5, gap_limit=4, workers=2, collector=collector)
+            with patch('gap_collect.blocked_signal', side_effect=observe_dispatcher_result):
+                report = collect_gaps(folder, 5, gap_limit=4, workers=2, collector=collector)
             self.assertEqual(report['reason'], 'blocked')
             # 3.2.2 被拦结果被观察到之后，排队的 3、4 号不再提交；此时在途的只有 1、2 号。
             self.assertTrue(set(seen) <= {first, second}, seen)
