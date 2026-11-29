@@ -56,7 +56,7 @@ def wait_for(device, stop, find, message, *, loading=None, reads=None):
     # 1.3.1 reads 用于「网络查询类」等待（如搜索结果）：默认窗口约 5 秒，
     #       小景点的查询经常比这个大景点慢，用默认窗口会误判成「搜不到」。
     max_reads = reads or (LOADING_READS if loading else STANDARD_READS)
-    transition_reads = 0
+    load_in_progress = False
     for attempt in range(1, max_reads + 1):
         still_loading = False
         try:
@@ -69,12 +69,12 @@ def wait_for(device, stop, find, message, *, loading=None, reads=None):
                 return result
             if loading is not None and loading(root):
                 still_loading = True
-                transition_reads = 2
-            elif transition_reads and blank_app_page(root):
+                load_in_progress = True
+            elif load_in_progress and blank_app_page(root):
+                # The detail page can show empty content for several reads after its loader disappears.
                 still_loading = True
-                transition_reads -= 1
             else:
-                transition_reads = 0
+                load_in_progress = False
         # 显式指定 reads 时使用调用方的等待窗口。
         if attempt == max_reads or (reads is None and attempt >= STANDARD_READS and not still_loading):
             break
@@ -271,7 +271,7 @@ def reviews_ready(root, name):
 def blank_app_page(root):
     window = root.find('node')
     return (window is not None and window.get('package') == APP
-            and not any(text(node) or node.get('content-desc', '').strip() for node in app_nodes(root)))
+            and not any(text(node) or node.get('content-desc', '').strip() for node in root.iter('node')))
 
 
 def open_sight_reviews(device, name, address, stop, *, allow_search=False, require_address_search=False):

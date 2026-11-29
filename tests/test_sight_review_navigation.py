@@ -7,7 +7,14 @@ from xml.etree import ElementTree as ET
 
 from runner import AndroidReadinessError, sight_screen_title
 from sight_snapshot import parse_sight_snapshot
-from sight_review_navigation import detail_review_entry, matching_sight_result, open_sight_reviews, return_from_sight_reviews
+from sight_review_navigation import (
+    LOADING_READS,
+    STANDARD_READS,
+    detail_review_entry,
+    matching_sight_result,
+    open_sight_reviews,
+    return_from_sight_reviews,
+)
 
 
 FIXTURES = Path(__file__).parent / 'fixtures'
@@ -98,7 +105,8 @@ class SightReviewNavigationTests(unittest.TestCase):
         device = NavigationDevice()
         loading = (FIXTURES / 'sight-review-nav-loading.xml').read_text('utf-8')
         transition = (FIXTURES / 'sight-review-nav-transition.xml').read_text('utf-8')
-        pending_frames = iter([loading] * 14 + [transition])
+        # The archived app trace showed 18 loader frames followed by three empty content frames.
+        pending_frames = iter([loading] * 18 + [transition] * 3)
         original_snapshot = device.snapshot
 
         def snapshot():
@@ -111,12 +119,53 @@ class SightReviewNavigationTests(unittest.TestCase):
         self.assertEqual(device.actions[-1], ('detail', (236, 1107)))
 
     def test_loading_page_never_repeats_the_search_tap_when_it_stalls(self):
-        device = NavigationDevice()
-        device.frames['detail'] = (FIXTURES / 'sight-review-nav-loading.xml').read_text('utf-8')
-        with self.assertRaisesRegex(RuntimeError, '景点详情或点评'):
-            open_sight_reviews(device, NAME, ADDRESS, FastStop())
-        self.assertEqual(device.actions[-1], ('filled', (472, 317)))
-        self.assertEqual(len(device.actions), 3)
+        loading = (FIXTURES / 'sight-review-nav-loading.xml').read_text('utf-8')
+        transition = (FIXTURES / 'sight-review-nav-transition.xml').read_text('utf-8')
+        for last_frame in (loading, transition):
+            with self.subTest(emptied=last_frame == transition):
+                device = NavigationDevice()
+                detail_frames = iter([loading] + [last_frame] * LOADING_READS)
+                original_snapshot = device.snapshot
+                detail_reads = 0
+
+                def snapshot():
+                    nonlocal detail_reads
+                    if device.screen == 'detail':
+                        detail_reads += 1
+                        return next(detail_frames)
+                    return original_snapshot()
+
+                with patch.object(device, 'snapshot', side_effect=snapshot):
+                    with self.assertRaisesRegex(RuntimeError, '景点详情或点评'):
+                        open_sight_reviews(device, NAME, ADDRESS, FastStop())
+                self.assertEqual(detail_reads, LOADING_READS)
+                self.assertEqual(device.actions[-1], ('filled', (472, 317)))
+                self.assertEqual(len(device.actions), 3)
+
+    def test_stops_when_a_visible_message_replaces_the_detail_loader(self):
+        loading = (FIXTURES / 'sight-review-nav-loading.xml').read_text('utf-8')
+        transition = (FIXTURES / 'sight-review-nav-transition.xml').read_text('utf-8')
+        for package, message, error, pattern in (
+            ('ctrip.android.view', '服务暂不可用', RuntimeError, '景点详情或点评'),
+            ('ctrip.android.view', '请先登录', ValueError, '登录或验证'),
+            ('com.android.permissioncontroller', '需要 Android 权限', RuntimeError, '景点详情或点评'),
+        ):
+            with self.subTest(message=message):
+                device = NavigationDevice()
+                visible_message = ET.fromstring(transition)
+                ET.SubElement(visible_message, 'node', {'package': package, 'text': message})
+                frames = iter([loading] * STANDARD_READS + [ET.tostring(visible_message, encoding='unicode')])
+                original_snapshot = device.snapshot
+
+                def snapshot():
+                    if device.screen == 'detail':
+                        return next(frames)
+                    return original_snapshot()
+
+                with patch.object(device, 'snapshot', side_effect=snapshot):
+                    with self.assertRaisesRegex(error, pattern):
+                        open_sight_reviews(device, NAME, ADDRESS, FastStop())
+                self.assertEqual(device.actions[-1], ('filled', (472, 317)))
 
     def test_home_search_works_with_observed_rotating_suggestion(self):
         device = NavigationDevice()
