@@ -57,7 +57,8 @@ class CoverageSummaryTests(unittest.TestCase):
             self.assertEqual({key: coverage['web'][key] for key in ('target', 'collected', 'missing')},
                          {'target': 10, 'collected': 4, 'missing': 6})
             # 1.1 手机已采 3 不能被加到网页已采里：两条通道没有共同主键。
-            self.assertEqual(coverage['phone'], {'target': 6, 'collected': 3, 'missing': 3})
+            self.assertEqual({key: coverage['phone'][key] for key in ('target', 'collected', 'missing')},
+                         {'target': 6, 'collected': 3, 'missing': 3})
             self.assertEqual(coverage['objects'], {'total': 1, 'complete': 0, 'partial': 1,
                                                    'unknown_target': 0, 'no_phone_data': 0})
             # 1.2 best_effort 取已采更多的那条通道（网页 4 > 手机 3），目标也用这条通道的。
@@ -73,7 +74,8 @@ class CoverageSummaryTests(unittest.TestCase):
             coverage = write_coverage_audit(root)['summary']['coverage']
             self.assertEqual({key: coverage['web'][key] for key in ('target', 'collected', 'missing')},
                          {'target': 10, 'collected': 4, 'missing': 6})
-            self.assertEqual(coverage['phone'], {'target': None, 'collected': 0, 'missing': None})
+            self.assertEqual({key: coverage['phone'][key] for key in ('target', 'collected', 'missing')},
+                         {'target': None, 'collected': 0, 'missing': None})
             self.assertEqual(coverage['objects'], {'total': 1, 'complete': 0, 'partial': 1,
                                                    'unknown_target': 0, 'no_phone_data': 1})
             self.assertEqual(coverage['best_effort'], {'covered': 4, 'target': 10, 'ratio': 0.4})
@@ -87,7 +89,8 @@ class CoverageSummaryTests(unittest.TestCase):
             coverage = write_coverage_audit(root)['summary']['coverage']
             self.assertEqual({key: coverage['web'][key] for key in ('target', 'collected', 'missing')},
                          {'target': None, 'collected': 0, 'missing': None})
-            self.assertEqual(coverage['phone'], {'target': 6, 'collected': 6, 'missing': 0})
+            self.assertEqual({key: coverage['phone'][key] for key in ('target', 'collected', 'missing')},
+                         {'target': 6, 'collected': 6, 'missing': 0})
             # 3.1 任一条通道达到目标即算完整，这条通道是手机。
             self.assertEqual(coverage['objects'], {'total': 1, 'complete': 1, 'partial': 0,
                                                    'unknown_target': 0, 'no_phone_data': 0})
@@ -102,7 +105,8 @@ class CoverageSummaryTests(unittest.TestCase):
             coverage = write_coverage_audit(root)['summary']['coverage']
             self.assertEqual({key: coverage['web'][key] for key in ('target', 'collected', 'missing')},
                          {'target': None, 'collected': 1, 'missing': None})
-            self.assertEqual(coverage['phone'], {'target': None, 'collected': 0, 'missing': None})
+            self.assertEqual({key: coverage['phone'][key] for key in ('target', 'collected', 'missing')},
+                         {'target': None, 'collected': 0, 'missing': None})
             self.assertEqual(coverage['objects'], {'total': 1, 'complete': 0, 'partial': 0,
                                                    'unknown_target': 1, 'no_phone_data': 1})
             # 4.1 没有目标就写 null，不用已采数当分母。

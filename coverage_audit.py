@@ -257,6 +257,12 @@ def coverage_summary(objects):
     # 5.3.5 通道到顶的对象已经拿不到更多了：它的「网页可得量」就等于已采量。
     #       于是有两个覆盖率——相对平台总数（可能很低）与相对网页通道能给的量（通常接近满）。
     #       实测：万达长白山国际滑雪场详情页写 357 条，接口翻到第 5 页就空、只给 61 条。
+    # 5.3.5.1 手机侧到顶对象：只认采集器写明的 source_capped；stalled 只统计不折算。
+    phone_capped = [obj for obj in phone_known if obj.get('latest_phone_reason') == 'source_capped']
+    phone_stalled = [obj for obj in phone_known if obj.get('latest_phone_reason') == 'stalled_unverified']
+    phone_reachable = (sum(obj['phone_target'] for obj in phone_known
+                           if obj.get('latest_phone_reason') != 'source_capped')
+                       + sum(obj['phone_collected'] for obj in phone_capped))
     capped = [obj for obj in objects if obj.get('gap_reason') == 'channel_capped']
     reachable = (sum(obj['target'] for obj in web_known if obj.get('gap_reason') != 'channel_capped')
                  + sum(obj['collected'] for obj in capped))
@@ -268,9 +274,19 @@ def coverage_summary(objects):
                                   'ratio': round(min(web_collected / reachable, 1.0), 4) if reachable else None,
                                   'capped_objects': len(capped),
                                   'note': '通道到顶的对象按已采量计入可得量；ratio 表示网页通道能给的量里我们采到了多少'}},
+            # 5.3.6 手机侧同理：报告里明确写了「这一侧列表到底」（source_capped）的对象，
+            #       它的手机可得量就是已采量。只认 source_capped，不把「滑不动」也当到顶。
             'phone': {'target': sum(obj['phone_target'] for obj in phone_known) if phone_known else None,
                       'collected': sum(obj['phone_collected'] for obj in objects),
-                      'missing': sum(obj['phone_missing'] for obj in phone_known) if phone_known else None},
+                      'missing': sum(obj['phone_missing'] for obj in phone_known) if phone_known else None,
+                      'reachable': {'target': phone_reachable if phone_known else None,
+                                    'collected': sum(obj['phone_collected'] for obj in objects),
+                                    'ratio': round(min(sum(obj['phone_collected'] for obj in objects)
+                                                       / phone_reachable, 1.0), 4) if phone_reachable else None,
+                                    'capped_objects': len(phone_capped),
+                                    'stalled_objects': len(phone_stalled),
+                                    'note': '只把报告里写明列表到底（source_capped）的对象计为到顶；'
+                                            'stalled 只计数、不当作到顶'}},
             'objects': {'total': len(objects), 'complete': complete, 'partial': partial,
                         'unknown_target': unknown_target, 'no_phone_data': no_phone_data},
             'best_effort': {'covered': covered, 'target': best_target,
