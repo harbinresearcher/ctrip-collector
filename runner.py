@@ -458,13 +458,16 @@ def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=
     return report
 
 
-def progress_reason(unchanged, empty, no_new):
+def progress_reason(unchanged, empty, no_new, passed_known=True):
     # /* ===== 步骤3.2.1：把「跑不动」拆成两种；数据源：连续计数；操作：1) 屏幕没变=卡住 2) 有推进但没新点评=到顶 ===== */
     # 3.2.1.1 实测：汉拿山温泉列表能一直滑（每屏都有内容），但 55 个作者之后全是见过的，
     #         而页面「全部」写 520——这是通道到顶，不是「卡住」，两者的后续动作完全不同。
+    # 3.2.1.2 但续采是从列表顶部开始的：已采 119 条时，前几屏必然是旧数据。
+    #         只有「本次已读到的点评数达到开始前的已采数」（= 越过了已知区），
+    #         连读 6 屏没有新增才能说明这一侧到底；否则只是还没滑过旧数据。
     if unchanged >= 5 or empty >= 15:
         return 'stalled_unverified'
-    if no_new >= 6:
+    if no_new >= 6 and passed_known:
         return 'source_capped'
     return None
 
@@ -524,6 +527,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     observed_keys = {} if scoped else None
     reason, error, unchanged, empty, screens = 'screen_budget_reached', '', 0, 0, 0
     no_new = 0
+    # 本次运行读到的点评（用来判断是否已经滑过「已采区域」）。
+    seen_this_run = set()
     arrival_state = None
     initial = store.count() if scoped else store.count(kind, place)
     total = initial
@@ -690,7 +695,15 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             progressed = (len(observed_keys) if refresh else total) > previous_total
             no_new = 0 if progressed else no_new + 1
             previous_total = len(observed_keys) if refresh else total
-            stop_reason = progress_reason(unchanged, empty, no_new)
+            # 3.2.2 续采从顶部开始：先滑过已采的旧点评，才谈得上「到头」。
+            #       旧入口（非 scoped 的 Store）没有 review_key，保持原有判定。
+            key_of = getattr(store, 'review_key', None)
+            if key_of is not None:
+                seen_this_run.update(key_of(row) for row in rows)
+                passed_known = len(seen_this_run) >= initial
+            else:
+                passed_known = True
+            stop_reason = progress_reason(unchanged, empty, no_new, passed_known)
             if stop_reason is not None:
                 reason = stop_reason
                 break
