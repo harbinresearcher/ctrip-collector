@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 from runner import Adb, AndroidReadinessError
 from workbench_jobs import make_job
@@ -10,7 +11,7 @@ from workbench_jobs import make_job
 
 class AdbDeviceSelectionTests(unittest.TestCase):
     def test_managed_device_sessions_share_the_lease_for_the_selected_serial(self):
-        serial = 'emulator-55697'
+        serial = f'test-{uuid4().hex}'
 
         def reply(*args):
             if args == ('devices',):
@@ -30,7 +31,7 @@ class AdbDeviceSelectionTests(unittest.TestCase):
                 self.assertEqual(next_task.connect(), serial)
 
     def test_device_lease_survives_until_fast_service_cleanup_finishes(self):
-        serial = 'emulator-55698'
+        serial = f'test-{uuid4().hex}'
 
         def reply(*args):
             if args == ('devices',):

@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from unittest.mock import patch
+from uuid import uuid4
 
 from local_locks import FileLockBusy, reserve_android_device
 
@@ -37,22 +38,35 @@ class AndroidDeviceLeaseTests(unittest.TestCase):
         self.addCleanup(environment.stop)
         self.repo = Path(__file__).resolve().parent.parent
 
-    def probe(self, serial):
+    def probe(self, serial, *, env=None):
         return subprocess.run([sys.executable, '-c', WORKER, serial], cwd=self.repo,
-                              capture_output=True, timeout=10)
+                              env=env, capture_output=True, timeout=10)
 
     def test_same_serial_excludes_a_second_process_without_blocking_other_serials(self):
-        target = '192.0.2.18:5555'
+        target = f'test-{uuid4().hex}:5555'
         with reserve_android_device(target):
             same = self.probe(target)
-            other = self.probe('emulator-5556')
+            other = self.probe(f'test-{uuid4().hex}')
             self.assertEqual(same.returncode, BUSY_EXIT_CODE, same.stderr)
             self.assertEqual(other.returncode, 0, other.stderr)
         released = self.probe(target)
         self.assertEqual(released.returncode, 0, released.stderr)
 
-    def test_abrupt_exit_releases_device_lock_without_deleting_the_file(self):
-        target = 'emulator-5556'
+    @unittest.skipUnless(os.name == 'nt', 'Windows only')
+    def test_windows_workers_share_the_lock_with_an_unusable_state_directory(self):
+        target = f'test-{uuid4().hex}'
+        blocked = self.state / 'not-a-directory'
+        blocked.write_text('cannot create a lock directory here', encoding='utf-8')
+        restricted_env = dict(os.environ, LOCALAPPDATA=str(blocked))
+        with reserve_android_device(target):
+            busy = self.probe(target, env=restricted_env)
+            self.assertEqual(busy.returncode, BUSY_EXIT_CODE, busy.stderr)
+        available = self.probe(target, env=restricted_env)
+        self.assertEqual(available.returncode, 0, available.stderr)
+        self.assertEqual(list(self.state.rglob('*.lock')), [])
+
+    def test_abrupt_exit_releases_device_lock(self):
+        target = f'test-{uuid4().hex}'
         ready = self.state / 'worker-ready'
         command = [sys.executable, '-c', WORKER, target, str(ready)]
         worker = subprocess.Popen(command, cwd=self.repo, stderr=subprocess.PIPE)
@@ -69,6 +83,6 @@ class AndroidDeviceLeaseTests(unittest.TestCase):
             worker.communicate(timeout=10)
 
         paths = list(self.state.rglob('*.lock'))
-        self.assertEqual(len(paths), 1)
+        self.assertEqual(len(paths), 0 if os.name == 'nt' else 1)
         with reserve_android_device(target):
             self.assertEqual(list(self.state.rglob('*.lock')), paths)
