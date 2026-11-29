@@ -21,7 +21,8 @@ from coverage_audit import (KINDS, OBJECT_KEY, blocked_today, phone_all_label, p
 
 logger = logging.getLogger(__name__)
 # 手机报告停止原因里能判定「这一侧采不出来」与「今天被拦」的取值。
-EXHAUSTED_REASONS = {'stalled_unverified'}
+# stalled_unverified 是滑不动/解析不出，source_capped 是列表确实到底：两种今天都别重试。
+EXHAUSTED_REASONS = {'stalled_unverified', 'source_capped'}
 BLOCKED_REASONS = {'requires_manual_action'}
 IDENTITY = re.compile(r'[1-9][0-9]{0,19}')
 # 单个对象单轮最多建议补采的条数，与 --drive / --collect-gaps 的口径一致。

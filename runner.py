@@ -458,6 +458,17 @@ def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=
     return report
 
 
+def progress_reason(unchanged, empty, no_new):
+    # /* ===== 步骤3.2.1：把「跑不动」拆成两种；数据源：连续计数；操作：1) 屏幕没变=卡住 2) 有推进但没新点评=到顶 ===== */
+    # 3.2.1.1 实测：汉拿山温泉列表能一直滑（每屏都有内容），但 55 个作者之后全是见过的，
+    #         而页面「全部」写 520——这是通道到顶，不是「卡住」，两者的后续动作完全不同。
+    if unchanged >= 5 or empty >= 15:
+        return 'stalled_unverified'
+    if no_new >= 6:
+        return 'source_capped'
+    return None
+
+
 def scroll_distance(unchanged):
     # /* ===== 步骤3.3.1：滑动距离随「屏幕没变」的次数加大；数据源：连续相同屏计数；操作：1) 起步 20% 2) 最多 65% ===== */
     # 3.3.1.1 实测：卡片很高的对象（带商家回复）用小幅滑动（屏高 20%）时列表不推进，
@@ -512,6 +523,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     attempted_cards = set()
     observed_keys = {} if scoped else None
     reason, error, unchanged, empty, screens = 'screen_budget_reached', '', 0, 0, 0
+    no_new = 0
     arrival_state = None
     initial = store.count() if scoped else store.count(kind, place)
     total = initial
@@ -669,13 +681,18 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             total = store.count() if scoped else store.count(kind, place)
             read_status = f'；本次读到 {len(observed_keys)} 条不同点评' if refresh else ''
             progress(f'已读取 {screens} 屏；本对象累计 {total} 条；本次新增 {total - initial} 条{read_status}')
-            # 3.2 页面不变和无卡片分别计数，不能把无新增当作已抓全。
+            # 3.2 页面不变、无卡片、以及「有推进但没新点评」分别计数：
+            #     前两者是卡住，后者是这一侧列表到底了，不能混成一个原因。
             signature = tuple(texts)
             unchanged = unchanged + 1 if signature == previous else 0
             previous = signature
             empty = empty + 1 if not rows else 0
-            if unchanged >= 5 or empty >= 15:
-                reason = 'stalled_unverified'
+            progressed = (len(observed_keys) if refresh else total) > previous_total
+            no_new = 0 if progressed else no_new + 1
+            previous_total = len(observed_keys) if refresh else total
+            stop_reason = progress_reason(unchanged, empty, no_new)
+            if stop_reason is not None:
+                reason = stop_reason
                 break
             if (len(observed_keys) if refresh else total) >= limit:
                 reason = 'target_reached'
@@ -688,7 +705,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             if width <= 0 or height <= 0:
                 raise RuntimeError('无法识别屏幕尺寸')
             # New rows show the loop is progressing. Still let Android settle after every swipe.
-            gained_reviews = len(observed_keys) > previous_read_count if refresh else total > previous_total
+            # 3.3.0 上面已经算过「本屏是否推进」；这里复用同一个判断，避免两个计数器各说各话。
+            gained_reviews = progressed
             if stop.is_set() or ((expansion_attempted or not (gained_reviews or moved_forward)) and stop.wait(1.5)):
                 reason = 'stopped_by_user'
                 break
