@@ -415,6 +415,27 @@ history 最新行: {"missing": 824, "reachable_missing": 824, "capped_count": 3}
 `batch.py` 现在记一笔失败后继续，只有「被平台拦住」或「用户取消」才停整轮，
 并对 `IncompleteRead`/连接重置/超时重试一次。
 
+#### C1z 三续：`stalled_unverified` 拆成「卡住」与「列表到底」（2026-11-29）
+
+上一轮发现汉拿山温泉列表只有 55 个作者，但采集器仍空转 82 屏才报 `stalled_unverified`——
+把「通道到顶」和「我们卡住」混成一个原因，而两者后续动作完全不同。
+
+- `progress_reason(unchanged, empty, no_new)`：
+  屏幕连续 5 屏不变或 15 屏无卡片 → `stalled_unverified`（卡住，该重试/改滑动）；
+  屏幕在推进但连续 6 屏没有新点评 → `source_capped`（这一侧列表到底，该换通道或标上限）；
+- 采集循环新增 `no_new` 计数；「本屏是否推进」只算一次并复用（原来两处各算一次，容易不一致）；
+- 手机队列把 `source_capped` 和 `stalled_unverified` 一样视为今天不再重试。
+
+实测汉拿山温泉：
+
+```
+修复前：82 屏 / 0 新增 / stalled_unverified
+修复后： 6 屏 / 0 新增 / source_capped      ← 更早、更准地说明「这一侧到底了」
+```
+
+城市级手机侧原因分布：`target_scanned 32 / arrival_failed 8 / no_review_entry 8 /
+source_capped 1 / target_reached 1`。
+
 #### C1z 续：汉拿山温泉的列表确有上限——55 个作者，而「全部」是 520（2026-11-29）
 
 上一轮怀疑「App 点评列表在约 60 条后不再追加」。这一轮用逐屏统计证实了：
