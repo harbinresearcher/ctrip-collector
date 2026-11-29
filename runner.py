@@ -465,10 +465,14 @@ def progress_reason(unchanged, empty, no_new, passed_known=True):
     return None
 
 
-def scroll_distance(unchanged):
+def scroll_distance(unchanged, fast=False):
     # /* ===== 步骤3.3.1：滑动距离随「屏幕没变」的次数加大；数据源：连续相同屏计数；操作：1) 起步 20% 2) 最多 65% ===== */
     # 3.3.1.1 实测：卡片很高的对象（带商家回复）用小幅滑动（屏高 20%）时列表不推进，
     #         连续 5 屏不变就被判成 stalled_unverified，其实再多滑一点就有新内容。
+    # 3.3.1.2 fast=True 用于「正在滑过已采旧数据」的阶段：这一步的结果一定是重复内容，
+    #         用大步长尽快通过，实测长白山西景区要滑 239 屏才越过 119 条旧数据。
+    if fast:
+        return 0.55
     return min(0.20 + 0.15 * max(unchanged, 0), 0.65)
 
 
@@ -714,11 +718,13 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 reason = 'stopped_by_user'
                 break
             # 3.3.1 屏幕连续不变时加大滑动距离，避免把「卡片太高滑不动」误判成采完。
-            distance = scroll_distance(unchanged)
+            #       还没越过已采区域时用大步长快速通过，这一段读到的一定是旧数据。
+            in_known = no_new > 0 and not passed_known
+            distance = scroll_distance(unchanged, fast=in_known)
             adb.run('shell', 'input', 'swipe', str(x1 + width // 2),
                     str(y1 + int(height * .82)),
                     str(x1 + width // 2), str(y1 + int(height * (.82 - distance))), '450')
-            if stop.wait(1):
+            if stop.wait(0.4 if in_known else 1):
                 reason = 'stopped_by_user'
                 break
     except InterruptedError:
