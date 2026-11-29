@@ -23,10 +23,6 @@ def build_sight_gap_plan(output):
     phone = build_phone_queue(folder, audit)
     if phone['phone_database'] == 'unreadable':
         raise ValueError('无法读取 App 点评数据库，请确认数据目录和数据库状态。')
-    no_review_entries = {
-        row['object_key'] for row in audit['objects']
-        if row.get('latest_phone_reason') == 'no_review_entry' and row.get('phone_no_review_entry') is True
-    }
     plan['skipped_count'] = sum(row['kind'] == 'sight' for row in phone['skipped'])
     for row in phone['queue']:
         if row['kind'] != 'sight':
@@ -34,7 +30,7 @@ def build_sight_gap_plan(output):
         ref = row['object_key']
         collected = row['phone_collected']
         remaining_capacity = MAX_REVIEW_TARGET - collected
-        if ref in no_review_entries or remaining_capacity <= 0:
+        if remaining_capacity <= 0:
             plan['skipped_count'] += 1
             continue
 

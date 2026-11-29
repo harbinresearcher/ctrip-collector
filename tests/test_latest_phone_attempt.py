@@ -35,7 +35,8 @@ class LatestPhoneAttemptTests(unittest.TestCase):
                                   'reason': 'arrival_failed', 'arrival_reason': 'no_review_anchor'})
             second = write_report(root, 11, '20261128T110000-bbb222',
                                   {'kind': 'sight', 'object_id': '11', 'place': '景点',
-                                   'reason': 'no_review_entry', 'review_entry_missing': True})
+                                   'reason': 'no_review_entry', 'review_entry_missing': True,
+                                   'detail_seen': True, 'no_review_entry_marker': '暂无评分'})
             os.utime(first, (1_700_000_000, 1_700_000_000))
             os.utime(second, (1_700_000_100, 1_700_000_100))
             report = write_coverage_audit(root)

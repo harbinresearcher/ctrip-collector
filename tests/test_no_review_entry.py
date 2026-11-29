@@ -16,9 +16,11 @@ def snapshot(folder, identity, name='佛库伦湖'):
          'url': f'https://you.ctrip.com/sight/a1/{identity}.html'}, ensure_ascii=False), encoding='utf-8')
 
 
-def report(folder, identity, reason, quiet=True):
+def report(folder, identity, reason, quiet=True, *, marker=None):
     data = {'kind': 'sight', 'object_id': str(identity), 'place': '佛库伦湖', 'reason': reason,
             'count': 0, 'detail_seen': True, 'review_entry_missing': quiet}
+    if marker:
+        data['no_review_entry_marker'] = marker
     (Path(folder) / f'report-20261128T1300{identity:02d}-abcde1.json').write_text(
         json.dumps(data, ensure_ascii=False), encoding='utf-8')
 
@@ -30,7 +32,7 @@ class NoReviewEntryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as folder:
             root = Path(folder)
             snapshot(root, 11)
-            report(root, 11, 'no_review_entry', quiet=True)
+            report(root, 11, 'no_review_entry', marker='暂无评分')
             result = write_coverage_audit(root)
             row = [item for item in result['objects'] if item['object_key'] == 'sight-11'][0]
             # 1.1 既不是未知布局，也不该被当成「还没扫」。
@@ -38,6 +40,15 @@ class NoReviewEntryTests(unittest.TestCase):
             self.assertFalse(row['phone_layout_unknown'])
             self.assertEqual(result['summary']['phone_no_review_entry'], 1)
         logger.info('无点评入口测试完成')
+
+    def test_old_missing_entry_flag_is_not_a_confirmed_observation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            snapshot(root, 11)
+            report(root, 11, 'no_review_entry')
+            audit = write_coverage_audit(root)
+            self.assertEqual(audit['objects'][0]['latest_phone_reason'], 'no_review_entry')
+            self.assertFalse(audit['objects'][0]['phone_no_review_entry'])
 
     def test_normal_scan_is_not_flagged(self):
         # /* ===== 步骤2：正常扫描；数据源：target_scanned；操作：1) 不误标 ===== */

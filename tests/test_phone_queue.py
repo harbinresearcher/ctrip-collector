@@ -2,6 +2,7 @@
 import io
 import json
 import logging
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -138,11 +139,26 @@ class PhoneQueueTests(unittest.TestCase):
             result = write_phone_queue(root, 10)
             self.assertEqual(result['queue'], [])
             self.assertEqual({item['object_key']: item['reason'] for item in result['skipped']},
-                             {'sight-4': 'channel_capped', 'sight-5': 'blocked'})
+                             {'sight-4': 'stalled_unverified', 'sight-5': 'blocked'})
             self.assertTrue(all(item['detail'] for item in result['skipped']))
             self.assertEqual(result['summary'], {'objects': 2, 'with_phone_gap': 1, 'never_collected': 1,
                                                  'target_unknown': 1, 'skipped': 2})
         logger.info('采尽与被拦跳过测试完成')
+
+    def test_previous_stops_return_to_queue_with_their_gap(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for identity, reason in ((4, 'stalled_unverified'), (5, 'source_capped')):
+                snapshot(root, identity=identity, total=20)
+                phone_rows(root, 'sight', identity, 5)
+                run_id = f'20261127T00000{identity}-abcdef'
+                phone_report(root, run_id, 'sight', identity, f'景点{identity}',
+                             reason=reason, counts=[('全部', 20)])
+                os.utime(root / f'report-{run_id}.json', (1_700_000_000, 1_700_000_000))
+            result = write_phone_queue(root, 10)
+            self.assertEqual(result['skipped'], [])
+            self.assertEqual([(item['object_key'], item['missing']) for item in result['queue']],
+                             [('sight-4', 15), ('sight-5', 15)])
 
     def test_order_and_max_objects_limit_are_reproducible(self):
         # /* ===== 步骤5：排序与截断；数据源：四个对象；操作：1) never 在前 2) missing 降序 3) 两次结果一致 ===== */

@@ -131,6 +131,12 @@ def phone_comparison_total(data):
     return total if not observed or observed == {total} else None
 
 
+def confirmed_phone_no_review_entry(data):
+    return (data.get('kind') == 'sight' and data.get('reason') == 'no_review_entry'
+            and data.get('detail_seen') is True and data.get('review_entry_missing') is True
+            and data.get('no_review_entry_marker') == '暂无评分')
+
+
 def app_all_run_evidence(path, data):
     run_id, check = data.get('run_id'), data.get('review_count_check')
     if (not isinstance(run_id, str) or not MOBILE_REVIEW_RUN_ID.fullmatch(run_id)
@@ -257,13 +263,11 @@ def coverage_summary(objects):
     # 5.3.5 通道到顶的对象已经拿不到更多了：它的「网页可得量」就等于已采量。
     #       于是有两个覆盖率——相对平台总数（可能很低）与相对网页通道能给的量（通常接近满）。
     #       实测：万达长白山国际滑雪场详情页写 357 条，接口翻到第 5 页就空、只给 61 条。
-    # 5.3.5.1 手机侧到顶对象：只认采集器写明的 source_capped；stalled 只统计不折算。
-    phone_capped = [obj for obj in phone_known if obj.get('latest_phone_reason') == 'source_capped']
+    # 旧 source_capped 由连续无新增推断，无法作为末页或同筛选总量证据。
+    phone_legacy_cap = [obj for obj in phone_known if obj.get('latest_phone_reason') == 'source_capped']
     phone_stalled = [obj for obj in phone_known if obj.get('latest_phone_reason') == 'stalled_unverified']
     phone_known_collected = sum(obj['phone_collected'] for obj in phone_known)
-    phone_reachable = (sum(obj['phone_target'] for obj in phone_known
-                           if obj.get('latest_phone_reason') != 'source_capped')
-                       + sum(obj['phone_collected'] for obj in phone_capped))
+    phone_display_target = sum(obj['phone_target'] for obj in phone_known) if phone_known else None
     capped = [obj for obj in objects if obj.get('gap_reason') == 'channel_capped']
     reachable = (sum(obj['target'] for obj in web_known if obj.get('gap_reason') != 'channel_capped')
                  + sum(obj['collected'] for obj in capped))
@@ -275,20 +279,17 @@ def coverage_summary(objects):
                                   'ratio': round(min(web_collected / reachable, 1.0), 4) if reachable else None,
                                   'capped_objects': len(capped),
                                   'note': '通道到顶的对象按已采量计入可得量；ratio 表示网页通道能给的量里我们采到了多少'}},
-            # 5.3.6 手机侧同理：报告里明确写了「这一侧列表到底」（source_capped）的对象，
-            #       它的手机可得量就是已采量。只认 source_capped，不把「滑不动」也当到顶。
-            'phone': {'target': sum(obj['phone_target'] for obj in phone_known) if phone_known else None,
+            'phone': {'target': phone_display_target,
                       'collected': sum(obj['phone_collected'] for obj in objects),
                       'missing': sum(obj['phone_missing'] for obj in phone_known) if phone_known else None,
-                      'reachable': {'target': phone_reachable if phone_known else None,
+                      'reachable': {'target': phone_display_target,
                                     'collected': phone_known_collected,
-                                    'ratio': round(min(phone_known_collected / phone_reachable, 1.0), 4)
-                                    if phone_reachable else None,
-                                    'capped_objects': len(phone_capped),
+                                    'ratio': round(min(phone_known_collected / phone_display_target, 1.0), 4)
+                                    if phone_display_target else None,
+                                    'capped_objects': 0,
+                                    'unverified_cap_objects': len(phone_legacy_cap),
                                     'stalled_objects': len(phone_stalled),
-                                    'note': '可得量和比率只统计已知目标的对象。'
-                                            '只把报告里写明列表到底（source_capped）的对象计为到顶；'
-                                            'stalled 只计数、不当作到顶'}},
+                                    'note': '可得量暂按已知展示总数计算；旧到顶推断和停滞只单独计数。'}},
             'objects': {'total': len(objects), 'complete': complete, 'partial': partial,
                         'unknown_target': unknown_target, 'no_phone_data': no_phone_data},
             'best_effort': {'covered': covered, 'target': best_target,
@@ -417,15 +418,14 @@ def write_coverage_audit(folder, *, persist=True):
                                        'mtime': path.stat().st_mtime}
             # 3.5.2 手机侧「没认出点评页」也要留下一笔：这类报告没有数据，
             #       但它是可数的布局缺口，对账要能统计「几个对象因为页面没认出来而没采到」。
-            # 3.5.3 详情页读到了但没有点评入口（暂无评分）：平台没有可采点评，
-            #       和「还没扫」「认不出页面」都不同，单独记一笔。
+            # 3.5.3 只有明确读到同名详情页的「暂无评分」才计为无点评入口。
             # 3.5.4 同时记住「最新一次手机尝试」：后面的成功报告要能把旧的失败状态清掉，
             #       否则一个已经采到目标的对象会一直挂着「未知布局」。
             previous = item.get('phone_latest')
             if previous is None or path.stat().st_mtime >= previous['mtime']:
                 item['phone_latest'] = {'reason': data.get('reason'),
                                         'arrival_reason': data.get('arrival_reason'),
-                                        'no_review_entry': bool(data.get('review_entry_missing')),
+                                        'no_review_entry': confirmed_phone_no_review_entry(data),
                                         'file': path.name, 'mtime': path.stat().st_mtime}
 
     # 3.6 目录报告给出平台总数与已发现对象；目录卡片的点评数可作对象级目标。

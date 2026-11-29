@@ -98,18 +98,19 @@ class WorkbenchSightGapPlanTests(unittest.TestCase):
                              [('sight-1', 1)])
             self.assertEqual(plan['skipped_count'], 1)
 
-    def test_latest_verified_no_review_entry_is_skipped_until_a_usable_attempt(self):
+    def test_verified_no_review_entry_skips_only_on_observation_day(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             write_object(folder, 1)
             no_entry = folder / 'report-20261127T000000-000001.json'
             write_json(no_entry, {
                 'kind': 'sight', 'object_id': '1', 'place': '景点1', 'reason': 'no_review_entry',
-                'detail_seen': True, 'review_entry_missing': True,
+                'detail_seen': True, 'review_entry_missing': True, 'no_review_entry_marker': '暂无评分',
             })
-            os.utime(no_entry, (1_700_000_000, 1_700_000_000))
             self.assertEqual(build_sight_gap_plan(folder),
                              {'items': [], 'skipped_count': 1, 'missing_address_count': 0})
+            os.utime(no_entry, (1_700_000_000, 1_700_000_000))
+            self.assertEqual([item['object_ref'] for item in build_sight_gap_plan(folder)['items']], ['sight-1'])
 
             write_app_report(folder, 1, total=15)
             usable = folder / 'report-20261128T000000-000001.json'

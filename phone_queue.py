@@ -6,8 +6,8 @@ reviews_scoped；手机侧目标数来自手机报告里「全部」筛选的精
 未知，不拿已采数冒充目标。
 
 网页通道的 channel_capped 不等于手机侧采尽：网页到顶时手机正是剩下的通道，
-所以本队列只按手机侧证据判断采尽（手机报告连续多屏没有新点评）与被拦
-（手机报告要求人工验证或登录，且只在当天）。
+所以本队列保留手机侧缺口。当日停滞、明确暂无评分或要求人工验证的对象单独提示，
+以后可以再次检查。
 """
 import logging
 import re
@@ -16,13 +16,12 @@ from contextlib import closing
 from pathlib import Path
 
 from android_coverage import local_file
-from coverage_audit import (KINDS, OBJECT_KEY, blocked_today, phone_all_label, phone_comparison_total,
-                            read_evidence, write_coverage_audit)
+from coverage_audit import (KINDS, OBJECT_KEY, blocked_today, confirmed_phone_no_review_entry,
+                            phone_all_label, phone_comparison_total, read_evidence, write_coverage_audit)
 
 logger = logging.getLogger(__name__)
-# 手机报告停止原因里能判定「这一侧采不出来」与「今天被拦」的取值。
-# stalled_unverified 是滑不动/解析不出，source_capped 是列表确实到底：两种今天都别重试。
-EXHAUSTED_REASONS = {'stalled_unverified', 'source_capped'}
+# 旧到顶推断和停滞都只表示需要复核。当天避免重复打开同一列表。
+UNVERIFIED_STOPS = {'stalled_unverified', 'source_capped'}
 BLOCKED_REASONS = {'requires_manual_action'}
 IDENTITY = re.compile(r'[1-9][0-9]{0,19}')
 # 单个对象单轮最多建议补采的条数，与 --drive / --collect-gaps 的口径一致。
@@ -80,7 +79,8 @@ def phone_evidence(folder):
         if record['latest_order'] is None or order > record['latest_order']:
             reason = data.get('reason')
             record.update(latest_order=order, mtime=mtime,
-                          reason=reason if isinstance(reason, str) else None)
+                          reason=reason if isinstance(reason, str) else None,
+                          no_review_entry=confirmed_phone_no_review_entry(data))
         target = report_target(data)
         if target is not None and (record['target_order'] is None or order > record['target_order']):
             record.update(target=target, target_order=order)
@@ -97,19 +97,16 @@ def skip_reason(obj, phone):
         return {'reason': 'blocked',
                 'detail': f'网页通道今天被平台拦截（{status}）：今天停跑，明天再试，不换 IP 或账号重试'}
     report_reason = phone.get('reason')
-    if report_reason in EXHAUSTED_REASONS:
-        # 4.0 手机侧连续多屏没有新点评只是「这一屏型到顶」，不是这个对象采完了：
-        #     原因统一叫 channel_capped，措辞也不说「采尽」。
-        return {'reason': 'channel_capped',
-                'detail': f'手机侧这一轮连续多屏没有新点评（{report_reason}）：先不要重复翻页，'
-                          f'换筛选或换来源再判断是否真的采完'}
-    # 4.0.5 平台该对象根本没有点评入口（详情页「暂无评分」）：它不是「还没采」，
-    #       重复进队列只会白跑导航，直接标出来，并说明不需要再采。
-    if report_reason == 'no_review_entry':
+    if not blocked_today(phone):
+        return None
+    if report_reason in UNVERIFIED_STOPS:
+        return {'reason': 'stalled_unverified',
+                'detail': '本日手机列表未继续取得点评，缺口保留，可在下一轮核对页面后续采。'}
+    if phone.get('no_review_entry'):
         return {'reason': 'no_review_entry',
-                'detail': '手机详情页没有点评入口（暂无评分）：平台这个对象没有可采点评，不必再排队'}
+                'detail': '本日手机详情页显示「暂无评分」。之后可以重新核对。'}
     # 4.1 手机侧要求人工验证/登录也是「被拦」，但只挡当天，隔天重新进队列。
-    if report_reason in BLOCKED_REASONS and blocked_today({'mtime': phone.get('mtime')}):
+    if report_reason in BLOCKED_REASONS:
         return {'reason': 'blocked',
                 'detail': f'手机侧要求人工验证或登录（{report_reason}）：今天停跑，明天再试'}
     return None
@@ -192,7 +189,7 @@ def build_phone_queue(folder, audit, max_objects=None):
               'limitations': ['不连接设备、不访问网络；只读对账与已被手机采集落库的数据。',
                               '手机侧目标来自手机报告里「全部」筛选的精确计数；4.3w 这类近似计数按目标未知处理。',
                               '--collect 的 --limit 是本次累计目标，command 里已换算成「已采 + 建议追加」。',
-                              '网页通道采尽不代表手机侧采尽，本队列只按手机侧证据判断采尽与被拦。']}
+                              '手机停滞和历史到顶推断保留缺口，当天单独列出，之后可重新入队。']}
     logger.info('手机侧缺口队列完成：%d 个对象，%d 个待办，%d 个跳过',
                 considered, len(queue), len(skipped))
     return report
