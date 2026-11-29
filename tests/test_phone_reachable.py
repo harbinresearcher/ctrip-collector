@@ -54,6 +54,19 @@ class PhoneReachableTests(unittest.TestCase):
         self.assertAlmostEqual(phone['reachable']['ratio'], round(110 / 260, 4))
         logger.info('混合口径测试完成')
 
+    def test_unknown_target_counts_only_toward_total_collected(self):
+        phone = coverage_summary([
+            row(),
+            row(phone_target=100, phone_collected=20, phone_missing=80,
+                latest_phone_reason='target_scanned'),
+            row(phone_target=None, phone_collected=100, phone_missing=None,
+                latest_phone_reason='stalled_unverified'),
+        ])['phone']
+        self.assertEqual(phone['collected'], 180)
+        self.assertEqual(phone['reachable']['target'], 160)
+        self.assertEqual(phone['reachable']['collected'], 80)
+        self.assertEqual(phone['reachable']['ratio'], 0.5)
+
 
 if __name__ == '__main__':
     unittest.main()

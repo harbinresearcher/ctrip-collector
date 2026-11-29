@@ -260,6 +260,7 @@ def coverage_summary(objects):
     # 5.3.5.1 手机侧到顶对象：只认采集器写明的 source_capped；stalled 只统计不折算。
     phone_capped = [obj for obj in phone_known if obj.get('latest_phone_reason') == 'source_capped']
     phone_stalled = [obj for obj in phone_known if obj.get('latest_phone_reason') == 'stalled_unverified']
+    phone_known_collected = sum(obj['phone_collected'] for obj in phone_known)
     phone_reachable = (sum(obj['phone_target'] for obj in phone_known
                            if obj.get('latest_phone_reason') != 'source_capped')
                        + sum(obj['phone_collected'] for obj in phone_capped))
@@ -280,12 +281,13 @@ def coverage_summary(objects):
                       'collected': sum(obj['phone_collected'] for obj in objects),
                       'missing': sum(obj['phone_missing'] for obj in phone_known) if phone_known else None,
                       'reachable': {'target': phone_reachable if phone_known else None,
-                                    'collected': sum(obj['phone_collected'] for obj in objects),
-                                    'ratio': round(min(sum(obj['phone_collected'] for obj in objects)
-                                                       / phone_reachable, 1.0), 4) if phone_reachable else None,
+                                    'collected': phone_known_collected,
+                                    'ratio': round(min(phone_known_collected / phone_reachable, 1.0), 4)
+                                    if phone_reachable else None,
                                     'capped_objects': len(phone_capped),
                                     'stalled_objects': len(phone_stalled),
-                                    'note': '只把报告里写明列表到底（source_capped）的对象计为到顶；'
+                                    'note': '可得量和比率只统计已知目标的对象。'
+                                            '只把报告里写明列表到底（source_capped）的对象计为到顶；'
                                             'stalled 只计数、不当作到顶'}},
             'objects': {'total': len(objects), 'complete': complete, 'partial': partial,
                         'unknown_target': unknown_target, 'no_phone_data': no_phone_data},
