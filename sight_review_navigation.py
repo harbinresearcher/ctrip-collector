@@ -1,3 +1,4 @@
+import re
 """Open a known sight's review page using the observed Ctrip search controls."""
 
 from xml.etree import ElementTree as ET
@@ -163,7 +164,11 @@ def matching_sight_result(root, name, address):
                 #       （实测：「吉林省长白山如来寺   1.9 | 吉林-抚松-302省道」），
                 #       这时标题按「head 以名称开头」认，不能要求整段相等。
                 value = text(node)
-                if same_name(value, name) or same_name(value, f'{name} 可订明日'):
+                if same_name(value, name):
+                    return True
+                # 1.1.3 标题后可能跟「可订今日 / 可订明日」这类标记（随日期变化），
+                #       不能只认「可订明日」：实测今天的搜索结果写的是「可订今日」。
+                if re.sub(r'可订.*$', '', normalize_name(value)) == normalize_name(name):
                     return True
                 head, bar, _ = value.partition('|')
                 return bool(bar) and bool(head.strip()) and normalize_name(head).startswith(normalize_name(name))
