@@ -415,6 +415,25 @@ history 最新行: {"missing": 824, "reachable_missing": 824, "capped_count": 3}
 `batch.py` 现在记一笔失败后继续，只有「被平台拦住」或「用户取消」才停整轮，
 并对 `IncompleteRead`/连接重置/超时重试一次。
 
+### C1β 长尾对象补目标：队列开始自己排除「平台没有点评」的（2026-11-29）
+
+补目标的批量脚本连续 15 个都在重扫**已知没有点评入口**的对象——因为这些对象
+`phone_target` 为空，看起来和「还没扫」完全一样。手机队列也一样：`no_review_entry`
+不在跳过集合里，每次都会把它们排进待办，白跑导航。
+
+- `phone_queue.skip_reason` 增加 `no_review_entry`：跳过并写明
+  「手机详情页没有点评入口（暂无评分）：平台这个对象没有可采点评，不必再排队」；
+- 队列实测：86 个对象里**跳过 37 个**（`channel_capped` 23 + `no_review_entry` 14）；
+- 批量补目标的脚本改为直接消费 `--phone-queue` 的输出，不再自己按缺口排序。
+
+队列驱动的 15 个长尾对象结果：**7 个读到「全部」**（1~6 条，都是很小的对象）、
+**6 个判为没有点评入口**、2 个仍认不出（`长白山万达国际度假区`、`红松王`）。
+
+对账现状：`phone {target: 6918, collected: 981}`、有手机目标 **43** 个、
+有数据 33 个、`no_review_entry 20`、`layout_unknown 5`。
+手机侧原因分布：`stalled_unverified 21 / no_review_entry 20 / target_reached 9 /
+target_scanned 8 / arrival_failed 5 / source_capped 2`。
+
 #### C1α 续：818 → 981 条，33 / 36 个有目标的对象已采到数据（2026-11-29）
 
 继续批量采集（第 3 批 10 个、第 4 批 9 个）：
