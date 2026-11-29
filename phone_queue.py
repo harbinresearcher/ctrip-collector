@@ -103,6 +103,11 @@ def skip_reason(obj, phone):
         return {'reason': 'channel_capped',
                 'detail': f'手机侧这一轮连续多屏没有新点评（{report_reason}）：先不要重复翻页，'
                           f'换筛选或换来源再判断是否真的采完'}
+    # 4.0.5 平台该对象根本没有点评入口（详情页「暂无评分」）：它不是「还没采」，
+    #       重复进队列只会白跑导航，直接标出来，并说明不需要再采。
+    if report_reason == 'no_review_entry':
+        return {'reason': 'no_review_entry',
+                'detail': '手机详情页没有点评入口（暂无评分）：平台这个对象没有可采点评，不必再排队'}
     # 4.1 手机侧要求人工验证/登录也是「被拦」，但只挡当天，隔天重新进队列。
     if report_reason in BLOCKED_REASONS and blocked_today({'mtime': phone.get('mtime')}):
         return {'reason': 'blocked',
