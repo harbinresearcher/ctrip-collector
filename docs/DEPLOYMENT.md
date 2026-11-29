@@ -7,23 +7,43 @@
 | 形态 | 用途 | 产物 |
 | --- | --- | --- |
 | 源码运行 | 开发与自用 | `.venv` + `python app.py --workbench --output data` |
-| 现有便携打包 | 本地打包和验证中间产物 | `package_release.py` 打出的 ZIP（含 `CtripCollector.exe` 与 SHA256SUMS） |
-| Windows 教师安装包 | 优先交付 | 包含工作台、可随包分发的依赖、桌面启动入口、版本清单及使用指南 |
-| Android 教师安装包 | 手机直接采集的可选交付，待实现 | 手机上安装并运行，提供任务、暂停、续采与导出。平台权限由用户在手机上按系统流程授予 |
-| 输出目录 | 唯一数据落点 | `data/`（数据库、CSV、报告、证据）；可整体搬走或备份 |
+| 现有便携打包 | 本地验证和维护备用 | `package_release.py` 打出的 ZIP（含 `CtripCollector.exe` 与 SHA256SUMS） |
+| Windows 教师安装包 | 已有构建方法，待正式验收 | 一个 `CtripCollector-Setup-x64.exe`，包含工作台、可随包分发的依赖和桌面启动入口 |
+| 输出目录 | 数据与安装文件分开保存 | 工作台中可查看和选择。数据库、CSV、报告和证据可整体备份 |
 
 ### Windows 交付入口
 
-首版面向老师提供一个安装程序和一条 App 采集流程。打开桌面快捷方式，按向导连接已安装携程的 Android 设备，在手机上确认首次授权，然后选城市或景点、开始采集、下载结果。界面提示「设备未识别」「等待手机确认」「已连接」「请在设备上打开携程」。教师用的设备由使用者按正常方式授权；开发和回归使用模拟器。网页采集是单独可用的入口。
+构建沿用现有 PyInstaller 目录包，外层用 Inno Setup 生成一个 Windows x64 安装文件。主程序按当前用户安装，桌面快捷方式用系统浏览器打开本机工作台。老师无需另装 Python 或配置命令行。OpenRefine 的 Windows 安装包内置 Java，并用现有浏览器访问本机工作台。EasySpider 提供解压即用的 Windows 包，适合参考便携备用形式。 [OpenRefine 安装说明](https://openrefine.org/docs/manual/installing) · [EasySpider 快速开始](https://github.com/NaiboWang/EasySpider/wiki/Quick-Start) · [PyInstaller 目录包](https://pyinstaller.org/en/stable/operating-mode.html#bundling-to-one-folder) · [Inno Setup 权限设置](https://jrsoftware.org/inno-setup/documentation/topic_setup_privilegesrequired.htm)
 
-- 参考 EasySpider 的开箱启动和 QtScrcpy 的设备连接方式。程序将可随包分发的组件放在安装目录内，依赖版本一并留档。 [EasySpider 快速开始](https://github.com/NaiboWang/EasySpider/wiki/Quick-Start) · [QtScrcpy 发布说明](https://github.com/barry-ran/QtScrcpy#download)
-- 把设备连通性列为安装验收。已有 UiAutomator2 用户遇到可执行文件能打开、缺少运行资源导致无法连接的问题。安装后的验收实际读取一次携程页面并检查导出。 [UiAutomator2 打包讨论](https://github.com/openatx/uiautomator2/issues/1060) · [Android 设备连接文档](https://developer.android.com/studio/run/device)
+- 首次打开「App 采集」时检查 Android 环境、设备授权及携程安装状态。老师可连接已安装携程并授权的 Android 设备，也可使用经过交付验收的现有模拟器。开发与回归使用模拟器。若需提供模拟器安装向导，先验证虚拟化和所需磁盘空间，通过官方渠道提供缺失组件。连接后在电脑上选择对象、采集和导出。 [scrcpy 设备排查](https://github.com/Genymobile/scrcpy/blob/master/FAQ.md#adb-and-usb-issues) · [Android 模拟器加速条件](https://developer.android.com/studio/run/emulator-acceleration)
+- 核对工作台资源、Android 运行资源，以及网页任务实际使用的浏览器。需要 Playwright 自带浏览器的任务随包提供已验证的对应 Chromium 版本，或在任务入口提前检查。已有用户运行 EXE 后才发现缺少设备读取所需的资源。 [UiAutomator2 打包反馈](https://github.com/openatx/uiautomator2/issues/1060) · [Playwright 打包说明](https://playwright.dev/python/docs/library#pyinstaller)
 - 交付时附一个已验证的数据样例。App 对象目录、点评、AI 总结和媒体分别列出覆盖范围、页面展示数、实际采集数和停止原因，便于老师直接检查数据。
 
 - 版本号 `major.minor`，每次交付打 tag；README 状态表与 ROADMAP 同步更新。
 - 输出目录结构保持向后兼容：新版本必须能读旧目录（`coverage_audit` 与
   `workbench_preview` 对旧表只读，不改旧字段）。
-- 回滚：保留上一个 tag 的 ZIP 与输出目录副本；数据目录不随程序回滚，只读兼容。
+- 正式版本发布到 GitHub Releases。首版通过重新运行新版安装包更新，升级前保存任务进度并备份数据库。保留上一版安装包和更新前的备份以便回退。
+
+### 从源码构建 Windows 安装包
+
+在 Windows x64 仓库根目录运行。开发环境准备 Python 3.12、`requirements.txt` 中的依赖、Inno Setup 6.7.4 和同版本简体中文资源。将示例路径和版本号换成本次构建的值。 [Inno Setup 发布](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) · [简体中文资源](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl)
+
+```powershell
+$installerVersion = '0.30.0'
+$installerCompiler = 'C:\构建工具\Inno Setup 6\ISCC.exe'
+$installerMessages = 'C:\构建工具\ChineseSimplified.isl'
+.\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm CtripCollector.spec
+if ($LASTEXITCODE -ne 0) { throw 'Windows 程序构建失败' }
+$installerRuntime = (Resolve-Path '.\dist\CtripCollector').Path
+& $installerCompiler "/DCollectorVersion=$installerVersion" "/DCollectorBuildDir=$installerRuntime" "/DCollectorChineseMessages=$installerMessages" .\installer\CtripCollector.iss
+if ($LASTEXITCODE -ne 0) { throw 'Windows 安装包构建失败' }
+Get-FileHash -Algorithm SHA256 .\dist\installer\CtripCollector-Setup-x64.exe
+```
+
+如果 Inno Setup 在深层 Playwright 路径报告找不到文件，将完整的 PyInstaller 输出目录复制到较短位置，例如 `C:\Build\CtripCollector`，再将该目录传给 `CollectorBuildDir`。保留其中的目录结构。
+
+桌面和开始菜单入口指向本次安装的版本，默认数据位于 `%LOCALAPPDATA%\CtripCollector\data`。安装程序将各版本运行文件放在独立目录，并在卸载时清理。用户数据在安装目录之外。工作台会识别已装在 PATH、Android SDK 配置目录或 Windows 默认 SDK 目录中的连接工具。Android 模拟器和携程 App 从各自官方入口安装。
 
 ## 2. 备份与迁移
 
@@ -99,7 +119,7 @@ Windows 工作台和命令行使用系统互斥，按 Android 设备序列号共
   `audit-*.json`，`--audit` 的 `summary` 就是健康指标。
 - 建议的运维节奏：
   1. 每次运行后跑一次 `--audit`，记录 `summary.missing` 与 `reachable_missing`；
-  2. 每日比对：`missing` 应单调不增，`reachable_missing` 应为 0 或持续下降；
+  2. 每日按相同对象范围、来源、筛选和展示总数比较；发现新对象或展示总量变化时另记范围变化。历史里的总缺口变化用于提醒，需对照这些条件才能判断采集是否退步；
   3. 出现 `failed` / `unadapted` 数上升 → 视为页面或接口变化信号，先查样本。
 - 每次 `--audit` 会把本次 `summary` 追加一行到输出目录的 `audit-history.jsonl`
   （`captured_at`、`missing`、`reachable_missing`、`failed/unadapted/capped` 计数；
@@ -132,8 +152,8 @@ Windows 工作台和命令行使用系统互斥，按 Android 设备序列号共
 
 ## 9. 最终交付与升级验收
 
-1. 在没有 Python、项目开发工具或预配环境变量的 Windows 上双击安装，并从桌面入口打开工作台。安装程序携带代码、界面资源和可随包分发的运行组件，内置各组件版本、用途和校验值。确需外部提供的组件显示官方安装入口和复查步骤。网页和公开接口的正常使用无需手机或模拟器。
-2. 手机交付需在真实 Android 上安装、打开任务并保存和导出结果，操作在手机端完成。与 Windows 版共用字段和导出口径，发布时按实际入口列出可用来源和覆盖范围。没有等效网页或授权接口的 App 字段单独标记。
-3. 用一份新的输出目录走完发现、采集、导出和重新启动续跑。交付前实测同一个安装包的首次安装、升级和卸载，检查 Windows 工作台只监听本机、采集数据独立保存。用上一版的备份数据验证新版本可读，再演练回退。交付附安装包校验值和使用指南。
-4. 模拟器用于开发与回归。App 升级后先核对真实页面布局、筛选与样本导出，并在手机交付前做设备验收。公开网页或 App 路径发生变化时，给该来源标注受影响字段，并记录已验证的备用来源。第三方客户端的保护变化属于兼容性信号，恢复依据平台的正常访问条件。
+1. 在没有 Python、项目开发工具或预配环境变量的 Windows 普通用户环境安装并打开工作台，覆盖含中文和空格的路径，以及有第二盘符时的安装或数据目录。安装程序附运行组件版本和校验值。确需外部组件时显示官方安装入口和复查步骤。网页和公开接口的正常使用无需 Android 环境。 [EasySpider 启动故障反馈](https://github.com/NaiboWang/EasySpider/issues/872)
+2. 从安装后的 Windows 工作台连接交付声明支持的 Android 环境，实际读取一条携程 App 数据并导出。核验断开、未授权和携程未安装时的提示。发布说明按实际验收结果列出 App 可用来源和字段覆盖范围。
+3. 用一份新的输出目录走完发现、采集、导出和重新启动续跑。实测首次安装、覆盖升级和卸载，检查工作台只监听本机，核验升级和卸载后数据仍可访问。用上一版的备份数据验证新版本可读，再演练回退。交付附安装包校验值和使用指南。
+4. App 升级后先用模拟器核对实际页面布局、筛选与样本导出。公开网页或 App 路径发生变化时，给该来源标注受影响字段，并记录已验证的备用来源。第三方客户端的保护变化属于兼容性信号，恢复依据平台的正常访问条件。
 5. 用可控的本地故障测试分别核验超时后的退避、持续错误的熔断、限流或验证提示后的停止，以及中断后续跑。监控按来源和业务分开统计采集成功率、每小时去重新增、超时、连续失败、拒绝和磁盘占用。发布记录列出触发条件、日志或报告位置、恢复结果及尚未实测的场景。

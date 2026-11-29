@@ -1,4 +1,6 @@
 import io
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -19,10 +21,45 @@ class WorkbenchLauncherTests(unittest.TestCase):
         with (patch('sys.argv', ['app.py', '--workbench', '--no-browser']),
               patch.object(app, 'HOME', Path('missing-app-folder')),
               patch('app.shutil.which', return_value=None),
+              patch.dict('os.environ', {'ANDROID_HOME': '', 'ANDROID_SDK_ROOT': '', 'LOCALAPPDATA': ''}),
               patch.object(workbench_server, 'serve_workbench', create=True) as serve):
             app.main()
         serve.assert_called_once_with(Path('missing-app-folder/data'), None, 8765,
                                       adb_serial=None, open_browser=False)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows 的默认 Android SDK 目录')
+    def test_installed_workbench_finds_default_windows_sdk_without_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local_app_data = Path(folder)
+            adb = local_app_data / 'Android' / 'Sdk' / 'platform-tools' / 'adb.exe'
+            adb.parent.mkdir(parents=True)
+            adb.touch()
+            output = local_app_data / 'CtripCollector' / 'data'
+            argv = ['CtripCollector.exe', '--workbench', '--output', str(output)]
+            with (patch('sys.argv', argv),
+                  patch.object(app, 'HOME', local_app_data / 'Programs' / 'CtripCollector'),
+                  patch('app.shutil.which', return_value=None),
+                  patch.dict('os.environ', {'ANDROID_HOME': '', 'ANDROID_SDK_ROOT': '',
+                                            'LOCALAPPDATA': str(local_app_data)}),
+                  patch.object(workbench_server, 'serve_workbench') as serve):
+                app.main()
+            serve.assert_called_once_with(output, str(adb), 8765, adb_serial=None, open_browser=True)
+
+    def test_workbench_finds_custom_sdk_without_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            sdk = root / 'custom sdk'
+            adb = sdk / 'platform-tools' / ('adb.exe' if sys.platform == 'win32' else 'adb')
+            adb.parent.mkdir(parents=True)
+            adb.touch()
+            with (patch('sys.argv', ['app.py', '--workbench']),
+                  patch.object(app, 'HOME', root / 'app'),
+                  patch('app.shutil.which', return_value=None),
+                  patch.dict('os.environ', {'ANDROID_HOME': str(sdk)}),
+                  patch.object(workbench_server, 'serve_workbench') as serve):
+                app.main()
+            serve.assert_called_once_with(root / 'app' / 'data', str(adb), 8765,
+                                          adb_serial=None, open_browser=True)
 
     def test_workbench_starts_browser_and_closes_resources_after_interrupt(self):
         server = Mock(server_port=32100)

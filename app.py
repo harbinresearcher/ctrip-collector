@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import os
 import queue
 import shutil
 import sys
@@ -32,6 +33,26 @@ from hotel_public_batch import collect_public_hotels
 
 logger = logging.getLogger(__name__)
 HOME = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).parent
+
+
+def default_adb():
+    bundled = HOME / 'platform-tools' / 'adb.exe'
+    if bundled.is_file():
+        return str(bundled)
+    on_path = shutil.which('adb')
+    if on_path:
+        return on_path
+
+    sdk_roots = [os.environ.get('ANDROID_HOME'), os.environ.get('ANDROID_SDK_ROOT')]
+    local_app_data = os.environ.get('LOCALAPPDATA')
+    if sys.platform == 'win32' and local_app_data:
+        sdk_roots.append(Path(local_app_data) / 'Android' / 'Sdk')
+    filename = 'adb.exe' if sys.platform == 'win32' else 'adb'
+    for root in filter(None, sdk_roots):
+        candidate = Path(root) / 'platform-tools' / filename
+        if candidate.is_file():
+            return str(candidate)
+    return None
 
 
 def gui(default_adb, smoke=False):
@@ -283,8 +304,7 @@ def main():
     # ================================================================ */
     logger.info('开始启动程序')
     parser = argparse.ArgumentParser(description='携程公开点评网络采集与 Android 补采测试版')
-    bundled_adb = HOME / 'platform-tools' / 'adb.exe'
-    parser.add_argument('--adb', default=str(bundled_adb) if bundled_adb.is_file() else shutil.which('adb'))
+    parser.add_argument('--adb', default=default_adb())
     parser.add_argument('--workbench', action='store_true', help='启动本机采集工作台并打开浏览器')
     parser.add_argument('--port', type=int, help='工作台端口，默认 8765，设为 0 时自动选择')
     parser.add_argument('--no-browser', action='store_true', help='运行工作台时只显示本地访问地址')
