@@ -93,8 +93,8 @@ def android_readiness(adb_path, adb_serial):
 def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
     # /* ===== 步骤1：建立本地服务；数据源：本机参数；操作：1) 单任务管理 2) 固定输出目录 ===== */
     logger.info('开始建立工作台服务')
-    manager = TaskManager()
     output = Path(output).resolve()
+    manager = TaskManager(output)
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, value, *, filename=None):
@@ -143,6 +143,24 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                 self.wfile.write(body)
             elif self.path == '/api/state':
                 self.reply(200, manager.snapshot())
+            elif urlsplit(self.path).path == '/api/task-history':
+                params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                try:
+                    if not params:
+                        self.reply(200, {'runs': manager.recent()})
+                    else:
+                        ids = params.get('run', [])
+                        if set(params) != {'run'} or len(ids) != 1 or not re.fullmatch(r'[1-9][0-9]{0,18}', ids[0]):
+                            raise ValueError('运行编号无效')
+                        run_id = int(ids[0])
+                        if run_id > 2**63 - 1:
+                            raise ValueError('运行编号无效')
+                        saved = manager.saved(run_id)
+                        self.reply(200, saved) if saved else self.reply(404, {'error': '没有找到该次运行'})
+                except ValueError as exc:
+                    self.reply(400, {'error': str(exc)})
+                except RuntimeError as exc:
+                    self.reply(503, {'error': str(exc)})
             elif self.path == '/api/android-readiness':
                 self.reply(200, android_readiness(adb_path, adb_serial))
             elif urlsplit(self.path).path == '/api/object-options':
@@ -479,7 +497,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     image = self.rfile.read(length)
                     if len(image) != length:
                         raise ValueError('截图接收不完整')
-                    manager.start(lambda stop, emit: recognize_screenshot(image, output, stop, emit))
+                    manager.start(lambda stop, emit: recognize_screenshot(image, output, stop, emit), mode='screenshot_ocr')
                     self.reply(200, manager.snapshot())
                     return
                 if not 0 < length <= 65536 or self.headers.get_content_type() != 'application/json':
@@ -489,7 +507,8 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     raise ValueError('请求必须是JSON对象')
                 # 1.1 输出路径和ADB由启动参数提供，不允许网页传入任意命令。
                 if self.path == '/api/start':
-                    manager.start(make_job(request, output, adb_path, adb_serial=adb_serial))
+                    manager.start(make_job(request, output, adb_path, adb_serial=adb_serial),
+                                  mode=request['mode'], request=request)
                 elif self.path == '/api/stop':
                     manager.cancel()
                 else:

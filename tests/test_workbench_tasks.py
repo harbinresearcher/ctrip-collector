@@ -1,12 +1,28 @@
 import logging
 import unittest
+from tempfile import TemporaryDirectory
 from threading import Event, Thread
+from unittest.mock import patch
 from workbench_tasks import TaskManager
 
 logger = logging.getLogger(__name__)
 
 
 class TaskTests(unittest.TestCase):
+    def test_worker_start_failure_releases_output_and_does_not_leave_busy_state(self):
+        with TemporaryDirectory() as folder:
+            manager = TaskManager(folder)
+            job = lambda stop, emit: {'reason': 'target_reached'}
+            with patch('workbench_tasks.Thread.start', side_effect=RuntimeError('cannot start thread')):
+                with self.assertRaisesRegex(RuntimeError, 'cannot start thread'):
+                    manager.start(job, mode='coverage')
+            self.assertEqual(manager.snapshot()['status'], 'error')
+            replacement = TaskManager(folder)
+            replacement.start(job, mode='coverage')
+            replacement.close()
+            self.assertEqual(replacement.snapshot()['status'], 'finished')
+            self.assertEqual([run['status'] for run in replacement.recent()], ['finished', 'error'])
+
     def test_unverified_identity_is_error_and_keeps_report(self):
         # /* ===== 步骤1：核验身份异常；数据源：手机采集报告；操作：1) 显示原因 2) 保留已采结果 ===== */
         logger.info('开始身份异常状态测试')

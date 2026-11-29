@@ -59,11 +59,54 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 .ocr-frame img{display:block;max-width:100%;max-height:480px;height:auto;pointer-events:none;user-select:none}
 .ocr-selection{position:absolute;pointer-events:none;outline:2px solid #fff;border:2px solid var(--accent);box-shadow:0 0 0 800px #1b170d55}
 .ocr-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border-radius:10px;background:#fffcf5;border:1px solid var(--line)}
+.run-history{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.run-history summary{cursor:pointer;font-weight:600}
+.run-history ol{list-style:none;padding:0;margin:8px 0}
+.run-history li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:9px 0}
+.run-history li small{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+.run-history li a{color:var(--accent);text-underline-offset:3px}
+.task-intent,.task-choices{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px}
+.task-intent{margin:18px 0 0;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.task-intent button,.task-choices button{min-height:42px;padding:8px 13px;white-space:normal}
+.task-intent button{flex:1 1 auto}
+.task-intent [aria-pressed="true"],.task-choices [aria-pressed="true"]{background:#f1ded2;border-color:#b97a66;color:#693628;font-weight:650}
+.task-flow-label{font-size:13px;font-weight:600;margin:16px 0 8px}
+.task-choices button{border-radius:6px}
+.task-flow[data-intent="single"] #appKindWrap{display:none}
+#taskSampleHint{margin-top:9px}
 </style></head><body>
 <header><div class="brand">旅迹 <span class="tag">FIELDNOTES</span></div><span class="tag">本地采集工作台 · 开发中</span></header>
-<main><span class="tag">从一个目的地，开始整理。</span><h1>让旅行数据，有迹可循。</h1><p class="intro">选择对象与采集方式，将可取得的详情、点评与政策保存在本机。每次采集，都保留来源与完整性说明。</p>
-<div class="layout"><section class="panel"><h2>新建采集</h2><form id="task">
+<main><h1>采集携程数据</h1><p class="intro">选择要采的对象和内容，先试采点评或直接开始。结果和运行记录都保存在本机。</p>
+<div class="layout"><section class="panel"><h2>新建采集</h2><form id="task" class="task-flow">
+<div id="taskIntent" class="task-intent" role="group" aria-label="采集范围" hidden>
+  <button type="button" data-intent="single" aria-pressed="false">采一个地方</button>
+  <button type="button" data-intent="city" aria-pressed="false">按城市批量</button>
+  <button type="button" data-intent="advanced" aria-pressed="false">高级方式</button>
+</div>
+<div id="taskChoices" hidden>
+  <p id="taskChoicesLabel" class="task-flow-label">对象类型</p>
+  <div id="singlePresets" class="task-choices" role="group" aria-labelledby="taskChoicesLabel">
+    <button type="button" data-preset="hotel" aria-pressed="false">酒店</button>
+    <button type="button" data-preset="sight" aria-pressed="false">景点</button>
+    <button type="button" data-preset="restaurant" aria-pressed="false">餐厅</button>
+    <button type="button" data-preset="shopping" aria-pressed="false">购物地点</button>
+  </div>
+  <div id="cityPresets" class="task-choices" role="group" aria-labelledby="taskChoicesLabel" hidden>
+    <button type="button" data-preset="city-recommendations" aria-pressed="false">必看推荐</button>
+    <button type="button" data-preset="city-hotels" aria-pressed="false">酒店列表</button>
+    <button type="button" data-preset="city-food" aria-pressed="false">美食列表</button>
+    <button type="button" data-preset="city-shopping" aria-pressed="false">购物列表</button>
+    <button type="button" data-preset="discover" aria-pressed="false">发现多个地区</button>
+    <button type="button" data-preset="sight-queue" aria-pressed="false">景点点评队列</button>
+  </div>
+</div>
+<div id="taskContentWrap" hidden>
+  <label for="taskContent">采集内容</label>
+  <select id="taskContent"></select>
+</div>
+<div id="modePicker">
 <label for="mode">采集方式</label><select id="mode"><optgroup label="网页采集"><option value="reviews">对象点评 · 网络采集</option><option value="hotel_public">酒店公开样本 · 无需登录</option><option value="public_poi_profile">景点、餐饮与购物公开资料</option></optgroup><optgroup label="发现点评对象"><option value="auto_discovery">自动发现地区和点评对象</option><option value="resume_discovery">继续地区目录任务</option><option value="related_discovery">发现餐厅周边推荐对象</option><option value="related_sight">发现景点周边推荐对象</option><option value="related_graph">沿景点推荐逐层发现</option></optgroup><optgroup label="手机 App 采集"><option value="app_page_fields">App 页面字段自选</option><option value="app_city">城市必看推荐 · Android</option><option value="app_hotel_list">酒店搜索结果 · Android</option><option value="app_hotel">酒店当前详情 · Android</option><option value="app_restaurant_list">城市美食列表 · Android</option><option value="app_restaurant_detail">餐厅当前详情 · Android</option><option value="app_shopping_list">城市购物列表 · Android</option><option value="app_shopping_detail">购物地点当前详情 · Android</option><option value="app_reviews">手机评论 · Android</option><option value="app_sight_queue">景点点评队列 · Android</option><option value="restaurant_review_gallery">餐厅点评图集 · Android</option><option value="app_ai">酒店 AI 总结 · Android</option><option value="sight_ai">景点 AI 总结 · Android</option><option value="app_gallery">酒店 AI 图集 · Android</option><option value="sight_gallery">景点 AI 图集 · Android</option><option value="sight_detail">景点当前详情 · Android</option><option value="sight_guide">景点必看指南 · Android</option><option value="sight_policy">景点优待政策 · Android</option></optgroup><optgroup label="整理已有数据"><option value="media">下载评论图片</option><option value="video_media">下载评论视频</option><option value="capture_import">导入已筛选 App 响应</option><option value="screenshot_ocr">读取 App 截图文字</option><option value="ai_replay">重读已保存的 AI 总结</option><option value="sight_review_replay">重读景点点评原始页面</option><option value="coverage">检查本地字段覆盖</option></optgroup></select>
+</div>
 <div id="links"><label for="urls">携程详情链接</label><textarea id="urls" placeholder="每行粘贴一个酒店、景点、餐厅或购物详情链接"></textarea><p id="linksHint" class="hint">酒店完整点评可能需要在专用浏览器中登录。</p></div>
 <div id="phone" hidden>
 <div id="deviceStrip" class="device-strip" data-state="checking">
@@ -144,11 +187,16 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <div id="reviewAiWrap" hidden><label for="reviewAi"><input id="reviewAi" type="checkbox" style="width:auto">同时保存首屏 AI 总结</label><p class="hint">请从酒店点评顶部开始。保存首屏可读总结，并按本次读到的不同点评计数。若只看到折叠版，结果会标为部分。</p></div>
 <div id="sightGalleryWrap" hidden><label for="sightGallery"><input id="sightGallery" type="checkbox" style="width:auto">同时保存景点晒图缩略图</label><p class="hint">把当前屏完整可见的晒图方格裁成 PNG，可预览并下载 ZIP。</p></div>
 <div id="reviewThumbnailsWrap" hidden><label for="reviewThumbnails"><input id="reviewThumbnails" type="checkbox" style="width:auto" aria-describedby="reviewThumbnailsHint" disabled><span id="reviewThumbnailsLabel">保存点评缩略图</span></label><p id="reviewThumbnailsHint" class="hint">只裁剪卡片上完整可见的格子，最多保存 300 张。此选项按本次读到的不同点评计数，采集会增加页面核对。</p></div>
-<p id="formError" class="error" role="alert"></p><div class="actions"><button class="primary" id="start">开始采集 ↗</button><button type="button" id="stop" disabled>停止并保存</button></div></form></section>
-<section class="panel"><div class="heading"><h2>本次任务</h2><span id="status" class="badge" role="status">连接中</span></div><div id="progress" class="stream"><div class="empty">尚未开始采集。创建任务后，这里会显示真实进度。</div></div><p id="runError" class="error" role="alert"></p><div id="relatedResults" hidden></div><div class="heading"><p class="hint">任务结束不等于平台数据已全部采集。</p><button id="download" disabled>保存报告</button><a id="mobileCsv" href="/api/task-csv" download hidden style="color:var(--accent);font-size:13px">下载本地累计点评 CSV</a></div><details id="details" hidden><summary>查看结果详情</summary><pre id="result" class="result"></pre></details></section></div>
+<p id="formError" class="error" role="alert"></p>
+<div class="actions"><button class="primary" id="start">开始采集 ↗</button><button type="submit" id="taskSample" hidden disabled>试采点评（目标 5 条）</button><button type="button" id="stop" disabled>停止并保存</button></div>
+<p id="taskSampleHint" class="hint" hidden>试采结果也会保存，可在任务结束后查看。</p>
+</form></section>
+<section class="panel"><div class="heading"><h2>本次任务</h2><span id="status" class="badge" role="status">连接中</span></div><div id="progress" class="stream"><div class="empty">尚未开始采集。创建任务后，这里会显示真实进度。</div></div><p id="runError" class="error" role="alert"></p><div id="relatedResults" hidden></div><div class="heading"><p class="hint">任务结束不等于平台数据已全部采集。</p><button id="download" disabled>保存报告</button><a id="mobileCsv" href="/api/task-csv" download hidden style="color:var(--accent);font-size:13px">下载本地累计点评 CSV</a></div><details id="details" hidden><summary>查看结果详情</summary><pre id="result" class="result"></pre></details>
+<details id="runHistory" class="run-history"><summary>运行历史</summary><p id="runHistoryStatus" class="hint" role="status"></p><ol id="runHistoryItems"></ol></details>
+</section></div>
 <section class="panel" style="margin-top:30px"><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><p id="previewNotice" role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div></section><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></main>
 <script>
-const logger=console,$=id=>document.getElementById(id);let lastResult=null,pending=false;
+const logger=console,$=id=>document.getElementById(id);let lastResult=null,pending=false,taskBusy=false;
 /* ===== 步骤1：绑定表单；数据源：用户选择；操作：1) 显示对应输入 2) 不提交无关字段 ===== */
 logger.info('开始绑定工作台表单');
 // 1.1 根据实际通道展示输入和手机页面准备说明。
@@ -630,7 +678,51 @@ async function submitOcr(){
   const state=await response.json();
   if(!response.ok)throw Error(state.error||'无法开始识别');
 }
-$('task').onsubmit=async e=>{e.preventDefault();pending=true;$('start').disabled=true;$('formError').textContent='';try{const mode=$('mode').value;if(mode==='screenshot_ocr'){await submitOcr();return}if(sightQueueMode()){await api('/api/start',sightQueueRequest());return}const objectRef=selectedObjectRef();const autoOpenSight=mode==='app_reviews'&&$('appKind').value==='sight'&&objectRef&&$('autoSight').checked;await api('/api/start',{...(autoOpenSight?{auto_open_sight:true}:{}),mode,urls:$('urls').value.split('\n').map(s=>s.trim()).filter(Boolean),...(objectRef?{object_ref:objectRef}:{name:mode==='app_page_fields'?$('pageFieldName').value:$('name').value,resource_id:$('resourceId').value}),field_archive_run:mode==='app_page_fields'?$('fieldArchiveRun').value:'',field_labels:mode==='app_page_fields'?$('fieldLabels').value.split('\n').map(label=>label.trim()).filter(Boolean):[],limit:Number($('limit').value),refresh:$('refreshExisting').checked,expand_sight_ai:mode==='sight_ai',save_sight_gallery_thumbnails:mode==='sight_ai'&&$('sightGallery').checked,save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant'].includes($('appKind').value)&&$('reviewThumbnails').checked,save_visible_ai:mode==='app_reviews'&&$('appKind').value==='hotel'&&$('reviewAi').checked,expand_reviews:mode==='app_reviews'&&$('appKind').value==='hotel'&&$('reviewExpand').checked,gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,gallery_display_fallback:mode==='app_gallery'&&$('galleryFallback').checked,resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',max_pages:Number($(mode==='restaurant_review_gallery'?'restaurantGalleryPages':'pages').value),hotel_max_pages:['app_hotel','app_hotel_list'].includes(mode)?Number($('hotelPages').value):1,restaurant_max_pages:mode==='app_restaurant_list'?Number($('restaurantPages').value):1,...(mode==='app_restaurant_detail'?{scan_recommended_dishes:$('scanRecommendedDishes').checked}:{}),shopping_max_pages:mode==='app_shopping_list'?Number($('shoppingPages').value):1,kind:mode==='auto_discovery'?$('discoveryKind').value:mode==='restaurant_review_gallery'?'restaurant':$('appKind').value,max_swipes:Number($('swipes').value),max_regions:Number($('regions').value),max_objects:Number($('objects').value),discovery_pages:Number($('discoveryPages').value),collect_discovered:mode==='resume_discovery'?$('resumeCollect').checked:$('collectDiscovered').checked,report_file:$('reportFile').value,graph_report:$('graphReport').value,graph_visits:Number($('graphVisits').value),source_file:$('sourceFile').value,media_limit:Number($('mediaLimit').value),capture_file:$('captureFile').value})}catch(error){$('formError').textContent=error.message}finally{pending=false;await refresh()}};
+$('task').onsubmit=async event=>{
+  event.preventDefault();
+  if(pending||taskBusy)return;
+  const sample=event.submitter===$('taskSample');
+  pending=true;$('start').disabled=true;updateSampleControl();
+  $('formError').textContent='';
+  try{
+    const mode=$('mode').value;
+    if(mode==='screenshot_ocr'){await submitOcr();return}
+    if(sightQueueMode()){await api('/api/start',sightQueueRequest());return}
+    const urls=$('urls').value.split('\n').map(s=>s.trim()).filter(Boolean);
+    if($('task').dataset.intent==='single'&&!$('links').hidden&&urls.length!==1)
+      throw Error('请粘贴一条携程详情链接。多条链接可以在「高级方式」中提交。');
+    const objectRef=selectedObjectRef(),kind=$('appKind').value,limit=Number($('limit').value);
+    const autoOpenSight=mode==='app_reviews'&&kind==='sight'&&objectRef&&$('autoSight').checked;
+    await api('/api/start',{
+      mode,urls,
+      ...(autoOpenSight?{auto_open_sight:true}:{}),
+      ...(objectRef?{object_ref:objectRef}:{name:mode==='app_page_fields'?$('pageFieldName').value:$('name').value,resource_id:$('resourceId').value}),
+      field_archive_run:mode==='app_page_fields'?$('fieldArchiveRun').value:'',
+      field_labels:mode==='app_page_fields'?$('fieldLabels').value.split('\n').map(label=>label.trim()).filter(Boolean):[],
+      limit:sample?Math.min(5,limit):limit,refresh:sample||$('refreshExisting').checked,
+      expand_sight_ai:mode==='sight_ai',
+      save_sight_gallery_thumbnails:mode==='sight_ai'&&$('sightGallery').checked,
+      save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant'].includes(kind)&&$('reviewThumbnails').checked,
+      save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
+      expand_reviews:mode==='app_reviews'&&kind==='hotel'&&$('reviewExpand').checked,
+      gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
+      gallery_display_fallback:mode==='app_gallery'&&$('galleryFallback').checked,
+      resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',
+      max_pages:Number($(mode==='restaurant_review_gallery'?'restaurantGalleryPages':'pages').value),
+      hotel_max_pages:['app_hotel','app_hotel_list'].includes(mode)?Number($('hotelPages').value):1,
+      restaurant_max_pages:mode==='app_restaurant_list'?Number($('restaurantPages').value):1,
+      ...(mode==='app_restaurant_detail'?{scan_recommended_dishes:$('scanRecommendedDishes').checked}:{}),
+      shopping_max_pages:mode==='app_shopping_list'?Number($('shoppingPages').value):1,
+      kind:mode==='auto_discovery'?$('discoveryKind').value:mode==='restaurant_review_gallery'?'restaurant':kind,
+      max_swipes:Number($('swipes').value),max_regions:Number($('regions').value),max_objects:Number($('objects').value),
+      discovery_pages:Number($('discoveryPages').value),
+      collect_discovered:mode==='resume_discovery'?$('resumeCollect').checked:$('collectDiscovered').checked,
+      report_file:$('reportFile').value,graph_report:$('graphReport').value,graph_visits:Number($('graphVisits').value),
+      source_file:$('sourceFile').value,media_limit:Number($('mediaLimit').value),capture_file:$('captureFile').value,
+    });
+  }catch(error){$('formError').textContent=error.message}
+  finally{pending=false;await refresh()}
+};
 $('stop').onclick=async()=>{try{await api('/api/stop',{});await refresh()}catch(error){$('formError').textContent=error.message}};
 $('download').onclick=()=>{if(!lastResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastResult,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='采集报告.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 logger.info('工作台表单绑定完成');
@@ -1528,7 +1620,63 @@ function renderRelated(result){
   logger.info('页面推荐对象展示完成');
 }
 /* ===== 步骤2：读取任务快照；数据源：本地服务；操作：1) 展示真实进度 2) 明示断线 ===== */
-async function refresh(){logger.info('开始读取任务快照');try{const state=await api('/api/state');const busy=['running','stopping'].includes(state.status);$('status').textContent=({idle:'等待任务',running:'采集中',stopping:'正在保存',finished:'任务结束',cancelled:'已停止',error:'任务出错'})[state.status]||state.status;$('status').classList.toggle('running',busy);$('start').disabled=busy||pending;$('stop').disabled=state.status!=='running';if(state.messages.length)$('progress').textContent=state.messages.join('\n');$('runError').textContent=state.error||'';lastResult=state.result;renderRelated(lastResult);$('mobileCsv').hidden=!(lastResult&&lastResult.csv&&['hotel','sight','restaurant','shopping'].includes(lastResult.kind)&&['finished','cancelled','error'].includes(state.status));$('download').disabled=!lastResult;$('details').hidden=!lastResult;$('result').textContent=lastResult?JSON.stringify(lastResult,null,2):''}catch(error){$('status').textContent='连接中断';$('start').disabled=true;$('stop').disabled=true;$('runError').textContent='无法连接本地服务：'+error.message}logger.info('任务快照读取结束')}
+const taskStatusLabel={idle:'等待任务',running:'采集中',stopping:'正在保存',finished:'任务结束',
+  cancelled:'已停止',error:'任务出错',interrupted:'运行中断'};
+let currentHistorySignature='',historyGeneration=0;
+async function loadRunHistory(){
+  const generation=++historyGeneration,status=$('runHistoryStatus'),list=$('runHistoryItems');
+  status.textContent='正在读取运行历史…';
+  try{
+    const {runs}=await api('/api/task-history');
+    if(generation!==historyGeneration)return;
+    const labels=new Map([...$('mode').options].map(option=>[option.value,option.textContent]));
+    list.replaceChildren();
+    for(const run of runs){
+      const row=document.createElement('li'),info=document.createElement('div'),label=document.createElement('strong');
+      label.textContent=labels.get(run.mode)||'工作台任务';
+      const meta=document.createElement('small');
+      meta.textContent='#'+run.run_id+' · '+new Date(run.started_at).toLocaleString('zh-CN')+' · '+(taskStatusLabel[run.status]||run.status);
+      info.append(label,meta);
+      const record=document.createElement('a');
+      record.href='/api/task-history?'+new URLSearchParams({run:run.run_id});
+      record.download='运行记录-'+run.run_id+'.json';
+      record.textContent='下载运行记录';
+      row.append(info,record);list.append(row);
+    }
+    status.textContent=runs.length?'最近 '+runs.length+' 次运行。':'此数据目录还没有运行记录。';
+  }catch(error){
+    if(generation===historyGeneration)status.textContent='无法读取运行历史：'+error.message;
+  }
+}
+$('runHistory').addEventListener('toggle',()=>{if($('runHistory').open)loadRunHistory()});
+async function refresh(){
+  logger.info('开始读取任务快照');
+  try{
+    const state=await api('/api/state'),busy=['running','stopping'].includes(state.status);
+    taskBusy=busy;
+    $('status').textContent=taskStatusLabel[state.status]||state.status;
+    $('status').classList.toggle('running',busy);
+    $('start').disabled=busy||pending;
+    updateSampleControl();
+    $('stop').disabled=state.status!=='running'||Boolean(state.other_workbench);
+    const description=state.other_workbench?'任务在另一个工作台运行。请从启动任务的窗口停止。'
+      : state.run_id?'已记录本次任务状态。':'尚未开始采集。';
+    $('progress').textContent=state.messages.length?state.messages.join('\n'):description;
+    $('runError').textContent=state.error||state.history_error||'';
+    lastResult=state.result;renderRelated(lastResult);
+    $('mobileCsv').hidden=!(lastResult&&lastResult.csv&&['hotel','sight','restaurant','shopping'].includes(lastResult.kind)&&['finished','cancelled','error'].includes(state.status));
+    $('download').disabled=!lastResult;$('details').hidden=!lastResult;
+    $('result').textContent=lastResult?JSON.stringify(lastResult,null,2):'';
+    const signature=String(state.run_id)+':'+state.status;
+    if(signature!==currentHistorySignature&&$('runHistory').open)loadRunHistory();
+    currentHistorySignature=signature;
+  }catch(error){
+    taskBusy=true;updateSampleControl();
+    $('status').textContent='连接中断';$('start').disabled=true;$('stop').disabled=true;
+    $('runError').textContent='无法连接本地服务：'+error.message;
+  }
+  logger.info('任务快照读取结束');
+}
 // 2.1 前次请求结束后再轮询，避免慢响应堆积。
 async function poll(){await refresh();setTimeout(poll,1500)}poll();
 /* ===== 步骤3：预览已采数据；数据源：本地数据库；操作：1) 按需读取 2) 纯文本呈现 ===== */
@@ -1597,4 +1745,88 @@ $('previewButton').onclick=()=>{previewCursor=null;previewHistory=[];return load
 $('previewNext').onclick=()=>{if($('previewButton').disabled||previewNext===null)return;previewHistory.push(previewCursor);previewCursor=previewNext;return loadPreview()};
 $('previewPrev').onclick=()=>{if($('previewButton').disabled||!previewHistory.length)return;previewCursor=previewHistory.pop();return loadPreview()};
 logger.info('数据预览绑定完成');
+
+const singleModes={
+  hotel:[['reviews','网页点评'],['hotel_public','网页公开样本'],['app_reviews','App 点评'],
+    ['app_hotel','App 详情和房型'],['app_ai','App AI 总结'],['app_gallery','App AI 图集']],
+  sight:[['reviews','网页点评'],['public_poi_profile','网页公开资料'],['app_reviews','App 点评'],
+    ['sight_detail','App 详情'],['sight_ai','App AI 总结'],['sight_gallery','App 晒图'],
+    ['sight_guide','App 必看指南'],['sight_policy','App 优待政策']],
+  restaurant:[['reviews','网页点评'],['public_poi_profile','网页公开资料'],['app_reviews','App 点评'],
+    ['app_restaurant_detail','App 详情和推荐菜'],['restaurant_review_gallery','App 点评图集']],
+  shopping:[['reviews','网页点评'],['public_poi_profile','网页公开资料'],['app_reviews','App 点评'],
+    ['app_shopping_detail','App 详情']],
+};
+const cityModes={
+  'city-recommendations':'app_city','city-hotels':'app_hotel_list','city-food':'app_restaurant_list',
+  'city-shopping':'app_shopping_list',discover:'auto_discovery','sight-queue':'app_sight_queue',
+};
+let singlePreset='sight',cityPreset='city-recommendations',selectingPreset=false;
+function updateSampleControl(){
+  const supported=$('task').dataset.intent==='single'&&['reviews','app_reviews'].includes($('mode').value);
+  $('taskSample').hidden=$('taskSampleHint').hidden=!supported;
+  $('taskSample').disabled=!supported||pending||taskBusy;
+}
+function selectPresetMode(mode){
+  if($('task').dataset.intent==='single')$('appKind').value=singlePreset;
+  selectingPreset=true;
+  $('mode').value=mode;
+  $('mode').dispatchEvent(new Event('change'));
+  selectingPreset=false;
+}
+function updateLinkGuidance(){
+  const single=$('task').dataset.intent==='single',mode=$('mode').value;
+  $('urls').placeholder=single?'粘贴一条携程详情链接':'每行粘贴一个酒店、景点、餐厅或购物详情链接';
+  $('linksHint').hidden=single&&(mode==='hotel_public'||(mode==='reviews'&&singlePreset!=='hotel'));
+  if(single&&mode==='public_poi_profile')$('linksHint').textContent='读取该对象的公开资料和页面样本。';
+}
+function updateTaskEntry(intent,{choose=true}={}){
+  const single=intent==='single',advanced=intent==='advanced';
+  $('task').dataset.intent=intent;
+  $('taskChoices').hidden=advanced;
+  $('singlePresets').hidden=!single;$('cityPresets').hidden=single||advanced;
+  $('taskChoicesLabel').textContent=single?'对象类型':'要采的列表或队列';
+  $('taskContentWrap').hidden=!single;
+  $('modePicker').hidden=!advanced;
+  for(const button of $('taskIntent').querySelectorAll('button'))
+    button.setAttribute('aria-pressed',String(button.dataset.intent===intent));
+  const selected=single?singlePreset:cityPreset;
+  for(const button of $('taskChoices').querySelectorAll('button'))
+    button.setAttribute('aria-pressed',String(button.dataset.preset===selected));
+  if(single&&choose){
+    const content=$('taskContent'),previous=content.value;
+    content.replaceChildren(...singleModes[singlePreset].map(([mode,label])=>new Option(label,mode)));
+    if([...content.options].some(option=>option.value===previous))content.value=previous;
+    selectPresetMode(content.value);
+  }else if(!advanced&&choose){
+    selectPresetMode(cityModes[cityPreset]);
+  }
+  updateSampleControl();updateLinkGuidance();
+}
+function clearPresetTarget(){
+  $('name').value=$('resourceId').value='';
+  $('formError').textContent='';
+}
+$('taskIntent').addEventListener('click',event=>{
+  const intent=event.target.closest('button')?.dataset.intent;
+  if(intent&&intent!==$('task').dataset.intent){
+    updateTaskEntry(intent);
+    if(intent!=='advanced')clearPresetTarget();
+  }
+});
+$('taskChoices').addEventListener('click',event=>{
+  const preset=event.target.closest('button')?.dataset.preset,intent=$('task').dataset.intent;
+  if(intent==='single'&&Object.hasOwn(singleModes,preset)&&preset!==singlePreset){
+    singlePreset=preset;updateTaskEntry(intent);clearPresetTarget();
+  }else if(intent==='city'&&Object.hasOwn(cityModes,preset)&&preset!==cityPreset){
+    cityPreset=preset;updateTaskEntry(intent);clearPresetTarget();
+  }
+});
+$('taskContent').addEventListener('change',()=>selectPresetMode($('taskContent').value));
+$('mode').addEventListener('change',()=>{
+  if(!selectingPreset)updateTaskEntry('advanced',{choose:false});
+  else{updateSampleControl();updateLinkGuidance()}
+});
+$('taskIntent').hidden=false;
+updateTaskEntry('single');
 </script></body></html>
