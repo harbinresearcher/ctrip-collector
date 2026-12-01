@@ -238,10 +238,14 @@ def cross_channel_agreement(objects, tolerance=3):
             and (obj.get('collected') or 0) > 0 and (obj.get('phone_collected') or 0) > 0]
     exact = [obj for obj in both if obj['collected'] == obj['phone_collected']]
     close = [obj for obj in both if abs(obj['collected'] - obj['phone_collected']) <= tolerance]
+    # 5.3.7.2 网页采得比手机多的对象，说明手机侧可能还有空间：这是补采的优先名单。
+    room = [obj for obj in both if obj['collected'] > obj['phone_collected']]
     return {'objects_both_channels': len(both),
             'objects_exact': len(exact),
             'objects_within_tolerance': len(close),
             'tolerance': tolerance,
+            'phone_room_objects': len(room),
+            'phone_room_reviews': sum(obj['collected'] - obj['phone_collected'] for obj in room),
             'note': '两个通道都采过的对象里，采到量相同或相差不超过 tolerance 的个数；用来佐证平台侧发放上限'}
 
 

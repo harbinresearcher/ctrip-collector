@@ -49,6 +49,23 @@ class CrossChannelTests(unittest.TestCase):
         self.assertEqual(coverage['cross_channel']['objects_exact'], 1)
         logger.info('对账字段测试完成')
 
+    def test_phone_room_lists_objects_worth_more_collection(self):
+        # /* ===== 步骤5：网页比手机多；数据源：雾凇漂流实测 96 / 60；操作：1) 计入补采名单 ===== */
+        logger.info('开始补采名单测试')
+        result = cross_channel_agreement([row(collected=96, phone_collected=60)])
+        # 5.1 网页已经采到 96、手机只有 60：手机侧还有 36 条空间，值得补采。
+        self.assertEqual(result['phone_room_objects'], 1)
+        self.assertEqual(result['phone_room_reviews'], 36)
+        logger.info('补采名单测试完成')
+
+    def test_phone_ahead_is_not_room(self):
+        # /* ===== 步骤6：手机反而更多；数据源：手机优先对象；操作：1) 不算网页有空间 ===== */
+        logger.info('开始手机领先测试')
+        result = cross_channel_agreement([row(collected=50, phone_collected=577)])
+        self.assertEqual(result['phone_room_objects'], 0)
+        self.assertEqual(result['phone_room_reviews'], 0)
+        logger.info('手机领先测试完成')
+
 
 if __name__ == '__main__':
     unittest.main()
