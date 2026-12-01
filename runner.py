@@ -31,6 +31,12 @@ ARRIVAL_HINT = {
     'invalid_xml': '读取到的界面不是有效的 XML，无法判断是否到达点评页。',
 }
 
+REVIEW_ACTION_REQUIRED = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}
+REVIEW_LOADING = {'正在加载', '加载中', '加载中。。。', '加载失败', '点击重试'}
+REVIEW_FILTER_ANCHORS = {'好评', '差评', '有图·视频'}
+REVIEW_SCROLL_WAIT = 1.0
+EARLY_SIGHT_SCROLL_WAIT = 0.4
+
 
 
 class AndroidReadinessError(RuntimeError):
@@ -372,6 +378,31 @@ def reviews_moved_up(before, after, viewport):
             and max(shifts) - min(shifts) <= height * .01)
 
 
+def app_review_texts(root):
+    return [node.get('text', '') for node in root.iter('node')
+            if node.get('package') == 'ctrip.android.view' and node.get('text')]
+
+
+def retry_early_sight_frame(xml, name, previous):
+    """Accept an early read only with a matching, moving review viewport."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return True
+    texts = app_review_texts(root)
+    title = sight_screen_title(root)
+    if REVIEW_ACTION_REQUIRED.intersection(texts) or (title and title != name):
+        return False  # The normal per-screen checks stop for these immediately.
+    if (not title or REVIEW_LOADING.intersection(texts) or '全部' not in texts
+            or REVIEW_FILTER_ANCHORS.isdisjoint(texts)):
+        return True
+    viewport = tuple(bounds(next(root.iter('node'))))
+    if previous[:2] != (viewport, read_review_context(root, 'sight')):
+        return True
+    rows = parse_reviews(xml, 'sight', locate_date=True)
+    return not reviews_moved_up(previous[2], review_date_positions(rows), viewport)
+
+
 def new_review_run_id():
     return datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + uuid.uuid4().hex[:6]
 
@@ -465,14 +496,10 @@ def progress_reason(unchanged, empty, no_new, passed_known=True):
     return None
 
 
-def scroll_distance(unchanged, fast=False):
+def scroll_distance(unchanged):
     # /* ===== 步骤3.3.1：滑动距离随「屏幕没变」的次数加大；数据源：连续相同屏计数；操作：1) 起步 20% 2) 最多 65% ===== */
     # 3.3.1.1 实测：卡片很高的对象（带商家回复）用小幅滑动（屏高 20%）时列表不推进，
     #         连续 5 屏不变就被判成 stalled_unverified，其实再多滑一点就有新内容。
-    # 3.3.1.2 fast=True 用于「正在滑过已采旧数据」的阶段：这一步的结果一定是重复内容，
-    #         用大步长尽快通过，实测长白山西景区要滑 239 屏才越过 119 条旧数据。
-    if fast:
-        return 0.55
     return min(0.20 + 0.15 * max(unchanged, 0), 0.65)
 
 
@@ -531,6 +558,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     previous = None
     track_review_motion = scoped and kind == 'sight'
     previous_motion_frame = None
+    early_read = False
     title_verified_screens = 0
     contexts = []
     seen_contexts = set()
@@ -552,15 +580,23 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 break
             adb.ensure_foreground()
             xml = adb.snapshot()
+            if early_read and retry_early_sight_frame(xml, place.strip(), previous_motion_frame):
+                if stop.wait(REVIEW_SCROLL_WAIT - EARLY_SIGHT_SCROLL_WAIT):
+                    reason = 'stopped_by_user'
+                    break
+                adb.ensure_foreground()
+                if stop.is_set():
+                    reason = 'stopped_by_user'
+                    break
+                xml = adb.snapshot()
             source = raw / f'{index:05d}.xml'
             if review_scope_reader is None:
                 source.write_text(xml, encoding='utf-8')
             screens += 1
             root = ET.fromstring(xml)
             # 3.1.1 验证页标签只来自携程窗口，其他应用的覆盖层不能冒充评论页。
-            texts = [n.get('text', '') for n in root.iter('node')
-                     if n.get('package') == 'ctrip.android.view' and n.get('text')]
-            if any(t in ('安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录') for t in texts):
+            texts = app_review_texts(root)
+            if REVIEW_ACTION_REQUIRED.intersection(texts):
                 reason = 'requires_manual_action'
                 break
             # 3.1 景点必须逐屏核对标题；无法确认时不解析或写入该屏评论。
@@ -583,8 +619,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             # 3.1.2 第一屏留作结构指纹样本；只用于报告，不影响解析。
             if screens == 1:
                 first_screen_xml = review_xml
-            if review_scope_reader is None and ('全部' not in texts or not any(
-                    t in ('好评', '差评', '有图·视频') for t in texts)):
+            if review_scope_reader is None and ('全部' not in texts or REVIEW_FILTER_ANCHORS.isdisjoint(texts)):
                 # 3.1.3 到没到点评页要能说清楚缺哪一条：锚点 / 对象名 / 全部计数。
                 state = review_screen_state(review_xml, place,
                                             allow_missing_name=kind == 'hotel')
@@ -629,7 +664,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             moved_forward = False
             if track_review_motion:
                 viewport = tuple(bounds(next(root.iter('node'))))
-                if rows and {'正在加载', '加载中', '加载失败', '点击重试'}.isdisjoint(texts):
+                if rows and REVIEW_LOADING.isdisjoint(texts):
                     positions = review_date_positions(rows)
                     if previous_motion_frame is not None and previous_motion_frame[:2] == (viewport, context):
                         moved_forward = reviews_moved_up(previous_motion_frame[2], positions, viewport)
@@ -718,13 +753,14 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 reason = 'stopped_by_user'
                 break
             # 3.3.1 屏幕连续不变时加大滑动距离，避免把「卡片太高滑不动」误判成采完。
-            #       还没越过已采区域时用大步长快速通过，这一段读到的一定是旧数据。
-            in_known = no_new > 0 and not passed_known
-            distance = scroll_distance(unchanged, fast=in_known)
+            # 本轮仅读到旧景点评且连续两屏有重叠上移证据时，可以提前读下一屏。
+            # 仍沿用原滑距，提前读取未证实推进时补足普通等待。
+            early_read = moved_forward and not refresh and total == initial and not passed_known
+            distance = scroll_distance(unchanged)
             adb.run('shell', 'input', 'swipe', str(x1 + width // 2),
                     str(y1 + int(height * .82)),
                     str(x1 + width // 2), str(y1 + int(height * (.82 - distance))), '450')
-            if stop.wait(0.4 if in_known else 1):
+            if stop.wait(EARLY_SIGHT_SCROLL_WAIT if early_read else REVIEW_SCROLL_WAIT):
                 reason = 'stopped_by_user'
                 break
     except InterruptedError:
