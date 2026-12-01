@@ -186,7 +186,32 @@ def matching_sight_result(root, name, address):
     return results[0] if results else None
 
 
+def review_notes_tab(root, name, address):
+    # /* ===== 步骤1.1.4：新版详情页（页签「预订/点评/笔记/周边」）；数据源：本屏；操作：1) 认出页签版式 2) 名称与地址核对 ===== */
+    # 1.1.4.1 新版页签没有「景点详情/用户点评」，标题也没有 resource-id；
+    #         但导航本来就知道目标名称，直接核对「页面上有且只有这个名称」即可，不猜。
+    values = [text(node) for node in app_nodes(root) if text(node)]
+    if '点评/笔记' not in values:
+        return None
+    stripped = [value.strip() for value in values]
+    if sum(1 for value in stripped if same_name(value, name)) != 1:
+        return None
+    if not any(compact_address(value) == address for value in stripped if len(value) > 6):
+        return None
+    if not any(re.match(r'^\d+条点评$', value) for value in stripped) and '暂无评分' not in stripped:
+        return None
+    tabs = [node for node in app_nodes(root) if text(node) == '点评/笔记']
+    return tabs[0] if len(tabs) == 1 else None
+
+
 def detail_review_entry(root, name, address):
+    entry = detail_review_entry_by_title_id(root, name, address)
+    if entry is not None:
+        return entry
+    return review_notes_tab(root, name, address)
+
+
+def detail_review_entry_by_title_id(root, name, address):
     titles = [node for node in app_nodes(root) if node.get('resource-id') == DETAIL_TITLE]
     if not titles:
         return None
