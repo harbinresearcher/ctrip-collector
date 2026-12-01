@@ -268,6 +268,37 @@ def reviews_ready(root, name):
     return root if state['anchor'] else None
 
 
+def reviews_loading(root, name):
+    window = root.find('node')
+    title = sight_screen_title(root)
+    if window is None or not title or not same_name(title, name):
+        return False
+    for scene in app_nodes(root):
+        tabs = [node for node in scene if node.get('content-desc') == '用户点评'
+                and node.get('clickable') == 'true' and visible_in(node, window)]
+        if len(tabs) != 1:
+            continue
+        tab = tabs[0]
+        tab_row = bounds(tab)[1::2]
+        if not any(node.get('content-desc') == '景点详情' and bounds(node)[1::2] == tab_row
+                   and visible_in(node, window) for node in scene):
+            continue
+        # The rendered tab shows an underline child while the accessibility selected flag is false.
+        if not (any(text(node) == '用户点评' and visible_in(node, tab) for node in tab)
+                and any(node.get('class') == 'android.view.ViewGroup' and not text(node)
+                        and not node.get('content-desc') and visible_in(node, tab) for node in tab)):
+            continue
+        for pane in scene:
+            if bounds(pane)[1] < tab_row[1]:
+                continue
+            for scroll in pane.iter('node'):
+                if scroll.get('class') != 'android.widget.ScrollView' or not visible_in(scroll, window):
+                    continue
+                if any(text(node) == '加载中。。。' and visible_in(node, scroll) for node in scroll.iter('node')):
+                    return True
+    return False
+
+
 def blank_app_page(root):
     window = root.find('node')
     return (window is not None and window.get('package') == APP
@@ -282,7 +313,8 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
         if require_address_search:
             raise ValueError('请回到携程首页，队列会先从搜索结果核对景点地址。')
         if reviews_ready(start, name) is None:
-            wait_for(device, stop, lambda root: reviews_ready(root, name), REVIEW_NOT_CONFIRMED)
+            wait_for(device, stop, lambda root: reviews_ready(root, name), REVIEW_NOT_CONFIRMED,
+                     loading=lambda root: reviews_loading(root, name))
         return 'already_open'
     entry = home_search(start)
     reuse_search = allow_search and search_editor(start) is not None
@@ -308,7 +340,8 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
                             loading=detail_loading)
     if scene == 'detail':
         tap(device, entry, stop)
-        wait_for(device, stop, lambda root: reviews_ready(root, name), REVIEW_NOT_CONFIRMED)
+        wait_for(device, stop, lambda root: reviews_ready(root, name), REVIEW_NOT_CONFIRMED,
+                 loading=lambda root: reviews_loading(root, name))
     return 'opened'
 
 

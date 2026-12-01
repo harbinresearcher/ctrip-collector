@@ -28,7 +28,7 @@ class FastStop(Event):
 
 
 class NavigationDevice:
-    def __init__(self, screen='home'):
+    def __init__(self, screen='home', review_frames=()):
         self.screen = screen
         self.frames = {name: (FIXTURES / f'sight-review-nav-{name}.xml').read_text('utf-8')
                        for name in ('home', 'search', 'filled', 'detail', 'reviews')}
@@ -42,6 +42,8 @@ class NavigationDevice:
         self.stale_screen = None
         self.keep_search_text = False
         self.search_result_opens_reviews = False
+        self.review_frames = iter(review_frames)
+        self.review_reads = 0
 
     def ensure_foreground(self):
         self.focus_checks += 1
@@ -55,6 +57,9 @@ class NavigationDevice:
         if self.stale_screen is not None:
             stale, self.stale_screen = self.stale_screen, None
             return self.frames[stale]
+        if self.screen == 'reviews':
+            self.review_reads += 1
+            return next(self.review_frames, self.frames['reviews'])
         return self.frames[self.screen]
 
     def run(self, *args):
@@ -117,6 +122,49 @@ class SightReviewNavigationTests(unittest.TestCase):
         with patch.object(device, 'snapshot', side_effect=snapshot):
             self.assertEqual(open_sight_reviews(device, NAME, ADDRESS, FastStop()), 'opened')
         self.assertEqual(device.actions[-1], ('detail', (236, 1107)))
+
+    def test_waits_beyond_normal_window_when_verified_reviews_show_loader(self):
+        loading = (FIXTURES / 'sight-review-nav-reviews-loading.xml').read_text('utf-8')
+        pending = loading.replace('加载中。。。', '')
+        # In the observed transition the loader appeared in the final two standard reads.
+        device = NavigationDevice(review_frames=[pending] * (STANDARD_READS - 2) + [loading] * 2)
+        self.assertEqual(open_sight_reviews(device, NAME, ADDRESS, FastStop()), 'opened')
+        self.assertEqual(device.review_reads, STANDARD_READS + 1)
+        self.assertEqual(device.actions[-1], ('detail', (236, 1107)))
+        self.assertEqual(len(device.actions), 4)
+
+    def test_reviews_loader_never_confirms_arrival_and_never_exceeds_budget(self):
+        loading = (FIXTURES / 'sight-review-nav-reviews-loading.xml').read_text('utf-8')
+        root = ET.fromstring(loading)
+        loader = next(node for node in root.iter('node') if node.get('text') == '加载中。。。')
+        parent = next(node for node in root.iter('node') if loader in node)
+        parent.remove(loader)
+        root.find('node').append(loader)
+        unscoped = ET.tostring(root, encoding='unicode')
+        root.find('node').remove(loader)
+        parent.append(loader)
+        loader.set('visible-to-user', 'false')
+        hidden = ET.tostring(root, encoding='unicode')
+
+        root = ET.fromstring(loading)
+        tab = next(node for node in root.iter('node') if node.get('content-desc') == '用户点评')
+        tab.remove(tab[1])
+        unselected = ET.tostring(root, encoding='unicode')
+
+        for name, frame, budget in (
+            ('matching_loader', loading, LOADING_READS),
+            ('wrong_title', loading.replace(NAME, '另一景点'), STANDARD_READS),
+            ('missing_loader', loading.replace('加载中。。。', ''), STANDARD_READS),
+            ('hidden_loader', hidden, STANDARD_READS),
+            ('outside_review_pane', unscoped, STANDARD_READS),
+            ('unselected_tab', unselected, STANDARD_READS),
+        ):
+            with self.subTest(name=name):
+                device = NavigationDevice(review_frames=[frame] * LOADING_READS)
+                with self.assertRaisesRegex(RuntimeError, '未确认已进入'):
+                    open_sight_reviews(device, NAME, ADDRESS, FastStop())
+                self.assertEqual(device.review_reads, budget)
+                self.assertEqual(len(device.actions), 4)
 
     def test_loading_page_never_repeats_the_search_tap_when_it_stalls(self):
         loading = (FIXTURES / 'sight-review-nav-loading.xml').read_text('utf-8')

@@ -1,0 +1,27 @@
+<!-- Minimized from the observed Longbai reviews-loading frame 1795956796830614100. Only visible UI structure and public labels are retained. -->
+<hierarchy>
+  <node index="0" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,0][1080,2400]">
+    <node index="0" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,0][1080,2337]">
+      <node index="0" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,0][1080,244]">
+        <node index="0" class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[26,154][89,217]" content-desc="" />
+        <node index="1" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[116,159][860,212]" text="长白山西景区" />
+        <node index="2" class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[881,128][944,244]" content-desc="" />
+        <node index="3" class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[986,128][1049,244]" content-desc="" />
+      </node>
+      <node index="3" class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[270,244][540,359]" content-desc="景点详情">
+        <node index="0" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[325,278][485,325]" text="景点详情" />
+      </node>
+      <node index="5" class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[810,244][1080,359]" content-desc="用户点评">
+        <node index="0" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[855,275][1035,328]" text="用户点评" />
+        <node index="1" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[900,331][989,342]" />
+      </node>
+      <node index="6" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,359][1080,2337]">
+        <node index="1" class="android.widget.ScrollView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="true" selected="false" visible-to-user="true" bounds="[0,359][1080,2337]">
+          <node index="0" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,359][1080,2337]">
+            <node index="4" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[460,2211][620,2337]" text="加载中。。。" />
+          </node>
+        </node>
+      </node>
+    </node>
+  </node>
+</hierarchy>
