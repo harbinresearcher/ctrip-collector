@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from sight_review_navigation import detail_review_entry, review_notes_tab
+from sight_review_navigation import detail_review_entry, review_notes_tab, text
 
 logger = logging.getLogger(__name__)
 FIXTURE = Path(__file__).parent / 'fixtures' / 'sight-detail-review-notes-tab.xml'
@@ -20,8 +20,11 @@ class ReviewNotesTabTests(unittest.TestCase):
         # /* ===== 步骤1：新版页签详情页；数据源：真机样本；操作：1) 认出点评入口 ===== */
         logger.info('开始新版页签入口测试')
         # 1.1 旧判据依赖 resource-id，新版没有，必须靠「名称唯一 + 地址匹配 + 页签标记」。
-        self.assertIsNotNone(review_notes_tab(self.root, NAME, ADDRESS))
+        entry = review_notes_tab(self.root, NAME, ADDRESS)
+        self.assertIsNotNone(entry)
         self.assertIsNotNone(detail_review_entry(self.root, NAME, ADDRESS))
+        # 1.2 实测：「点评/笔记」页签打开的是图文笔记流；进结构化点评列表要点「101条点评」。
+        self.assertEqual(text(entry).strip(), '101条点评')
         logger.info('新版页签入口测试完成')
 
     def test_wrong_name_is_rejected(self):

@@ -198,10 +198,15 @@ def review_notes_tab(root, name, address):
         return None
     if not any(compact_address(value) == address for value in stripped if len(value) > 6):
         return None
-    if not any(re.match(r'^\d+条点评$', value) for value in stripped) and '暂无评分' not in stripped:
-        return None
-    tabs = [node for node in app_nodes(root) if text(node) == '点评/笔记']
-    return tabs[0] if len(tabs) == 1 else None
+    # 1.1.4.2 实测：「点评/笔记」页签打开的是图文笔记流，滑两屏就跑到地图和附近景点；
+    #         真正进入结构化点评列表的是「101条点评」这个计数。优先点计数，没有计数才退回页签。
+    counts = [node for node in app_nodes(root) if re.match(r'^\d+条点评$', (text(node) or '').strip())]
+    if len(counts) == 1:
+        return counts[0]
+    if '暂无评分' in stripped:
+        tabs = [node for node in app_nodes(root) if text(node) == '点评/笔记']
+        return tabs[0] if len(tabs) == 1 else None
+    return None
 
 
 def detail_review_entry(root, name, address):
