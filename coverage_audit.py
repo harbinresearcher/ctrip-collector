@@ -252,6 +252,23 @@ def cross_channel_agreement(objects, tolerance=3):
             'note': '两个通道都采过的对象里，采到量相同或相差不超过 tolerance 的个数；用来佐证平台侧发放上限'}
 
 
+def identity_summary(objects):
+    # /* ===== 步骤5.3.8：手机侧对象身份核验覆盖率；数据源：对象行；操作：1) ID 核过 2) 只核名称 3) 操作者声明 ===== */
+    # 5.3.8.1 现状：扫描只按「页面标题名称 + 目录地址」核对，没有设备侧 ID 回读，
+    #         所以 id_verified 必然是 0——这一项要让报告明确说出来，而不是留在报告字段里没人看。
+    with_phone = [obj for obj in objects if obj.get('latest_phone_reason')]
+    verified = [obj for obj in with_phone
+                if (obj.get('phone_identity') or {}).get('id_verified') is True]
+    declared = [obj for obj in with_phone
+                if (obj.get('phone_identity') or {}).get('source') == 'operator_declared']
+    named = [obj for obj in with_phone if obj not in verified and obj not in declared]
+    return {'objects_with_phone_report': len(with_phone),
+            'id_verified': len(verified),
+            'name_verified_only': len(named),
+            'operator_declared': len(declared),
+            'note': 'id_verified 是设备侧回读对象 ID；name_verified_only 只核了页面标题与目录地址'}
+
+
 def coverage_summary(objects):
     # /* ===== 步骤5.3：统一覆盖率总表；数据源：对象行；操作：1) 两条通道分开算 2) 跨通道只取较大值不相加 ===== */
     # 5.3.1 网页口径与 summary 一致；手机没有任何目标时为 null，已采数仍给真实值。
@@ -318,6 +335,7 @@ def coverage_summary(objects):
             'best_effort': {'covered': covered, 'target': best_target,
                             'ratio': covered / best_target if best_target else None},
             'cross_channel': cross_channel_agreement(objects),
+            'identity': identity_summary(objects),
             'note': COVERAGE_NOTE}
 
 
@@ -450,6 +468,11 @@ def write_coverage_audit(folder, *, persist=True):
                 item['phone_latest'] = {'reason': data.get('reason'),
                                         'arrival_reason': data.get('arrival_reason'),
                                         'no_review_entry': confirmed_phone_no_review_entry(data),
+                                        # 3.5.4.1 身份核验情况跟着报告一起记：对账要能回答
+                                        #         「有多少对象是设备侧核过 ID，有多少只核了名称」。
+                                        'identity_source': data.get('identity_source'),
+                                        'identity_id_verified': data.get('identity_id_verified'),
+                                        'identity_verification': data.get('identity_verification'),
                                         'file': path.name, 'mtime': path.stat().st_mtime}
 
     # 3.6 目录报告给出平台总数与已发现对象；目录卡片的点评数可作对象级目标。
@@ -678,6 +701,10 @@ def write_coverage_audit(folder, *, persist=True):
                         'phone_arrival_reason': (item.get('phone_latest') or {}).get('arrival_reason')
                         if (item.get('phone_latest') or {}).get('reason') == 'arrival_failed' else None,
                         'latest_phone_reason': (item.get('phone_latest') or {}).get('reason'),
+                        # 5.2.9 身份核验跟着对象行走：对账要能按「ID 核过 / 只核名称 / 操作者声明」分类。
+                        'phone_identity': {'source': (item.get('phone_latest') or {}).get('identity_source'),
+                                           'id_verified': (item.get('phone_latest') or {}).get('identity_id_verified'),
+                                           'verification': (item.get('phone_latest') or {}).get('identity_verification')},
                         'latest_reason': report['reason'] if report else None,
                         'latest_error': report['error'] if report else '',
                         'evidence_files': sorted(item['files']),
