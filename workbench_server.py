@@ -15,6 +15,7 @@ from zipfile import BadZipFile, ZipFile
 from object_identity import list_object_refs
 from mobile_sight_queue import list_sight_queues
 from sight_queue_ai_export import build_sight_queue_ai_export
+from sight_queue_research import open_sight_queue_research
 from workbench_jobs import make_job
 from workbench_sight_gap_plan import build_sight_gap_plan
 from app_page_fields import list_raw_page_runs
@@ -238,6 +239,31 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.reply(404, {'error': '找不到此队列可导出的景点 AI 总结'})
                 else:
                     self.reply(200, bundle, filename=f'sight-queue-ai-{bundle["queue_id"]}.json')
+            elif urlsplit(self.path).path == '/api/sight-queue-research':
+                params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                queues = params.get('queue', [])
+                try:
+                    if params.keys() != {'queue'} or len(queues) != 1:
+                        raise ValueError('景点点评队列编号无效')
+                    stream = open_sight_queue_research(output, queues[0])
+                except (ValueError, FileNotFoundError):
+                    self.reply(404, {'error': '找不到可导出的景点研究批次'})
+                    return
+                except (OSError, sqlite3.Error):
+                    self.reply(500, {'error': '无法读取本地景点研究批次'})
+                    return
+                with stream:
+                    size = stream.seek(0, os.SEEK_END)
+                    stream.seek(0)
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/zip')
+                    name = f'sight-queue-research-{queues[0]}.zip'
+                    self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+                    self.send_header('Content-Length', str(size))
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.end_headers()
+                    shutil.copyfileobj(stream, self.wfile, length=65536)
             elif self.path == '/api/saved-review-runs':
                 try:
                     self.reply(200, {'runs': saved_review_runs(output)})
