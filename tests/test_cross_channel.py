@@ -50,13 +50,23 @@ class CrossChannelTests(unittest.TestCase):
         logger.info('对账字段测试完成')
 
     def test_phone_room_lists_objects_worth_more_collection(self):
-        # /* ===== 步骤5：网页比手机多；数据源：雾凇漂流实测 96 / 60；操作：1) 计入补采名单 ===== */
+        # /* ===== 步骤5：网页比手机多很多；数据源：雾凇漂流实测 96 / 60；操作：1) 计入补采名单 ===== */
         logger.info('开始补采名单测试')
         result = cross_channel_agreement([row(collected=96, phone_collected=60)])
         # 5.1 网页已经采到 96、手机只有 60：手机侧还有 36 条空间，值得补采。
         self.assertEqual(result['phone_room_objects'], 1)
         self.assertEqual(result['phone_room_reviews'], 36)
         logger.info('补采名单测试完成')
+
+    def test_small_gap_is_not_actionable_room(self):
+        # /* ===== 步骤5.5：差 3 条；数据源：讷殷古城实测 217 / 214；操作：1) 不进补采名单 ===== */
+        logger.info('开始小差量不计入测试')
+        result = cross_channel_agreement([row(collected=217, phone_collected=214)])
+        # 5.5.1 差 1~3 条是两条通道的边界抖动，反复补也补不平。
+        self.assertEqual(result['phone_room_objects'], 0)
+        self.assertEqual(result['phone_room_reviews'], 0)
+        self.assertEqual(result['phone_gap_within_tolerance_objects'], 1)
+        logger.info('小差量不计入测试完成')
 
     def test_phone_ahead_is_not_room(self):
         # /* ===== 步骤6：手机反而更多；数据源：手机优先对象；操作：1) 不算网页有空间 ===== */
