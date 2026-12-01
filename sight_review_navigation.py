@@ -11,6 +11,11 @@ from sight_snapshot import APP, parse_sight_snapshot
 HOME_GUIDE = 'ctrip.android.view:id/home_grid_guide_widget'
 DETAIL_TITLE = 'gs_spotdetail_view_name'
 MANUAL_PROMPTS = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}
+class SearchMissError(RuntimeError):
+    # 在搜索结果里找不到「名称+地址」都匹配的景点：这是「定位不到对象」，不是「页面认不出」。
+    pass
+
+
 REVIEW_NOT_CONFIRMED = '未确认已进入目标景点的用户点评，请核对后重试。'
 STANDARD_READS = 12
 LOADING_READS = 44
@@ -52,7 +57,7 @@ def read_screen(device, stop):
     return root
 
 
-def wait_for(device, stop, find, message, *, loading=None, reads=None):
+def wait_for(device, stop, find, message, *, loading=None, reads=None, error=None):
     # 1.3.1 reads 用于「网络查询类」等待（如搜索结果）：默认窗口约 5 秒，
     #       小景点的查询经常比这个大景点慢，用默认窗口会误判成「搜不到」。
     max_reads = reads or (LOADING_READS if loading else STANDARD_READS)
@@ -80,7 +85,7 @@ def wait_for(device, stop, find, message, *, loading=None, reads=None):
             break
         if stop.wait(0.45):
             cancellation_check(stop)
-    raise RuntimeError(message)
+    raise (error or RuntimeError)(message)
 
 
 def tap(device, node, stop):
@@ -363,7 +368,7 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
     device.enter_text(name)
     candidate = wait_for(device, stop, lambda root: matching_sight_result(root, name, address),
                          '搜索未找到同时匹配名称和地址的景点，请手动打开目标点评。',
-                         reads=SEARCH_READS)
+                         reads=SEARCH_READS, error=SearchMissError)
     tap(device, candidate, stop)
     scene, entry = wait_for(device, stop, lambda root: detail_or_reviews(root, name, address),
                             '未找到可核对的景点详情或点评，请稍后回到首页重试。',

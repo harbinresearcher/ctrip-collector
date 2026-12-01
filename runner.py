@@ -408,7 +408,7 @@ def new_review_run_id():
 
 
 def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=None, run_id=None,
-                      allow_detail_probe=False):
+                      allow_detail_probe=False, unreached_reason='arrival_failed'):
     # /* ===== 步骤2.9：只读手机侧「全部」计数；数据源：当前屏幕；操作：1) 校验到达 2) 记录可见筛选 3) 落盘报告 ===== */
     # 2.9.1 采点评慢（约每屏 0.6 条），但「这个对象到底有多少条点评」只要看一眼。
     #       先补分母，才能判断缺口是「还没采」还是「平台没有」。
@@ -447,7 +447,9 @@ def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=
         reason, arrival_reason = 'target_scanned', None
     else:
         # 2.9.2 没认出点评页也照样落报告：这是可数的未知布局，不是「没跑过」。
-        reason, arrival_reason = 'arrival_failed', state['reason']
+        #       导航可能根本定位不到对象（搜索没有名称+地址都匹配的行），
+        #       这和「页面认不出」不同，用调用方给的原因区分开，对账才能分别计数。
+        reason, arrival_reason = unreached_reason, state['reason']
         if allow_detail_probe and kind == 'sight':
             from sight_snapshot import parse_sight_snapshot, sight_detail_without_reviews
 
@@ -462,7 +464,9 @@ def scan_phone_target(adb, kind, place, folder, object_id=None, identity_source=
             except (ValueError, ET.ParseError):
                 pass
     report = {'kind': kind, 'place': place, 'count': 0, 'screens': 1, 'reason': reason,
-              'error': ARRIVAL_HINT.get(state['reason'], '未识别为评论页面') if reason == 'arrival_failed' else '',
+              'error': (ARRIVAL_HINT.get(state['reason'], '未识别为评论页面')
+                  if reason == 'arrival_failed' else
+                  '搜索结果里没有名称和地址都匹配的景点，无法定位这个对象' if reason == 'search_not_found' else ''),
               'arrival_reason': arrival_reason, 'run_id': run_id, 'target_scope': 'target_only',
               # 2.9.3 详情页读到了但页面没有点评入口：留证据，别和「未知布局」混为一谈。
               'detail_seen': detail_seen,

@@ -11,7 +11,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from runner import Adb, collect, scan_phone_target
-from sight_review_navigation import ensure_home, open_sight_reviews
+from sight_review_navigation import SearchMissError, ensure_home, open_sight_reviews
 from network import BlockedError, canonical_url, collect_network, load_target
 from hotel_browser import collect_hotel
 from capture_io import import_capture
@@ -571,14 +571,21 @@ def main():
                     parser.error('没能回到携程首页，请手动回到首页后重试')
                 # 3.1.0.3 导航可能停在「详情页没有点评入口」上（如暂无评分）：
                 #         这不是失败，而是这个对象平台上没有可采点评，交给扫描去记录。
+                unreached_reason = 'arrival_failed'
                 try:
                     open_sight_reviews(adb, identity['name'], identity['address'], threading.Event())
+                except SearchMissError as exc:
+                    # 3.1.0.3.1 搜索里根本没有这个对象（同名多、地址过长等）：记成 search_not_found，
+                    #           不要和「页面认不出」混成一个原因。
+                    logger.warning('搜索结果里定位不到对象：%s', exc)
+                    unreached_reason = 'search_not_found'
                 except (ValueError, RuntimeError) as exc:
                     logger.warning('自动导航未完成：%s', exc)
             result = scan_phone_target(adb, identity['kind'], identity['name'], args.output,
                                        object_id=identity['object_id'],
                                        identity_source=identity['identity_source'],
-                                       allow_detail_probe=args.auto_open)
+                                       allow_detail_probe=args.auto_open,
+                                       unreached_reason=unreached_reason)
             # 3.1.0.4 批量跑完退回首页：下一个对象若从上一次的点评页开始，
             #         导航要先自己找首页，容易落到「认不出页面」。这里只按返回键，失败不算错。
             if args.auto_open:
