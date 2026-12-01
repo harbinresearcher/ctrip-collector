@@ -262,11 +262,18 @@ def identity_summary(objects):
     declared = [obj for obj in with_phone
                 if (obj.get('phone_identity') or {}).get('source') == 'operator_declared']
     named = [obj for obj in with_phone if obj not in verified and obj not in declared]
+    # 5.3.8.2 设备侧 UI 树里没有对象 ID（实测详情页与点评页的 resource-id 只有 a/content 这类通用值），
+    #         所以退一步用「名称 + 地址 + 点评总数」三个独立信号互相印证，单独记一个类别。
+    counts = [obj for obj in with_phone
+              if (obj.get('target') or 0) > 0 and (obj.get('phone_target') or 0) > 0
+              and obj['target'] == obj['phone_target']]
     return {'objects_with_phone_report': len(with_phone),
             'id_verified': len(verified),
             'name_verified_only': len(named),
             'operator_declared': len(declared),
-            'note': 'id_verified 是设备侧回读对象 ID；name_verified_only 只核了页面标题与目录地址'}
+            'count_corroborated': len(counts),
+            'note': 'id_verified 是设备侧回读对象 ID（UI 树不提供，实测恒为 0）；'
+                    'count_corroborated 另加了「点评总数一致」这一路印证'}
 
 
 def coverage_summary(objects):

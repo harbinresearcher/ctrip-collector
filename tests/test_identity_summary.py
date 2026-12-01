@@ -7,8 +7,9 @@ from coverage_audit import identity_summary
 logger = logging.getLogger(__name__)
 
 
-def obj(verified=False, source='evidence_manifest', reason='target_scanned'):
+def obj(verified=False, source='evidence_manifest', reason='target_scanned', target=0, phone_target=0):
     return {'latest_phone_reason': reason,
+            'target': target, 'phone_target': phone_target,
             'phone_identity': {'source': source, 'id_verified': verified,
                                'verification': 'screen_title_name_only'}}
 
@@ -44,6 +45,18 @@ class IdentitySummaryTests(unittest.TestCase):
         self.assertEqual(result['id_verified'], 0)
         self.assertEqual(result['name_verified_only'], 5)
         logger.info('现状诚实性测试完成')
+
+    def test_count_corroborated_needs_both_counts(self):
+        # /* ===== 步骤4：点评总数也能对上；数据源：两条通道目标一致；操作：1) 记印证过 ===== */
+        logger.info('开始总数印证测试')
+        result = identity_summary([
+            obj(target=1099, phone_target=1099),
+            obj(target=520, phone_target=455),
+            obj(target=0, phone_target=0),
+        ])
+        # 4.1 只有两侧目标都已知且完全相同才算印证；缺一边或不等都不算。
+        self.assertEqual(result['count_corroborated'], 1)
+        logger.info('总数印证测试完成')
 
 
 if __name__ == '__main__':
