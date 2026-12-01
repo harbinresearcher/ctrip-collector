@@ -415,6 +415,31 @@ history 最新行: {"missing": 824, "reachable_missing": 824, "capped_count": 3}
 `batch.py` 现在记一笔失败后继续，只有「被平台拦住」或「用户取消」才停整轮，
 并对 `IncompleteRead`/连接重置/超时重试一次。
 
+### C1ο 身份核验进对账：0 个 ID 回读，86 个只核了名称（2026-12-01）
+
+目标第二条要求「手机侧对象 ID 证据核验，区分 verified/unverified」。这一直只存在单份报告里
+（`identity_source` / `identity_id_verified` / `identity_verification`），对账层面看不到，
+回答不了「这 86 个对象的身份到底怎么确认的」。
+
+现在随对象行记 `phone_identity`，并在 `coverage.identity` 汇总成三类：
+
+| 指标 | 实测 |
+| --- | --- |
+| `objects_with_phone_report` | 86 |
+| `id_verified` | **0** |
+| `name_verified_only` | **86** |
+| `operator_declared` | 0 |
+
+结论要说清楚：
+
+1. **已经不再依赖操作者声明**（`operator_declared = 0`），身份来自目录证据文件；
+2. 但核验方式是**「页面标题名称 + 目录地址」**，没有任何对象做过**设备侧 ID 回读**；
+3. 所以「对象身份可信」只能说到这一步——同名景点（南山滑雪场 2562 vs 网页 1）这类歧义，
+   这一层是解决不了的。
+
+这个数字不好看，但它正是目标里「不再全靠操作者声明」应该得到的答案：
+从「全靠声明」走到了「按证据核对名称与地址」，而 ID 级核验仍是未做的部分。
+
 #### C1ξ 手机侧补采空间归零：52 / 52 双通道一致（2026-12-01）
 
 把剩下的小对象补齐后，`phone_room_objects` 变成 **0**：
