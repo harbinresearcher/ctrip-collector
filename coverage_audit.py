@@ -229,6 +229,22 @@ def discovery_summary(directories):
             'discovered': discovered, 'pages_read': pages, 'ratio': ratio, 'note': note}
 
 
+def cross_channel_agreement(objects, tolerance=3):
+    # /* ===== 步骤5.3.7：两条通道在同一对象上采到的量是否一致；数据源：对象行；操作：1) 都采过才算 2) 差<=3 视为一致 ===== */
+    # 5.3.7.1 实测：长白山西景区 web 577 / phone 577，万达滑雪场 61/61，露水河狩猎场 39/39——
+    #         两个通道独立采集停在同一数，比单看任一通道更能说明「平台就只发这么多」。
+    both = [obj for obj in objects
+            if (obj.get('target') or 0) > 0 and (obj.get('phone_target') or 0) > 0
+            and (obj.get('collected') or 0) > 0 and (obj.get('phone_collected') or 0) > 0]
+    exact = [obj for obj in both if obj['collected'] == obj['phone_collected']]
+    close = [obj for obj in both if abs(obj['collected'] - obj['phone_collected']) <= tolerance]
+    return {'objects_both_channels': len(both),
+            'objects_exact': len(exact),
+            'objects_within_tolerance': len(close),
+            'tolerance': tolerance,
+            'note': '两个通道都采过的对象里，采到量相同或相差不超过 tolerance 的个数；用来佐证平台侧发放上限'}
+
+
 def coverage_summary(objects):
     # /* ===== 步骤5.3：统一覆盖率总表；数据源：对象行；操作：1) 两条通道分开算 2) 跨通道只取较大值不相加 ===== */
     # 5.3.1 网页口径与 summary 一致；手机没有任何目标时为 null，已采数仍给真实值。
@@ -294,6 +310,7 @@ def coverage_summary(objects):
                         'unknown_target': unknown_target, 'no_phone_data': no_phone_data},
             'best_effort': {'covered': covered, 'target': best_target,
                             'ratio': covered / best_target if best_target else None},
+            'cross_channel': cross_channel_agreement(objects),
             'note': COVERAGE_NOTE}
 
 
