@@ -119,29 +119,54 @@ def sight_header(nodes, parents, title_node):
     return fields
 
 
+def visible_detail_node(node):
+    return (node is not None and node.get('package') == APP
+            and node.get('visible-to-user') != 'false' and node.get('enabled') != 'false')
+
+
 def sight_detail_without_reviews(xml, expected_name):
-    # /* ===== 步骤0.9：详情页没有点评；数据源：携程UI树；操作：1) 标题同名 2) 无「N条点评」 3) 有「暂无评分」 ===== */
-    # 0.9.1 实测：小景点详情页可能只有标题 + 「暂无评分 + 写点评」，没有「景点详情/用户点评」页签，
-    #       严格解析会失败，但它确实说明了「平台没有可采点评」。
+    if not isinstance(expected_name, str) or not (name := expected_name.strip()):
+        return None
     root = ET.fromstring(xml)
     nodes = [node for node in root.iter('node') if node.get('package') == APP]
+    parents = {child: parent for parent in root.iter() for child in parent}
     titles = [node for node in nodes if node.get('resource-id') == 'gs_spotdetail_view_name']
-    if len(titles) == 1:
-        names = [child.get('text', '').strip() for child in titles[0] if child.get('text', '').strip()]
-        if [name.strip() for name in names] != [expected_name.strip()]:
+    if len(titles) > 1 or any('条点评' in (node.get('text') or '') for node in nodes):
+        return None
+    if titles:
+        title = titles[0]
+        names = [(child.get('text') or '').strip() for child in title
+                 if (child.get('text') or '').strip() and visible_detail_node(child)]
+        if names != [name]:
             return None
     else:
-        # 0.9.2 新版详情页的标题没有 resource-id（实测「长白山人参文化博物馆」）：
-        #       退到「页面上有且只有一个节点文本等于目标名称」再核对，不猜。
-        matches = [node for node in nodes if (node.get('text') or '').strip() == expected_name.strip()]
-        if len(matches) != 1:
+        labels = [node for node in nodes if node.get('class') == 'android.widget.TextView'
+                  and visible_detail_node(node) and (node.get('text') or '').strip() == name]
+        if len(labels) != 1:
             return None
-    texts = [node.get('text', '').strip() for node in nodes if node.get('text', '').strip()]
-    if any('条点评' in value for value in texts):
+        title = parents.get(labels[0])
+        if not visible_detail_node(title) or not any(
+                child.get('resource-id') == 'c_spotdetail_view_hot' and visible_detail_node(child)
+                for child in title):
+            return None
+    header = parents.get(title)
+    if not visible_detail_node(title) or not visible_detail_node(header):
         return None
-    if '暂无评分' not in texts:
+    # In the archived headers the rating row immediately follows the title group.
+    siblings = list(header)
+    following = siblings[siblings.index(title) + 1:]
+    if not following or not visible_detail_node(following[0]):
         return None
-    return {'status': 'no_reviews', 'name': expected_name.strip(), 'marker': '暂无评分'}
+    rating_group = following[0]
+    marker = '暂无评分'
+    for row in (rating_group, *rating_group):
+        if row.get('class') != 'android.view.ViewGroup' or not visible_detail_node(row):
+            continue
+        labels = [(child.get('text') or '').strip() for child in row
+                  if child.get('class') == 'android.widget.TextView' and visible_detail_node(child)]
+        if labels.count(marker) == labels.count('写点评') == 1:
+            return {'status': 'no_reviews', 'name': name, 'marker': marker}
+    return None
 
 
 def parse_sight_snapshot(xml, expected_name):
