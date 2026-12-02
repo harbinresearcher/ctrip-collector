@@ -187,8 +187,13 @@ def matching_sight_result(root, name, address):
             for label in labels:
                 _, bar, location = text(label).partition('|')
                 location = compact_address(location)
-                suffix = '-' + address
-                if len(titles) == 1 and bar and len(location) > len(suffix) and location.endswith(suffix):
+                if len(titles) != 1 or not bar:
+                    continue
+                # 1.1.5 地址有两种粒度：目录卡片常常只给到区县（如「抚松」），
+                #       而结果里的地区串是「吉林-抚松-长白山西坡…」——要求它「以 -地址 结尾」永远匹配不上。
+                #       所以：整串结尾匹配（完整地址）或地址是其中一个 `-` 分段（区县级）都算对上；
+                #       名称仍然必须唯一，别的区县照样不认。
+                if location.endswith('-' + address) or address in location.split('-'):
                     results.append(titles[0])
                     break
     if len(results) > 1:
