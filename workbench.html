@@ -26,6 +26,10 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 .sight-queue-list small,.sight-queue-list a{display:block;margin-top:5px}
 .sight-queue-list small{color:var(--muted)}.sight-queue-list a{color:var(--accent)}
 .sight-queue-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#sightQueueGallery{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+#sightQueueGallery summary{cursor:pointer;font-weight:600}
+#sightQueueGallery .pair>div{min-width:0}
+#sightQueueGalleryStart{margin-top:4px}
 #previewSource{max-width:480px}#previewNotice{color:var(--muted);font-size:13px}
 #previewItems article>p:not(.hint){line-height:1.85;max-width:85ch}
 #previewItems details{margin:18px 0 14px;padding:14px 16px;background:#f7f4ed;border:1px solid #e7e1d6;border-radius:9px}
@@ -122,6 +126,15 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
     <a id="sightQueueSavedResearch" class="hint" download hidden>下载研究批次（ZIP）</a>
     <a id="sightQueueSavedAi" class="hint" download hidden>下载所选队列 AI 总结（JSON）</a>
   </div>
+  <details id="sightQueueGallery" hidden>
+    <summary>补采景点图集</summary>
+    <div class="pair">
+      <div><label for="sightQueueGalleryObject">图集景点</label><select id="sightQueueGalleryObject" form="sightQueueGalleryForm" required></select></div>
+      <div><label for="sightQueueGalleryPages">本次最多保存页数</label><input id="sightQueueGalleryPages" form="sightQueueGalleryForm" type="number" min="1" max="500" step="1" value="10" required></div>
+    </div>
+    <p id="sightQueueGalleryHint" class="hint" role="status"></p>
+    <button id="sightQueueGalleryStart" form="sightQueueGalleryForm" type="submit" aria-describedby="sightQueueGalleryHint" disabled>开始采集图集</button>
+  </details>
   <div id="sightGapControls" hidden>
     <div class="graph-actions">
       <button type="button" id="sightGapLoad" aria-describedby="sightGapStatus">读取 App 补采建议</button>
@@ -193,7 +206,7 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <p id="formError" class="error" role="alert"></p>
 <div class="actions"><button class="primary" id="start">开始采集 ↗</button><button type="submit" id="taskSample" hidden disabled>试采点评（目标 5 条）</button><button type="button" id="stop" disabled>停止并保存</button></div>
 <p id="taskSampleHint" class="hint" hidden>试采结果也会保存，可在任务结束后查看。</p>
-</form></section>
+</form><form id="sightQueueGalleryForm"></form></section>
 <section class="panel"><div class="heading"><h2>本次任务</h2><span id="status" class="badge" role="status">连接中</span></div><div id="progress" class="stream"><div class="empty">尚未开始采集。创建任务后，这里会显示真实进度。</div></div><p id="runError" class="error" role="alert"></p><div id="relatedResults" hidden></div><div class="heading"><p class="hint">任务结束不等于平台数据已全部采集。</p><button id="download" disabled>保存报告</button><a id="mobileCsv" href="/api/task-csv" download hidden style="color:var(--accent);font-size:13px">下载本地累计点评 CSV</a></div><details id="details" hidden><summary>查看结果详情</summary><pre id="result" class="result"></pre></details>
 <details id="runHistory" class="run-history"><summary>运行历史</summary><p id="runHistoryStatus" class="hint" role="status"></p><ol id="runHistoryItems"></ol></details>
 </section></div>
@@ -262,8 +275,8 @@ $('mode').addEventListener('change',showReviewOptions);$('appKind').addEventList
 const objectOption=$('objectOption'),objectQuery=$('objectQuery');
 const manualIdHint=$('resourceIdHint').textContent;
 const queueDraft=new Map(),sightQueueResume=$('sightQueueResume');
-const sightQueueLimit=$('sightQueueLimit');
-let sightQueueListRequest=0;
+const sightQueueLimit=$('sightQueueLimit'),sightQueueGalleryObject=$('sightQueueGalleryObject');
+let sightQueueListRequest=0,sightQueueGalleryLists=new Map();
 let sightGapManualLimit=null,sightGapLoading=false;
 function sightQueueMode(){return $('mode').value==='app_sight_queue'}
 function sightGapActive(){return sightGapManualLimit!==null}
@@ -274,8 +287,11 @@ function sightQueueReason(reason){
     needs_attention:'需要检查模拟器页面后继续',
   })[reason]||'已保存的队列';
 }
+function isSightQueueId(queueId){
+  return typeof queueId==='string'&&/^[0-9a-f]{32}$/.test(queueId);
+}
 function sightQueueExportUrl(queueId,path){
-  return typeof queueId==='string'&&/^[0-9a-f]{32}$/.test(queueId)?path+'?'+new URLSearchParams({queue:queueId}):'';
+  return isSightQueueId(queueId)?path+'?'+new URLSearchParams({queue:queueId}):'';
 }
 function showSightQueueForm(){
   const active=sightQueueMode(), resume=active&&Boolean(sightQueueResume.value);
@@ -292,8 +308,41 @@ function showSightQueueForm(){
     else link.removeAttribute('href');
   }
   showSightGapControls();
+  showSightQueueGallery();
   if(active)$('start').textContent=resume?'继续队列 ↗':'开始队列 ↗';
 }
+function showSightQueueGallery(){
+  const queueId=sightQueueResume.value,section=$('sightQueueGallery');
+  const items=sightQueueMode()?sightQueueGalleryLists.get(queueId):null;
+  const previous=section.dataset.queueId===queueId?sightQueueGalleryObject.value:'';
+  section.hidden=!items?.size;
+  if(section.hidden)section.open=false;
+  section.dataset.queueId=section.hidden?'':queueId;
+  const choices=items?[...items.values()]:[];
+  const names=new Map();
+  for(const item of choices)names.set(item.name,(names.get(item.name)||0)+1);
+  sightQueueGalleryObject.replaceChildren(...choices.map(item=>new Option(
+    names.get(item.name)>1?item.name+' #'+item.object_ref.slice(6):item.name,item.object_ref)));
+  if(items?.has(previous))sightQueueGalleryObject.value=previous;
+  syncSightQueueGalleryControl();
+}
+function selectedSightQueueGallery(){
+  if(!sightQueueMode())return;
+  return sightQueueGalleryLists.get(sightQueueResume.value)?.get(sightQueueGalleryObject.value);
+}
+function syncSightQueueGalleryControl(){
+  const item=selectedSightQueueGallery(),start=$('sightQueueGalleryStart'),hint=$('sightQueueGalleryHint');
+  const resume=item?.gallery_run_count>0;
+  const last=Number.isInteger(item?.gallery_last_page)&&item.gallery_last_page>0
+    ?'第 '+item.gallery_last_page+' 张大图':'上次保存的最后一张大图';
+  const instruction=item?.gallery_complete?'该图集已采至末页，可下载研究批次。'
+    :resume?'在模拟器打开同一景点图集的'+last+'。'
+    :item?'将模拟器停在携程首页。保存内容是大图画面的裁图。':'';
+  start.disabled=pending||taskBusy||!item||Boolean(item.gallery_complete);
+  start.textContent=resume?'从下一张继续':'开始采集图集';
+  if(hint.textContent!==instruction)hint.textContent=instruction;
+}
+sightQueueGalleryObject.addEventListener('change',syncSightQueueGalleryControl);
 function showSightGapControls(){
   const visible=sightQueueMode()&&!sightQueueResume.value,planned=sightGapActive();
   const load=$('sightGapLoad');
@@ -360,7 +409,13 @@ async function loadSightQueueOptions(){
     const {queues}=await api('/api/sight-review-queues');
     if(request!==sightQueueListRequest||!sightQueueMode())return;
     const previous=sightQueueResume.value;
+    sightQueueGalleryLists=new Map();
     const options=queues.map(queue=>{
+      if(isSightQueueId(queue.queue_id)&&Array.isArray(queue.gallery_items)){
+        const items=queue.gallery_items.filter(item=>item&&typeof item.object_ref==='string'&&
+          /^sight-[1-9][0-9]{0,19}$/.test(item.object_ref)&&typeof item.name==='string'&&item.name.trim());
+        sightQueueGalleryLists.set(queue.queue_id,new Map(items.map(item=>[item.object_ref,item])));
+      }
       const time=Date.parse(queue.updated_at||queue.created_at);
       const stamp=Number.isFinite(time)?new Date(time).toLocaleString('zh-CN'):'';
       const label=[queue.recorded_count+'/'+queue.item_count+' 个已有记录',sightQueueReason(queue.reason),stamp];
@@ -671,6 +726,19 @@ function endOcrDrag(event){
 }
 $('ocrFrame').onpointerup=endOcrDrag;$('ocrFrame').onpointercancel=endOcrDrag;
 $('resetOcrRegion').onclick=()=>{ocrBox=null;drawOcrRegion()};
+$('sightQueueGalleryForm').onsubmit=async event=>{
+  event.preventDefault();
+  const item=selectedSightQueueGallery(),queueId=sightQueueResume.value;
+  if(pending||taskBusy||!item||item.gallery_complete)return;
+  const pages=$('sightQueueGalleryPages');
+  if(!pages.reportValidity())return;
+  pending=true;$('start').disabled=true;updateTaskActions();
+  $('formError').textContent='';
+  try{
+    await api('/api/start',{mode:'app_sight_queue_gallery',queue_id:queueId,object_ref:item.object_ref,pages:pages.valueAsNumber});
+  }catch(error){$('formError').textContent=error.message}
+  finally{pending=false;await refresh()}
+};
 async function submitOcr(){
   const image=$('ocrImage');
   if($('ocrFrame').hidden||!image.naturalWidth)throw Error('请先选择一张截图');
@@ -690,7 +758,7 @@ $('task').onsubmit=async event=>{
   event.preventDefault();
   if(pending||taskBusy)return;
   const sample=event.submitter===$('taskSample');
-  pending=true;$('start').disabled=true;updateSampleControl();
+  pending=true;$('start').disabled=true;updateTaskActions();
   $('formError').textContent='';
   try{
     const mode=$('mode').value;
@@ -1672,7 +1740,7 @@ async function refresh(){
     $('status').textContent=taskStatusLabel[state.status]||state.status;
     $('status').classList.toggle('running',busy);
     $('start').disabled=busy||pending;
-    updateSampleControl();
+    updateTaskActions();
     $('stop').disabled=state.status!=='running'||Boolean(state.other_workbench);
     const description=state.other_workbench?'任务在另一个工作台运行。请从启动任务的窗口停止。'
       : state.run_id?'已记录本次任务状态。':'尚未开始采集。';
@@ -1683,10 +1751,14 @@ async function refresh(){
     $('download').disabled=!lastResult;$('details').hidden=!lastResult;
     $('result').textContent=lastResult?JSON.stringify(lastResult,null,2):'';
     const signature=String(state.run_id)+':'+state.status;
-    if(signature!==currentHistorySignature&&$('runHistory').open)loadRunHistory();
+    if(signature!==currentHistorySignature){
+      if($('runHistory').open)loadRunHistory();
+      if(sightQueueMode()&&lastResult?.queue_id&&lastResult.source_method==='android_sight_photo_gallery')
+        loadSightQueueOptions();
+    }
     currentHistorySignature=signature;
   }catch(error){
-    taskBusy=true;updateSampleControl();
+    taskBusy=true;updateTaskActions();
     $('status').textContent='连接中断';$('start').disabled=true;$('stop').disabled=true;
     $('runError').textContent='无法连接本地服务：'+error.message;
   }
@@ -1777,10 +1849,11 @@ const cityModes={
   'city-shopping':'app_shopping_list',discover:'auto_discovery','sight-queue':'app_sight_queue',
 };
 let singlePreset='sight',cityPreset='city-recommendations',selectingPreset=false;
-function updateSampleControl(){
+function updateTaskActions(){
   const supported=$('task').dataset.intent==='single'&&['reviews','app_reviews'].includes($('mode').value);
   $('taskSample').hidden=$('taskSampleHint').hidden=!supported;
   $('taskSample').disabled=!supported||pending||taskBusy;
+  syncSightQueueGalleryControl();
 }
 function selectPresetMode(mode){
   if($('task').dataset.intent==='single')$('appKind').value=singlePreset;
@@ -1816,7 +1889,7 @@ function updateTaskEntry(intent,{choose=true}={}){
   }else if(!advanced&&choose){
     selectPresetMode(cityModes[cityPreset]);
   }
-  updateSampleControl();updateLinkGuidance();
+  updateTaskActions();updateLinkGuidance();
 }
 function clearPresetTarget(){
   $('name').value=$('resourceId').value='';
@@ -1840,7 +1913,7 @@ $('taskChoices').addEventListener('click',event=>{
 $('taskContent').addEventListener('change',()=>selectPresetMode($('taskContent').value));
 $('mode').addEventListener('change',()=>{
   if(!selectingPreset)updateTaskEntry('advanced',{choose:false});
-  else{updateSampleControl();updateLinkGuidance()}
+  else{updateTaskActions();updateLinkGuidance()}
 });
 $('taskIntent').hidden=false;
 updateTaskEntry('single');

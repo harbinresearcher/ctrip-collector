@@ -22,6 +22,7 @@ AI_REPORT_FILE = re.compile(r'sight-ai-([a-f0-9]{32})\.json')
 ITEM_FIELDS = ('object_ref', 'object_id', 'name', 'address', 'identity_evidence')
 GAP_EVIDENCE_FIELDS = ('collected', 'target', 'missing', 'suggested_add')
 MAX_REVIEW_TARGET = 100000
+MAX_QUEUE_GALLERY_RUNS = 1000
 QUEUE_MODE = 'app_sight_queue'
 QUEUE_REASONS = ('ready', 'running', 'queue_recorded', 'stopped_by_user', 'needs_attention')
 ITEM_STATUSES = ('pending', 'running', 'recorded', 'retry')
@@ -65,6 +66,21 @@ def validate_item_ai(item):
                 or type(sections) is not int or sections < 1
                 or summary.get('summary_state') not in ('expanded', 'preview', 'visible')):
             raise ValueError('景点 AI 总结报告引用无效')
+
+
+def validate_item_gallery(item):
+    runs = item.get('gallery_runs', [])
+    if (not isinstance(runs, list) or len(runs) > MAX_QUEUE_GALLERY_RUNS
+            or not all(isinstance(run, str) and QUEUE_ID.fullmatch(run) for run in runs)
+            or len(set(runs)) != len(runs)):
+        raise ValueError('景点队列里的图集任务编号无效')
+    pending = item.get('gallery_pending_run_id')
+    if pending is not None and (not isinstance(pending, str) or not QUEUE_ID.fullmatch(pending) or pending in runs):
+        raise ValueError('景点队列里待保存的图集编号无效')
+    last, total = item.get('gallery_last_page'), item.get('gallery_total')
+    if last is not None or total is not None:
+        if not runs or type(last) is not int or type(total) is not int or not 1 <= last <= total:
+            raise ValueError('景点队列里的图集页码无效')
 
 
 def planned_review_target(evidence, budget):
@@ -121,6 +137,7 @@ def validate_queue(queue, queue_id):
         if attempt is not None and (not isinstance(attempt, str) or not MOBILE_REVIEW_RUN_ID.fullmatch(attempt)):
             raise ValueError('景点点评队列的尝试编号无效')
         validate_item_ai(item)
+        validate_item_gallery(item)
         if gap_plan:
             target = planned_review_target(item.get('gap_evidence'), limit)
             if type(item.get('review_target')) is not int or item['review_target'] != target:
@@ -197,7 +214,7 @@ def save_sight_queue(output, queue):
     queue['updated_at'] = updated['updated_at']
 
 
-def list_sight_queues(output):
+def list_sight_queues(output, *, include_gallery=False):
     folder = Path(output).resolve()
     summaries = []
     fields = ('queue_id', 'created_at', 'updated_at', 'reason', 'limit', 'max_swipes')
@@ -211,6 +228,15 @@ def list_sight_queues(output):
         items = queue['items']
         summary = dict({key: queue[key] for key in fields}, item_count=len(items),
                        recorded_count=sum(item['status'] == 'recorded' for item in items))
+        if include_gallery:
+            summary['gallery_items'] = [
+                {'object_ref': item['object_ref'], 'name': item['name'],
+                 'gallery_run_count': len(item.get('gallery_runs', [])),
+                 'gallery_last_page': item.get('gallery_last_page'),
+                 'gallery_complete': ('gallery_last_page' in item and item['gallery_last_page'] is not None
+                                      and item['gallery_last_page'] == item.get('gallery_total'))}
+                for item in items
+            ]
         if queue.get('save_ai_summary'):
             summary['ai_saved_count'] = sum((item.get('ai_summary') or {}).get('status') == 'saved' for item in items)
         summaries.append(summary)

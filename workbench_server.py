@@ -220,7 +220,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                 except OSError:
                     self.reply(500, {'error': '无法列出已保存的 App 页面任务'})
             elif self.path == '/api/sight-review-queues':
-                self.reply(200, {'queues': list_sight_queues(output)})
+                self.reply(200, {'queues': list_sight_queues(output, include_gallery=True)})
             elif self.path == '/api/sight-gap-plan':
                 try:
                     self.reply(200, build_sight_gap_plan(output))

@@ -8,12 +8,13 @@ import os
 import shutil
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_sight_queue import load_sight_queue
 from object_identity import read_evidence
 from sight_queue_ai_export import read_sight_queue_ai_report, text_fields
+from sight_queue_gallery_export import GalleryBundleLimit, linked_segment_follows, open_linked_gallery
 from workbench_result_files import open_output_file
 
 
@@ -86,13 +87,13 @@ def sample_context(output, run_id, item, count):
     return result
 
 
-def artifact_info(name, stream, archive):
+def artifact_info(name, stream, archive, *, compression=ZIP_DEFLATED):
     size = stream.seek(0, os.SEEK_END)
     stream.seek(0)
     digest = hashlib.file_digest(stream, 'sha256').hexdigest()
     stream.seek(0)
     info = ZipInfo(name)
-    info.compress_type = ZIP_DEFLATED
+    info.compress_type = compression
     with archive.open(info, mode='w') as entry:
         shutil.copyfileobj(stream, entry, length=65536)
     return {'file': name, 'sha256': digest, 'bytes': size}
@@ -167,6 +168,41 @@ def archive_summary(output, archive, queue_id, item, enabled, remaining):
                 **artifact_info(f"ai/{item['object_ref']}.json", stream, archive)}
 
 
+def archive_gallery(output, archive, queue_id, item, remaining):
+    result = {'runs': []}
+    previous = None
+    for run_id in item.get('gallery_runs', ()):
+        entry = {'run_id': run_id, 'status': 'chain_unverified'}
+        if len(result['runs']) == 0 or previous is not None:
+            try:
+                report, stream = open_linked_gallery(output, queue_id, item, run_id, max_bytes=remaining)
+            except GalleryBundleLimit:
+                entry['status'] = 'bundle_size_limit'
+                previous = None
+            except FileNotFoundError:
+                entry['status'] = 'report_missing'
+                previous = None
+            except (OSError, ValueError):
+                entry['status'] = 'gallery_unavailable'
+                previous = None
+            else:
+                with stream:
+                    if linked_segment_follows(report, previous):
+                        name = f"gallery/{item['object_ref']}-{run_id}.zip"
+                        entry.update(artifact_info(name, stream, archive, compression=ZIP_STORED))
+                        remaining -= entry['bytes']
+                        entry.update(status='included', **{key: report[key] for key in (
+                            'first_page', 'last_page', 'gallery_total', 'page_count', 'unique_image_count',
+                            'original_files', 'previous_run_id', 'reason')})
+                        previous = report
+                    else:
+                        previous = None
+        result['runs'].append(entry)
+    if pending := item.get('gallery_pending_run_id'):
+        result['pending'] = {'run_id': pending, 'status': 'awaiting_queue_checkpoint'}
+    return result, remaining
+
+
 def open_sight_queue_research(output, queue_id):
     output = Path(output).resolve()
     queue = load_sight_queue(output, queue_id)
@@ -196,6 +232,11 @@ def open_sight_queue_research(output, queue_id):
                 summary = archive_summary(output, archive, queue_id, item, enabled, remaining)
                 remaining -= summary.get('bytes', 0)
                 manifest['items'].append(dict(entry, review=review, ai_summary=summary))
+            # Optional large media can use the space left after every object's research tables.
+            for item, entry in zip(queue['items'], manifest['items'], strict=True):
+                if item.get('gallery_runs') or item.get('gallery_pending_run_id'):
+                    manifest['media_files'] = 'queue_linked_sight_gallery_crops'
+                    entry['gallery'], remaining = archive_gallery(output, archive, queue_id, item, remaining)
             with io.BytesIO(json_bytes(manifest)) as content:
                 artifact_info('manifest.json', content, archive)
         stream.seek(0)

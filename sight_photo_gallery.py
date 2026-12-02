@@ -20,6 +20,7 @@ from workbench_result_files import open_output_file
 
 
 SOURCE = 'android_sight_photo_gallery'
+QUEUE_GALLERY_IDENTITY = 'search_result_address_and_matching_sight_title'
 GRID_TILE = 'o_cc_travelSleuthPicture_picture'
 VIEWER_PHOTO = 'o_cc_picture_show'
 MAX_REPORT_BYTES = 1_000_000
@@ -270,12 +271,36 @@ def wait_for_page(device, stop, total, index):
     raise ValueError('图集页码未按顺序前进')
 
 
-def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume_run=None):
+def valid_queue_context(context):
+    if (not isinstance(context, dict)
+            or context.keys() != {'queue_id', 'object_ref', 'object_id', 'queue_identity_verification'}):
+        return False
+    queue_id, object_id = context['queue_id'], context['object_id']
+    return (isinstance(queue_id, str) and bool(re.fullmatch(r'[a-f0-9]{32}', queue_id))
+            and isinstance(object_id, str) and bool(re.fullmatch(r'[1-9][0-9]{0,19}', object_id))
+            and context['object_ref'] == f'sight-{object_id}'
+            and context['queue_identity_verification'] == QUEUE_GALLERY_IDENTITY)
+
+
+def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume_run=None,
+                                run_id=None, queue_context=None):
     if type(max_pages) is not int or not 1 <= max_pages <= 500:
         raise ValueError('景点图集页数上限须为 1 至 500')
     if stop.is_set():
         return {'reason': 'cancelled', 'complete': False}
     folder = Path(output).resolve()
+    if queue_context is not None:
+        if (not isinstance(run_id, str) or not re.fullmatch(r'[a-f0-9]{32}', run_id)
+                or not valid_queue_context(queue_context)):
+            raise ValueError('景点图集队列身份无效')
+    else:
+        run_id = uuid.uuid4().hex
+    report = folder / f'sight-photo-gallery-{run_id}.json'
+    archive = report.with_suffix('.zip')
+    staged_archive = archive.with_suffix('.zip.part')
+    staged_report = report.with_suffix('.json.part')
+    if any(path.exists() or path.is_symlink() for path in (report, archive, staged_archive, staged_report)):
+        raise ValueError('此图集任务编号已存在，无法覆盖已保存的图集')
     try:
         if resume_run is None:
             total, entry_hash = open_first_photo(device, name, stop)
@@ -286,12 +311,7 @@ def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume
         return {'reason': 'cancelled', 'complete': False}
     end_page = min(total, first_page + max_pages - 1)
 
-    run_id = uuid.uuid4().hex
     folder.mkdir(parents=True, exist_ok=True)
-    report = folder / f'sight-photo-gallery-{run_id}.json'
-    archive = report.with_suffix('.zip')
-    staged_archive = archive.with_suffix('.zip.part')
-    staged_report = report.with_suffix('.json.part')
     pages = []
     digests = set()
     reason = 'gallery_end_reached' if end_page == total else 'page_budget_reached'
@@ -344,6 +364,8 @@ def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume
                       'first_page': pages[0]['page'] if pages else None,
                       'last_page': pages[-1]['page'] if pages else None, 'previous_run_id': resume_run,
                       'archive': archive.name if pages else None, 'file': str(report)}
+            if queue_context is not None:
+                result.update(queue_context)
             if pages:
                 zip_file.writestr('manifest.json', json.dumps({k: v for k, v in result.items() if k != 'file'},
                                                              ensure_ascii=False, indent=2))

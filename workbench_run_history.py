@@ -13,7 +13,7 @@ from object_identity import OBJECT_REF
 ACTIVE = ('running', 'stopping')
 HISTORY_LIMIT = 30
 RUN_COLUMNS = 'run_id, mode, started_at, finished_at, status, settings'
-COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'max_regions', 'max_objects',
+COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'pages', 'max_regions', 'max_objects',
                 'discovery_pages', 'hotel_max_pages', 'restaurant_max_pages', 'shopping_max_pages')
 FLAG_FIELDS = ('refresh', 'auto_open_sight', 'collect_discovered', 'save_ai_summary', 'gap_plan')
 
@@ -33,6 +33,7 @@ def run_settings(request):
         if isinstance(refs, list) and 1 <= len(refs) <= 20 and all(
                 isinstance(item, str) and OBJECT_REF.fullmatch(item) for item in refs):
             settings['object_refs'] = list(refs)
+    if request.get('mode') in ('app_sight_queue', 'app_sight_queue_gallery'):
         queue_id = request.get('queue_id')
         if isinstance(queue_id, str) and re.fullmatch(r'[0-9a-f]{32}', queue_id):
             settings['queue_id'] = queue_id

@@ -25,6 +25,7 @@ from discovery import discover_objects
 from shopping_discovery import discover_shopping
 from workbench_app_jobs import prepare_app_job, resolve_app_job_object
 from app_sight_queue_jobs import prepare_sight_queue_job
+from app_sight_queue_gallery_jobs import prepare_sight_queue_gallery_job
 from workbench_media_jobs import prepare_media_job
 from workbench_capture_jobs import prepare_capture_job
 from coverage_report import write_coverage_report
@@ -43,6 +44,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
     mode = request.get('mode')
     if mode == 'app_sight_queue':
         return prepare_sight_queue_job(request, output, adb_path, adb_serial=adb_serial)
+    if mode == 'app_sight_queue_gallery':
+        return prepare_sight_queue_gallery_job(request, output, adb_path, adb_serial=adb_serial)
     if mode == 'public_poi_profile':
         urls = request.get('urls')
         if not isinstance(urls, list) or not 1 <= len(urls) <= 20 or not all(isinstance(url, str) for url in urls):
