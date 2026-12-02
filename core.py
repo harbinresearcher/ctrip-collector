@@ -87,6 +87,31 @@ def restaurant_photo_badge(nodes, tile):
     return None
 
 
+def visible_restaurant_full_text(card, body, parents):
+    scroll = parents.get(parents.get(card))
+    if (parents.get(body) is not card or body.get('class') != 'android.widget.TextView'
+            or scroll is None or scroll.get('package') != APP or scroll.get('class') != 'android.widget.ScrollView'):
+        return False
+    # The observed card places a blank shade and its label over the last line of the body.
+    index = list(card).index(body)
+    overlay = card[index + 1:index + 3]
+    if len(overlay) != 2 or any(node.get('package') != APP or len(node) for node in overlay):
+        return False
+    shade, label = overlay
+    if (shade.get('class') != 'android.view.View'
+            or any(shade.get(key) for key in ('text', 'resource-id', 'content-desc'))
+            or label.get('class') != 'android.widget.TextView' or label.get('text') != '全文'
+            or label.get('enabled') == 'false' or label.get('visible-to-user') == 'false'):
+        return False
+    left, top, right, bottom = bounds(body)
+    sx, sy, sr, sb = bounds(shade)
+    x, y, r, b = bounds(label)
+    vx, vy, vr, vb = bounds(scroll)
+    return ((left + right) // 2 <= sx <= x < r <= sr <= right
+            and (top + bottom) // 2 <= sy <= y < b <= sb <= bottom
+            and vx <= x < r <= vr and vy <= y < b <= vb)
+
+
 def visible_restaurant_review_tiles(card, body, parents):
     column = parents.get(card)
     scroll = parents.get(column)
@@ -275,10 +300,12 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
                     fields['media_layout_unrecognized'] = 1
             if tiles:
                 fields['media_tiles_visible'] = len(tiles)
+            has_expand = ('展开' in texts
+                          or (kind == 'restaurant' and visible_restaurant_full_text(card, body_nodes[0], parents)))
             rows.append({'author': author, 'date': date_node.get('text'),
                          'date_kind': 'stay_month' if kind == 'hotel' else 'review_date',
                          'rating': rating, 'content': body,
-                         'has_expand': '展开' in texts, 'raw_texts': texts,
+                         'has_expand': has_expand, 'raw_texts': texts,
                          'card_fields': fields})
             if locate_date:
                 rows[-1]['review_date_bounds'] = bounds(date_node)
