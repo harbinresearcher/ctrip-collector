@@ -2,7 +2,7 @@
 import io
 import logging
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 import app
@@ -44,6 +44,18 @@ class CliModeTests(unittest.TestCase):
         ):
             self.assert_rejected(argv)
         logger.info('模式互斥检查完成')
+
+    def test_phone_target_without_auto_open_uses_default_arrival_reason(self):
+        identity = {'object_id': '42', 'name': '样例景点', 'kind': 'sight', 'identity_source': 'evidence_manifest'}
+        with patch('app.resolve_object_ref', return_value=identity), patch('app.Adb'), \
+                patch('app.scan_phone_target', return_value={'reason': 'target_scanned'}) as scan, \
+                patch('app.open_sight_reviews') as navigate, redirect_stdout(io.StringIO()) as out:
+            code, _ = run(['--phone-target', '--object-ref', 'sight-42'])
+        self.assertEqual(code, 0)
+        self.assertIn('target_scanned', out.getvalue())
+        self.assertEqual(scan.call_args.kwargs['unreached_reason'], 'arrival_failed')
+        self.assertFalse(scan.call_args.kwargs['allow_detail_probe'])
+        navigate.assert_not_called()
 
     def test_single_action_still_passes_this_check(self):
         # /* ===== 步骤2：单一模式不被误拦；数据源：单独参数；操作：1) 不触发互斥错误 ===== */

@@ -559,6 +559,7 @@ def main():
             parser.error('--phone-target 需要 --object-ref（身份来自落盘证据）')
         with Adb(args.adb, serial=args.adb_serial, ui_backend=args.ui_backend) as adb:
             adb.connect()
+            unreached_reason = 'arrival_failed'
             # 3.1.0.1 --auto-open 用仓库内已验证的景点导航（按「名称+地址」核对搜索结果），
             #         而不是靠猜坐标点卡片；地址来自目录证据，缺地址就直接报错不硬猜。
             if args.auto_open:
@@ -571,7 +572,6 @@ def main():
                     parser.error('没能回到携程首页，请手动回到首页后重试')
                 # 3.1.0.3 导航可能停在「详情页没有点评入口」上（如暂无评分）：
                 #         这不是失败，而是这个对象平台上没有可采点评，交给扫描去记录。
-                unreached_reason = 'arrival_failed'
                 try:
                     open_sight_reviews(adb, identity['name'], identity['address'], threading.Event())
                 except SearchMissError as exc:
