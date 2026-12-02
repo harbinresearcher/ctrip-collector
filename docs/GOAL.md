@@ -442,6 +442,26 @@ resource-id 片段：a / content / navigationBarBackground
 对比上一轮只说「只核了名称」，现在能区分出 52 个对象连点评总数都对得上——
 同名景点那类歧义，这 52 个基本可以排除。
 
+#### C1π 再续：`arrival_failed` 那一批也是地址粒度问题（2026-12-02）
+
+新对象里 8 个报 `arrival_failed`。实机看页面完全正常（新版「点评/笔记」页签、`23条点评`），
+卡在 `review_notes_tab` 的地址核对：
+
+```
+目录地址：抚松
+详情页印：长白山西坡北锦江谷地锦江大峡谷内      ← 两边没有公共片段
+```
+
+修复口径：**地址能核对时仍以地址为准；地址无法核对时，退到「名称唯一 + 有 `N条点评` 或 `暂无评分`」**。
+理由是搜索结果那一步已经按名称+地址选过行，这里再硬卡地址只会把正常对象挡在门外。
+
+真机复验：`松桦恋` `arrival_failed` → `target_scanned`（全部 **23**）；`长白瀑布群` 同样转正。
+其余 6 个仍 `arrival_failed`——它们的页面既没有点评计数也没有「暂无评分」，需要另外看。
+
+城市级现状：127 对象、**55 个有手机目标**、
+`no_review_entry 33 / source_capped 20 / target_reached 19 / stalled 11 / search_not_found 8 /
+arrival_failed 6 / target_scanned 2 / screen_budget 2 / 未扫 26`。
+
 #### C1π 续：新对象大批「搜不到」的真因——目录只给到区县（2026-12-02）
 
 设备恢复后扫 24 个新对象，16 个报 `search_not_found`，比例异常。实机核对一条：
