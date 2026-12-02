@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
+from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
@@ -82,6 +83,85 @@ class SightPhotoGalleryTests(unittest.TestCase):
             for call in device.run.call_args_list:
                 self.assertEqual(call.args[:3], ('shell', 'input', 'swipe'))
             self.assertEqual((previous_report.read_bytes(), previous_archive.read_bytes()), before)
+
+    def test_waits_for_late_count_on_the_same_review_page_before_tapping(self):
+        # This is a loading variant of the archived preview. Only the count text is removed.
+        loading = PREVIEW.replace('text="共896张"', 'text=""', 1)
+        self.assertNotEqual(loading, PREVIEW)
+        device = Mock()
+        frames = [loading, loading, PREVIEW, GRID, viewer(1), viewer(1)]
+
+        def next_frame():
+            if len(frames) >= 4:
+                device.run.assert_not_called()
+            return frames.pop(0)
+
+        device.snapshot.side_effect = next_frame
+        stop = Mock(is_set=Mock(return_value=False), wait=Mock(return_value=False))
+        with TemporaryDirectory() as tmp, patch('sight_photo_gallery.read_gallery_screenshot', return_value=frame()):
+            result = capture_sight_photo_gallery(device, tmp, NAME, stop, max_pages=1)
+        self.assertEqual((result['gallery_total'], result['page_count']), (896, 1))
+        self.assertEqual([event.args[2] for event in device.run.call_args_list], ['tap', 'tap'])
+        self.assertEqual(stop.wait.call_args_list[:2], [call(0.85), call(0.85)])
+
+    def test_entry_wait_stops_after_the_read_budget(self):
+        loading = PREVIEW.replace('text="共896张"', 'text=""', 1)
+        device = Mock()
+        device.snapshot.return_value = loading
+        stop = Mock(is_set=Mock(return_value=False), wait=Mock(return_value=False))
+        with TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, '照片总数'):
+                capture_sight_photo_gallery(device, tmp, NAME, stop, max_pages=1)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+        self.assertEqual(device.snapshot.call_count, 12)
+        self.assertEqual(stop.wait.call_args_list, [call(0.85)] * 11)
+        device.run.assert_not_called()
+
+    def test_wrong_sight_and_manual_verification_stop_the_entry_wait(self):
+        loading = PREVIEW.replace('text="共896张"', 'text=""', 1)
+        wrong_page = loading.replace(f'text="{NAME}"', 'text="其他景点"', 1)
+        verification = PREVIEW.replace('text="共896张"', 'text="请完成验证"', 1)
+        for blocked, message in ((wrong_page, '景点点评页标题'), (verification, '登录或验证')):
+            with self.subTest(message=message):
+                device = Mock()
+                device.snapshot.side_effect = [loading, blocked]
+                stop = Mock(is_set=Mock(return_value=False), wait=Mock(return_value=False))
+                with TemporaryDirectory() as tmp:
+                    with self.assertRaisesRegex(ValueError, message):
+                        capture_sight_photo_gallery(device, tmp, NAME, stop, max_pages=1)
+                    self.assertEqual(list(Path(tmp).iterdir()), [])
+                self.assertEqual(device.snapshot.call_count, 2)
+                stop.wait.assert_called_once_with(0.85)
+                device.run.assert_not_called()
+
+    def test_conflicting_entry_counts_stop_without_waiting(self):
+        # Adding a competing count beside the observed one must not be treated as loading.
+        root = ET.fromstring(PREVIEW)
+        count = next(node for node in root.iter('node') if node.get('text') == '共896张')
+        row = next(node for node in root.iter('node') if count in node)
+        row.append(ET.Element('node', {**count.attrib, 'text': '共897张'}))
+        device = Mock()
+        device.snapshot.return_value = ET.tostring(root, encoding='unicode')
+        stop = Mock(is_set=Mock(return_value=False), wait=Mock(return_value=False))
+        with TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, '照片总数|晒图入口'):
+                capture_sight_photo_gallery(device, tmp, NAME, stop, max_pages=1)
+        device.snapshot.assert_called_once()
+        stop.wait.assert_not_called()
+        device.run.assert_not_called()
+
+    def test_cancellation_during_entry_wait_leaves_device_and_output_untouched(self):
+        loading = PREVIEW.replace('text="共896张"', 'text=""', 1)
+        device = Mock()
+        device.snapshot.return_value = loading
+        stop = Mock(is_set=Mock(return_value=False), wait=Mock(return_value=True))
+        with TemporaryDirectory() as tmp:
+            result = capture_sight_photo_gallery(device, tmp, NAME, stop, max_pages=1)
+            self.assertEqual(result, {'reason': 'cancelled', 'complete': False})
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+        device.snapshot.assert_called_once()
+        stop.wait.assert_called_once_with(0.85)
+        device.run.assert_not_called()
 
     def test_slow_grid_and_viewer_transitions_wait_without_repeating_input(self):
         device = Mock()

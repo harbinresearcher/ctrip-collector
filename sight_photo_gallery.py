@@ -16,6 +16,7 @@ from core import bounds
 from gallery_capture import read_gallery_screenshot
 from sight_ai import read_sight_ai
 from sight_guide import app_nodes, text
+from sight_review_navigation import MANUAL_PROMPTS
 from workbench_result_files import open_output_file
 
 
@@ -24,6 +25,13 @@ QUEUE_GALLERY_IDENTITY = 'search_result_address_and_matching_sight_title'
 GRID_TILE = 'o_cc_travelSleuthPicture_picture'
 VIEWER_PHOTO = 'o_cc_picture_show'
 MAX_REPORT_BYTES = 1_000_000
+GALLERY_ENTRY_READS = 12
+GALLERY_ENTRY_DELAY = 0.85
+PHOTO_COUNT_LABEL = re.compile(r'共[0-9]{1,9}张')
+
+
+class GalleryEntryPending(ValueError):
+    """The verified review page has not finished showing its gallery entry."""
 
 
 def read_checkpoint(folder, name, run_id):
@@ -104,16 +112,24 @@ def app_window(xml):
 
 
 def entry_box(xml, name):
+    nodes = [node for window in ET.fromstring(xml) for node in app_nodes(window)]
+    if any(text(node) in MANUAL_PROMPTS for node in nodes):
+        raise ValueError('景点点评页面需要登录或验证，图集采集已停止。')
     summary, _, viewport, _ = read_sight_ai(xml, name)
     total = summary['ai_selected_images'].get('display_count')
+    labels = [node for node in nodes if PHOTO_COUNT_LABEL.fullmatch(text(node))]
+    if total is None and not labels:
+        raise GalleryEntryPending('请在该景点「用户点评」显示 AI 晒图入口及照片总数')
     if not total:
-        raise ValueError('请在该景点「用户点评」显示 AI 晒图入口及照片总数')
-    nodes = [n for window in ET.fromstring(xml) for n in app_nodes(window)]
-    boxes = [bounds(n) for n in nodes if text(n) == f'共{total}张' and contains(viewport, bounds(n))]
-    if len(boxes) != 1:
+        raise ValueError('无法确认景点晒图的照片总数')
+    candidates = [node for node in labels if text(node) == f'共{total}张']
+    if len(candidates) != 1:
         raise ValueError('无法确认景点晒图入口的位置')
-    return total, boxes[0], summary['raw_hash']
-
+    entry = candidates[0]
+    box = bounds(entry)
+    if entry.get('visible-to-user') == 'false' or entry.get('enabled') == 'false' or not contains(viewport, box):
+        raise GalleryEntryPending('无法确认景点晒图入口的位置')
+    return total, box, summary['raw_hash']
 
 def first_grid_box(xml):
     nodes, viewport = app_window(xml)
@@ -214,9 +230,27 @@ def swipe_next(device, state, stop):
     device.run('shell', 'input', 'swipe', str(width * 4 // 5), y, str(width // 5), y, '330')
 
 
+def wait_for_entry(device, name, stop):
+    # The review and AI views can appear before the picture-count control.
+    for attempt in range(1, GALLERY_ENTRY_READS + 1):
+        if stop.is_set():
+            raise InterruptedError('图集采集已取消')
+        device.ensure_foreground()
+        xml = device.snapshot()
+        device.ensure_foreground()
+        if stop.is_set():
+            raise InterruptedError('图集采集已取消')
+        try:
+            return entry_box(xml, name)
+        except GalleryEntryPending:
+            if attempt == GALLERY_ENTRY_READS:
+                raise
+            if stop.wait(GALLERY_ENTRY_DELAY):
+                raise InterruptedError('图集采集已取消')
+
+
 def open_first_photo(device, name, stop):
-    device.ensure_foreground()
-    total, entry, entry_hash = entry_box(device.snapshot(), name)
+    total, entry, entry_hash = wait_for_entry(device, name, stop)
     if stop.is_set():
         raise InterruptedError('图集采集已取消')
     tap(device, entry)
