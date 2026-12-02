@@ -10,6 +10,7 @@ from sight_snapshot import APP, parse_sight_snapshot
 
 HOME_GUIDE = 'ctrip.android.view:id/home_grid_guide_widget'
 DETAIL_TITLE = 'gs_spotdetail_view_name'
+DETAIL_MAP = 'gs_spotdetail_view_map_button'
 MANUAL_PROMPTS = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}
 class SearchMissError(RuntimeError):
     # 在搜索结果里找不到「名称+地址」都匹配的景点：这是「定位不到对象」，不是「页面认不出」。
@@ -154,7 +155,7 @@ def compact_address(value):
     return ''.join(value.split())
 
 
-def matching_sight_result(root, name, address):
+def matching_sight_result(root, name, address, *, require_full_search_address=False):
     editor = search_editor(root)
     if editor is None or not same_name(text(editor), name):
         return None
@@ -193,7 +194,13 @@ def matching_sight_result(root, name, address):
                 #       而结果里的地区串是「吉林-抚松-长白山西坡…」——要求它「以 -地址 结尾」永远匹配不上。
                 #       所以：整串结尾匹配（完整地址）或地址是其中一个 `-` 分段（区县级）都算对上；
                 #       名称仍然必须唯一，别的区县照样不认。
-                if location.endswith('-' + address) or address in location.split('-'):
+                suffix = '-' + address
+                if require_full_search_address:
+                    # Keep the full-address rule for artifacts tied to an object ID.
+                    address_matches = len(location) > len(suffix) and location.endswith(suffix)
+                else:
+                    address_matches = location.endswith(suffix) or address in location.split('-')
+                if address_matches:
                     results.append(titles[0])
                     break
     if len(results) > 1:
@@ -245,6 +252,25 @@ def detail_review_entry(root, name, address):
     return review_notes_tab(root, name, address)
 
 
+def has_visible_map_address(header, window, address):
+    map_rows = [(row, marker) for row in app_nodes(header) for marker in row
+                if marker.get('resource-id') == DETAIL_MAP and visible_in(marker, row)
+                and visible_in(marker, window)]
+    if len(map_rows) != 1:
+        return False
+    row, marker = map_rows[0]
+    left, top, _, bottom = bounds(marker)
+    matches = []
+    for node in row.iter('node'):
+        if (node.get('class') != 'android.widget.TextView' or compact_address(text(node)) != address
+                or not visible_in(node, row) or not visible_in(node, window)):
+            continue
+        _, y1, x2, y2 = bounds(node)
+        if x2 <= left and max(top, y1) < min(bottom, y2):
+            matches.append(node)
+    return len(matches) == 1
+
+
 def detail_review_entry_by_title_id(root, name, address):
     titles = [node for node in app_nodes(root) if node.get('resource-id') == DETAIL_TITLE]
     if not titles:
@@ -260,15 +286,19 @@ def detail_review_entry_by_title_id(root, name, address):
     except ValueError:
         return None
     location = detail.get('address_text')
-    if not location:
-        return None
-    if compact_address(location) != address:
+    if location and compact_address(location) != address:
         raise ValueError('景点详情地址与目录不符，请核对后重试。')
     review = detail.get('review_display')
     if not review:
         return None
-    header = next(node for node in root.iter('node') if title in node)
+    header = next((node for node in root.iter('node') if title in node), None)
     window = root.find('node')
+    if header is None or window is None:
+        return None
+    # A map row can include a distance label, so the general address parser may
+    # return no value. The exact visible street next to the map remains usable.
+    if not location and (not visible_in(title, window) or not has_visible_map_address(header, window, address)):
+        return None
     buttons = [node for node in header.iter('node') if text(node) == review['count_text']
                and visible_in(node, window)]
     return buttons[0] if len(buttons) == 1 else None
@@ -364,11 +394,12 @@ def blank_app_page(root):
             and not any(text(node) or node.get('content-desc', '').strip() for node in root.iter('node')))
 
 
-def search_result_or_lost(root, name, address):
+def search_result_or_lost(root, name, address, *, require_full_search_address=False):
     # /* ===== 步骤1.4：等搜索结果时的判定；数据源：当前屏幕；操作：1) 命中就返回 2) 丢了搜索页就抛 SearchLostError ===== */
     # 1.4.1 只有「确实停在搜索结果页、搜索框里还是这个查询词」时，等不到匹配行才算
     #       search_not_found；设备掉线/被别的页面顶掉不能冒充「搜索里没有这个对象」。
-    match = matching_sight_result(root, name, address)
+    match = matching_sight_result(root, name, address,
+                                  require_full_search_address=require_full_search_address)
     if match is not None:
         return match
     editor = search_editor(root)
@@ -377,12 +408,13 @@ def search_result_or_lost(root, name, address):
     return None
 
 
-def open_sight_reviews(device, name, address, stop, *, allow_search=False, require_address_search=False):
+def open_sight_reviews(device, name, address, stop, *, allow_search=False, require_address_search=False,
+                       require_full_search_address=False):
     if not isinstance(name, str) or not (name := name.strip()):
         raise ValueError('请填写景点名称。')
     start = read_screen(device, stop)
     if sight_screen_title(start) == name:
-        if require_address_search:
+        if require_address_search or require_full_search_address:
             raise ValueError('请回到携程首页，队列会先从搜索结果核对景点地址。')
         if reviews_ready(start, name) is None:
             wait_for(device, stop, lambda root: reviews_ready(root, name), REVIEW_NOT_CONFIRMED,
@@ -403,9 +435,13 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
     device.ensure_foreground()
     cancellation_check(stop)
     device.enter_text(name)
-    candidate = wait_for(device, stop, lambda root: search_result_or_lost(root, name, address),
-                         '搜索未找到同时匹配名称和地址的景点，请手动打开目标点评。',
-                         reads=SEARCH_READS, error=SearchMissError)
+    candidate = wait_for(
+        device, stop,
+        lambda root: search_result_or_lost(root, name, address,
+                                           require_full_search_address=require_full_search_address),
+        '搜索未找到同时匹配名称和地址的景点，请手动打开目标点评。',
+        reads=SEARCH_READS, error=SearchMissError,
+    )
     tap(device, candidate, stop)
     scene, entry = wait_for(device, stop, lambda root: detail_or_reviews(root, name, address),
                             '未找到可核对的景点详情或点评，请稍后回到首页重试。',

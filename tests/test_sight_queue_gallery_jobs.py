@@ -47,6 +47,7 @@ class SightQueueGalleryJobTests(unittest.TestCase):
             navigate.assert_called_once()
             self.assertEqual(navigate.call_args.args[1:3], (NAME, '抚松县松江河镇'))
             self.assertTrue(navigate.call_args.kwargs['require_address_search'])
+            self.assertTrue(navigate.call_args.kwargs['require_full_search_address'])
             self.assertEqual(first['queue_id'], queue['queue_id'])
             self.assertEqual((first['object_ref'], first['object_id']), ('sight-136039', '136039'))
             self.assertEqual(first['queue_identity_verification'], 'search_result_address_and_matching_sight_title')

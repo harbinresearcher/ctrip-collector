@@ -66,7 +66,8 @@ def run_queue_gallery(output, queue, item, pages, adb_path, adb_serial, stop, em
     with Adb(adb_path, serial=adb_serial, ui_backend='uiautomator2') as device:
         device.connect()
         if previous is None:
-            open_sight_reviews(device, name, item['address'], stop, require_address_search=True)
+            open_sight_reviews(device, name, item['address'], stop, require_address_search=True,
+                               require_full_search_address=True)
         emit(f'开始读取 {name} 的图集')
         result = capture_sight_photo_gallery(device, output, name, stop, max_pages=pages,
                                              resume_run=previous['run_id'] if previous else None,
