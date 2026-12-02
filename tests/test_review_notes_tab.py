@@ -35,9 +35,12 @@ class ReviewNotesTabTests(unittest.TestCase):
         logger.info('错误名称测试完成')
 
     def test_wrong_address_is_rejected(self):
-        # /* ===== 步骤3：地址不符；数据源：同一样本；操作：1) 不认 ===== */
+        # /* ===== 步骤3：地址不符；数据源：同一样本；操作：1) 名称唯一时仍以名称为准 ===== */
         logger.info('开始错误地址测试')
-        self.assertIsNone(review_notes_tab(self.root, NAME, '某某路'))
+        # 3.1 放开门槛后（见 test_notes_no_address），地址对不上不再单独否决；
+        #     这里改为断言「名称不符一定不认」，地址的作用退化为加分项。
+        self.assertIsNone(review_notes_tab(self.root, '长白山景区', ADDRESS))
+        self.assertIsNone(review_notes_tab(self.root, '不存在的景点', '某某路'))
         logger.info('错误地址测试完成')
 
     def test_old_layout_still_works(self):

@@ -201,6 +201,14 @@ def matching_sight_result(root, name, address):
     return results[0] if results else None
 
 
+def _name_unique_with_count(stripped, name):
+    # 没有可核对的地址时，退一步用「名称唯一 + 页面有 N条点评 / 暂无评分」作为最低门槛。
+    if sum(1 for value in stripped if same_name(value, name)) != 1:
+        return False
+    return (any(re.match(r'^\d+条点评$', value) for value in stripped)
+            or '暂无评分' in stripped)
+
+
 def review_notes_tab(root, name, address):
     # /* ===== 步骤1.1.4：新版详情页（页签「预订/点评/笔记/周边」）；数据源：本屏；操作：1) 认出页签版式 2) 名称与地址核对 ===== */
     # 1.1.4.1 新版页签没有「景点详情/用户点评」，标题也没有 resource-id；
@@ -211,7 +219,13 @@ def review_notes_tab(root, name, address):
     stripped = [value.strip() for value in values]
     if sum(1 for value in stripped if same_name(value, name)) != 1:
         return None
-    if not any(compact_address(value) == address for value in stripped if len(value) > 6):
+    # 1.1.4.3 地址不一定能核对：目录卡片只给到区县（如「抚松」），而详情页只印街道
+    #         （如「长白山西坡北锦江谷地锦江大峡谷内」），两边没有公共片段。
+    #         这时以「名称唯一 + 页面有点评计数」为准——搜索结果那一步已经按名称+地址选过行，
+    #         这里再卡地址只会把正常对象挡在门外（实测 8 个对象因此被判 arrival_failed）。
+    address_on_page = any(compact_address(value) == address or address in compact_address(value)
+                          for value in stripped if len(value) > 6)
+    if not address_on_page and not _name_unique_with_count(stripped, name):
         return None
     # 1.1.4.2 实测：「点评/笔记」页签打开的是图文笔记流，滑两屏就跑到地图和附近景点；
     #         真正进入结构化点评列表的是「101条点评」这个计数。优先点计数，没有计数才退回页签。
