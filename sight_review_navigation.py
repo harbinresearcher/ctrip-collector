@@ -155,7 +155,7 @@ def compact_address(value):
     return ''.join(value.split())
 
 
-def matching_sight_result(root, name, address, *, require_full_search_address=False):
+def matching_sight_result(root, name, address, *, require_full_search_address=False, district=None):
     editor = search_editor(root)
     if editor is None or not same_name(text(editor), name):
         return None
@@ -200,6 +200,11 @@ def matching_sight_result(root, name, address, *, require_full_search_address=Fa
                     address_matches = len(location) > len(suffix) and location.endswith(suffix)
                 else:
                     address_matches = location.endswith(suffix) or address in location.split('-')
+                if not address_matches and district and not require_full_search_address:
+                    # 1.1.6 目录地址可能是片区名（如「长白山国际度假区」），而结果显示街道，两边对不上；
+                    #       这时用目录里的区县名（如「抚松」）兜底——名称仍须唯一。
+                    address_matches = (district in location.split('-') or district in location
+                                       or location.endswith('-' + district))
                 if address_matches:
                     results.append(titles[0])
                     break
@@ -394,12 +399,13 @@ def blank_app_page(root):
             and not any(text(node) or node.get('content-desc', '').strip() for node in root.iter('node')))
 
 
-def search_result_or_lost(root, name, address, *, require_full_search_address=False):
+def search_result_or_lost(root, name, address, *, require_full_search_address=False, district=None):
     # /* ===== 步骤1.4：等搜索结果时的判定；数据源：当前屏幕；操作：1) 命中就返回 2) 丢了搜索页就抛 SearchLostError ===== */
     # 1.4.1 只有「确实停在搜索结果页、搜索框里还是这个查询词」时，等不到匹配行才算
     #       search_not_found；设备掉线/被别的页面顶掉不能冒充「搜索里没有这个对象」。
     match = matching_sight_result(root, name, address,
-                                  require_full_search_address=require_full_search_address)
+                                  require_full_search_address=require_full_search_address,
+                                  district=district)
     if match is not None:
         return match
     editor = search_editor(root)
@@ -409,7 +415,7 @@ def search_result_or_lost(root, name, address, *, require_full_search_address=Fa
 
 
 def open_sight_reviews(device, name, address, stop, *, allow_search=False, require_address_search=False,
-                       require_full_search_address=False):
+                       require_full_search_address=False, district=None):
     if not isinstance(name, str) or not (name := name.strip()):
         raise ValueError('请填写景点名称。')
     start = read_screen(device, stop)
@@ -438,7 +444,8 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
     candidate = wait_for(
         device, stop,
         lambda root: search_result_or_lost(root, name, address,
-                                           require_full_search_address=require_full_search_address),
+                                           require_full_search_address=require_full_search_address,
+                                           district=district),
         '搜索未找到同时匹配名称和地址的景点，请手动打开目标点评。',
         reads=SEARCH_READS, error=SearchMissError,
     )

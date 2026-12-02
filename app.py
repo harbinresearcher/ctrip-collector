@@ -573,7 +573,8 @@ def main():
                 # 3.1.0.3 导航可能停在「详情页没有点评入口」上（如暂无评分）：
                 #         这不是失败，而是这个对象平台上没有可采点评，交给扫描去记录。
                 try:
-                    open_sight_reviews(adb, identity['name'], identity['address'], threading.Event())
+                    open_sight_reviews(adb, identity['name'], identity['address'], threading.Event(),
+                                       district=identity.get('district'))
                 except SearchMissError as exc:
                     # 3.1.0.3.1 搜索里根本没有这个对象（同名多、地址过长等）：记成 search_not_found，
                     #           不要和「页面认不出」混成一个原因。

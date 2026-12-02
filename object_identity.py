@@ -79,6 +79,34 @@ def directory_objects(path, data):
             yield f'{kind}-{identity}', name, (address.strip() if isinstance(address, str) and address.strip() else None)
 
 
+def object_district(folder, object_ref):
+    # /* ===== 步骤4.6：取对象所在区县；数据源：目录报告；操作：1) 找到这一行 2) 返回区县/片区名 ===== */
+    # 4.6.1 目录卡片常把「片区名」当地址（如「长白山国际度假区」），而手机搜索结果显示的是街道，
+    #       两边对不上；区县名（如「抚松」）通常能在结果里找到，用来做兜底核对。
+    folder = Path(folder).resolve()
+    if not folder.is_dir():
+        return None
+    for item in sorted(folder.glob('discovery-*.json')):
+        try:
+            data = read_evidence(item)
+        except (ValueError, OSError):
+            continue
+        rows = data.get('objects')
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            kind = row.get('kind')
+            identity = positive_identity(row.get('resource_id'))
+            if not kind or identity is None or f'{kind}-{identity}' != object_ref:
+                continue
+            district = row.get('district_name') or row.get('zone_name')
+            if isinstance(district, str) and district.strip():
+                return district.strip()
+    return None
+
+
 def evidence_candidates(folder, object_ref=None):
     snapshots, network, directories, mobile = [], [], [], []
     for path in folder.iterdir():
