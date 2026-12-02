@@ -12,6 +12,7 @@ from time import sleep
 from local_locks import FileLockBusy, exclusive_file_lock
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from object_identity import MAX_EVIDENCE_BYTES, OBJECT_REF, read_evidence
+from sight_queue_detail import validate_queue_detail
 
 
 QUEUE_PREFIX = 'sight-review-queue-'
@@ -138,6 +139,8 @@ def validate_queue(queue, queue_id):
             raise ValueError('景点点评队列的尝试编号无效')
         validate_item_ai(item)
         validate_item_gallery(item)
+        if 'detail_snapshot' in item:
+            validate_queue_detail(item['detail_snapshot'], queue_id, item)
         if gap_plan:
             target = planned_review_target(item.get('gap_evidence'), limit)
             if type(item.get('review_target')) is not int or item['review_target'] != target:

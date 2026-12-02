@@ -1,6 +1,7 @@
 """Run a saved sight review queue on one Android emulator."""
 import sqlite3
 import uuid
+from functools import partial
 from pathlib import Path
 from subprocess import SubprocessError
 
@@ -11,6 +12,7 @@ from object_identity import read_evidence, resolve_object_ref
 from runner import Adb, collect, new_review_run_id
 from sight_ai import capture_queue_sight_ai
 from sight_queue_ai_export import read_sight_queue_ai_report
+from sight_queue_detail import capture_queue_detail
 from sight_review_navigation import open_sight_reviews, return_from_sight_reviews
 from workbench_app_jobs import sight_navigation_address
 from workbench_sight_gap_plan import build_sight_gap_plan
@@ -114,6 +116,11 @@ def save_queue_ai(device, output, queue, item, stop, emit):
     save_sight_queue(output, queue)
 
 
+def store_queue_detail(output, queue, item, xml):
+    item['detail_snapshot'] = capture_queue_detail(xml, queue['queue_id'], item)
+    save_sight_queue(output, queue)
+
+
 def run_sight_queue(output, queue, adb_path, adb_serial, stop, emit):
     queue['reason'] = 'running'
     save_sight_queue(output, queue)
@@ -141,6 +148,11 @@ def run_sight_queue(output, queue, adb_path, adb_serial, stop, emit):
             attempt_run_id = new_review_run_id()
             item['attempt_run_id'] = attempt_run_id
             item['status'] = 'running'
+            detail = item.get('detail_snapshot') or {}
+            on_detail = None
+            if detail.get('status') != 'saved':
+                item['detail_snapshot'] = {'status': 'not_observed'}
+                on_detail = partial(store_queue_detail, output, queue, item)
             save_sight_queue(output, queue)
             name = item['name']
             emit(f'开始核对景点 {name}')
@@ -150,7 +162,8 @@ def run_sight_queue(output, queue, adb_path, adb_serial, stop, emit):
                     connected = True
                 origin = return_from_sight_reviews(device, previous, stop, next_name=name) if previous else None
                 navigation = open_sight_reviews(device, name, item['address'], stop,
-                                                allow_search=origin == 'search', require_address_search=True)
+                                                allow_search=origin == 'search', require_address_search=True,
+                                                on_detail=on_detail)
                 if queue.get('save_ai_summary'):
                     save_queue_ai(device, output, queue, item, stop, emit)
                 report = collect(device, 'sight', name, output, target, queue['max_swipes'], stop, emit,

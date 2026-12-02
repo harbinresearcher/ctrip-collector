@@ -168,6 +168,19 @@ def archive_summary(output, archive, queue_id, item, enabled, remaining):
                 **artifact_info(f"ai/{item['object_ref']}.json", stream, archive)}
 
 
+def archive_detail(archive, item, remaining):
+    detail = item['detail_snapshot']
+    if detail['status'] != 'saved':
+        return {'status': detail['status']}
+    snapshot = detail['snapshot']
+    data = json_bytes(snapshot)
+    if len(data) > remaining:
+        return {'status': 'bundle_size_limit'}
+    with io.BytesIO(data) as stream:
+        return {'status': 'included', 'captured_at': snapshot['captured_at'],
+                **artifact_info(f"details/{item['object_ref']}.json", stream, archive)}
+
+
 def archive_gallery(output, archive, queue_id, item, remaining):
     result = {'runs': []}
     previous = None
@@ -232,6 +245,11 @@ def open_sight_queue_research(output, queue_id):
                 summary = archive_summary(output, archive, queue_id, item, enabled, remaining)
                 remaining -= summary.get('bytes', 0)
                 manifest['items'].append(dict(entry, review=review, ai_summary=summary))
+            for item, entry in zip(queue['items'], manifest['items'], strict=True):
+                if 'detail_snapshot' in item:
+                    detail = archive_detail(archive, item, remaining)
+                    entry['detail'] = detail
+                    remaining -= detail.get('bytes', 0)
             # Optional large media can use the space left after every object's research tables.
             for item, entry in zip(queue['items'], manifest['items'], strict=True):
                 if item.get('gallery_runs') or item.get('gallery_pending_run_id'):

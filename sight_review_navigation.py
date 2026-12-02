@@ -37,11 +37,13 @@ def app_nodes(root):
     return [node for node in root.iter('node') if node.get('package') == APP]
 
 
-def visible_in(node, container):
+def visible_in(node, container, *, read_only=False):
     left, top, right, bottom = bounds(container)
     x1, y1, x2, y2 = bounds(node)
-    return (node.get('package') == APP and node.get('enabled') == 'true'
-            and node.get('visible-to-user') != 'false'
+    visible = node.get('visible-to-user')
+    enabled = node.get('enabled')
+    return (node.get('package') == APP and visible != 'false'
+            and (enabled == 'true' or (read_only and enabled is None and visible == 'true'))
             and left <= x1 < x2 <= right and top <= y1 < y2 <= bottom)
 
 
@@ -274,10 +276,10 @@ def detail_review_entry(root, name, address):
     return review_notes_tab(root, name, address)
 
 
-def has_visible_map_address(header, window, address):
+def has_visible_map_address(header, window, address, *, read_only=False):
     map_rows = [(row, marker) for row in app_nodes(header) for marker in row
-                if marker.get('resource-id') == DETAIL_MAP and visible_in(marker, row)
-                and visible_in(marker, window)]
+                if marker.get('resource-id') == DETAIL_MAP and visible_in(marker, row, read_only=read_only)
+                and visible_in(marker, window, read_only=read_only)]
     if len(map_rows) != 1:
         return False
     row, marker = map_rows[0]
@@ -285,7 +287,8 @@ def has_visible_map_address(header, window, address):
     matches = []
     for node in row.iter('node'):
         if (node.get('class') != 'android.widget.TextView' or compact_address(text(node)) != address
-                or not visible_in(node, row) or not visible_in(node, window)):
+                or not visible_in(node, row, read_only=read_only)
+                or not visible_in(node, window, read_only=read_only)):
             continue
         _, y1, x2, y2 = bounds(node)
         if x2 <= left and max(top, y1) < min(bottom, y2):
@@ -432,7 +435,8 @@ def search_result_or_lost(root, name, address, *, require_full_search_address=Fa
 
 
 def open_sight_reviews(device, name, address, stop, *, allow_search=False, require_address_search=False,
-                       require_full_search_address=False, district=None):
+                       require_full_search_address=False, district=None, on_detail=None):
+    """Open reviews and optionally pass the accepted detail frame to a caller."""
     if not isinstance(name, str) or not (name := name.strip()):
         raise ValueError('请填写景点名称。')
     start = read_screen(device, stop)
@@ -467,10 +471,19 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
         reads=SEARCH_READS, error=SearchMissError,
     )
     tap(device, candidate, stop)
-    scene, entry = wait_for(device, stop, lambda root: detail_or_reviews(root, name, address),
-                            '未找到可核对的景点详情或点评，请稍后回到首页重试。',
-                            loading=detail_loading)
+
+    def locate_arrival(root):
+        if (arrival := detail_or_reviews(root, name, address)) is not None:
+            return (*arrival, root)
+        return None
+
+    scene, entry, accepted_frame = wait_for(device, stop, locate_arrival,
+                                            '未找到可核对的景点详情或点评，请稍后回到首页重试。',
+                                            loading=detail_loading)
     if scene == 'detail':
+        if on_detail is not None:
+            cancellation_check(stop)
+            on_detail(ET.tostring(accepted_frame, encoding='unicode'))
         tap(device, entry, stop)
         wait_for(device, stop, lambda root: reviews_ready(root, name), REVIEW_NOT_CONFIRMED,
                  loading=lambda root: reviews_loading(root, name))

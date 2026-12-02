@@ -300,6 +300,45 @@ class SightReviewNavigationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '点评页.*名称不符'):
             open_sight_reviews(device, NAME, ADDRESS, FastStop())
 
+    def test_detail_callback_reads_accepted_frame_before_tapping_reviews(self):
+        device = NavigationDevice()
+        loading = (FIXTURES / 'sight-review-nav-loading.xml').read_text('utf-8')
+        frames = iter([loading, device.frames['detail']])
+        original_snapshot = device.snapshot
+        observed = []
+
+        def snapshot():
+            return next(frames) if device.screen == 'detail' else original_snapshot()
+
+        def on_detail(xml):
+            self.assertEqual(device.screen, 'detail')
+            self.assertEqual(device.actions[-1], ('filled', (472, 317)))
+            observed.append(xml)
+
+        with patch.object(device, 'snapshot', side_effect=snapshot):
+            state = open_sight_reviews(device, NAME, ADDRESS, FastStop(), on_detail=on_detail)
+        self.assertEqual(state, 'opened')
+        self.assertEqual(observed, [ET.tostring(ET.fromstring(device.frames['detail']), encoding='unicode')])
+        self.assertEqual(device.actions[-1], ('detail', (236, 1107)))
+
+    def test_detail_callback_is_skipped_when_search_opens_reviews_directly(self):
+        device = NavigationDevice()
+        device.search_result_opens_reviews = True
+        observed = []
+        state = open_sight_reviews(device, NAME, ADDRESS, FastStop(), on_detail=observed.append)
+        self.assertEqual(state, 'opened')
+        self.assertEqual(observed, [])
+        self.assertEqual(device.actions[-1], ('filled', (472, 317)))
+
+    def test_detail_callback_is_skipped_on_conflicting_detail_address(self):
+        device = NavigationDevice()
+        device.frames['detail'] = device.frames['detail'].replace(ADDRESS, ADDRESS + '支路')
+        observed = []
+        with self.assertRaisesRegex(ValueError, '详情地址与目录不符'):
+            open_sight_reviews(device, NAME, ADDRESS, FastStop(), on_detail=observed.append)
+        self.assertEqual(observed, [])
+        self.assertEqual(device.actions[-1], ('filled', (472, 317)))
+
     def test_already_open_does_not_need_search_address_or_tap(self):
         device = NavigationDevice('reviews')
         self.assertEqual(open_sight_reviews(device, NAME, '', FastStop()), 'already_open')
