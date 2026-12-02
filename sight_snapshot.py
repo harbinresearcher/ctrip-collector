@@ -126,11 +126,16 @@ def sight_detail_without_reviews(xml, expected_name):
     root = ET.fromstring(xml)
     nodes = [node for node in root.iter('node') if node.get('package') == APP]
     titles = [node for node in nodes if node.get('resource-id') == 'gs_spotdetail_view_name']
-    if len(titles) != 1:
-        return None
-    names = [child.get('text', '').strip() for child in titles[0] if child.get('text', '').strip()]
-    if [name.strip() for name in names] != [expected_name.strip()]:
-        return None
+    if len(titles) == 1:
+        names = [child.get('text', '').strip() for child in titles[0] if child.get('text', '').strip()]
+        if [name.strip() for name in names] != [expected_name.strip()]:
+            return None
+    else:
+        # 0.9.2 新版详情页的标题没有 resource-id（实测「长白山人参文化博物馆」）：
+        #       退到「页面上有且只有一个节点文本等于目标名称」再核对，不猜。
+        matches = [node for node in nodes if (node.get('text') or '').strip() == expected_name.strip()]
+        if len(matches) != 1:
+            return None
     texts = [node.get('text', '').strip() for node in nodes if node.get('text', '').strip()]
     if any('条点评' in value for value in texts):
         return None
