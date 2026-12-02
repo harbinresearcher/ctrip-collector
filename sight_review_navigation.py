@@ -251,7 +251,24 @@ def review_notes_tab(root, name, address):
 
 
 def detail_review_entry(root, name, address):
-    entry = detail_review_entry_by_title_id(root, name, address)
+    # 1.1.7 旧路径（按 resource-id 抬头 + 地址精确比对）在地址粒度不符时会直接抛错。
+    #       只有当页面上的地址**确实包含**目录地址（或区县）时才退到新版页签路径——
+    #       那是「同一地点的粗细粒度差异」；页面写着另一处地址时仍必须抛错，不能放行同名景点。
+    try:
+        entry = detail_review_entry_by_title_id(root, name, address)
+    except ValueError:
+        district = address[-2:] if isinstance(address, str) else None
+        values = [text(node) for node in app_nodes(root) if text(node)]
+        same_place = any(
+            (address and address in compact_address(value))
+            or (district and len(district) == 2 and district in compact_address(value))
+            for value in values)
+        if not same_place:
+            raise
+        entry = review_notes_tab(root, name, address)
+        if entry is not None:
+            return entry
+        raise
     if entry is not None:
         return entry
     return review_notes_tab(root, name, address)
