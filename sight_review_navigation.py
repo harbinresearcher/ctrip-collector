@@ -16,6 +16,11 @@ class SearchMissError(RuntimeError):
     pass
 
 
+class SearchLostError(RuntimeError):
+    # 等待结果的过程中离开了搜索页（设备掉线、页面被顶掉）：这不是「搜索里没有」，不能记成 search_not_found。
+    pass
+
+
 REVIEW_NOT_CONFIRMED = '未确认已进入目标景点的用户点评，请核对后重试。'
 STANDARD_READS = 12
 LOADING_READS = 44
@@ -340,6 +345,19 @@ def blank_app_page(root):
             and not any(text(node) or node.get('content-desc', '').strip() for node in root.iter('node')))
 
 
+def search_result_or_lost(root, name, address):
+    # /* ===== 步骤1.4：等搜索结果时的判定；数据源：当前屏幕；操作：1) 命中就返回 2) 丢了搜索页就抛 SearchLostError ===== */
+    # 1.4.1 只有「确实停在搜索结果页、搜索框里还是这个查询词」时，等不到匹配行才算
+    #       search_not_found；设备掉线/被别的页面顶掉不能冒充「搜索里没有这个对象」。
+    match = matching_sight_result(root, name, address)
+    if match is not None:
+        return match
+    editor = search_editor(root)
+    if editor is None or compact_address(text(editor) or '') != compact_address(name):
+        raise SearchLostError('搜索页已丢失（搜索框不在了或查询词不符）')
+    return None
+
+
 def open_sight_reviews(device, name, address, stop, *, allow_search=False, require_address_search=False):
     if not isinstance(name, str) or not (name := name.strip()):
         raise ValueError('请填写景点名称。')
@@ -366,7 +384,7 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
     device.ensure_foreground()
     cancellation_check(stop)
     device.enter_text(name)
-    candidate = wait_for(device, stop, lambda root: matching_sight_result(root, name, address),
+    candidate = wait_for(device, stop, lambda root: search_result_or_lost(root, name, address),
                          '搜索未找到同时匹配名称和地址的景点，请手动打开目标点评。',
                          reads=SEARCH_READS, error=SearchMissError)
     tap(device, candidate, stop)
