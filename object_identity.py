@@ -200,6 +200,10 @@ def resolve_object_ref(folder, object_ref):
                 # 4.2.1 同一对象可能有多份证据：地址越完整越能缩小手机搜索结果
                 #       （对象快照里的全地址 > 目录卡片的区县名），所以取最长的那个。
                 identity = object_identity(text, name, path, address)
+                # 4.2.2 区县名单独带上：目录给片区名、结果显示街道时用它兜底核对。
+                district = object_district(folder, text)
+                if district and district != address:
+                    identity['district'] = district
                 if address:
                     if best is None or len(address) > len(best[1].get('address') or ''):
                         best = (scope, identity)
