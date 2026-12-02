@@ -16,7 +16,7 @@ from pathlib import Path
 
 from android_coverage import local_file
 from mobile_review_context import exact_count
-from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
+from mobile_scoped_store import MOBILE_REVIEW_RUN_ID, OPERATOR_DECLARED
 
 logger = logging.getLogger(__name__)
 KINDS = ('hotel', 'sight', 'restaurant', 'shopping')
@@ -231,15 +231,13 @@ def discovery_summary(directories):
 
 def cross_channel_agreement(objects, tolerance=3):
     # /* ===== 步骤5.3.7：两条通道在同一对象上采到的量是否一致；数据源：对象行；操作：1) 都采过才算 2) 差<=3 视为一致 ===== */
-    # 5.3.7.1 实测：长白山西景区 web 577 / phone 577，万达滑雪场 61/61，露水河狩猎场 39/39——
-    #         两个通道独立采集停在同一数，比单看任一通道更能说明「平台就只发这么多」。
+    # 双通道的已采数可用于挑选要复核的对象。
     both = [obj for obj in objects
             if (obj.get('target') or 0) > 0 and (obj.get('phone_target') or 0) > 0
             and (obj.get('collected') or 0) > 0 and (obj.get('phone_collected') or 0) > 0]
     exact = [obj for obj in both if obj['collected'] == obj['phone_collected']]
     close = [obj for obj in both if abs(obj['collected'] - obj['phone_collected']) <= tolerance]
-    # 5.3.7.2 网页采得比手机多的对象里，只有差距超过容差的才算「还值得补采」：
-    #         差 1~3 条的属于两条通道的边界抖动，反复补也补不平，不该进补采名单。
+    # 单独列出超过容差的正差；覆盖怎么算仍取各通道目标和缺口。
     room = [obj for obj in both if obj['collected'] - obj['phone_collected'] > tolerance]
     within = [obj for obj in both if 0 < obj['collected'] - obj['phone_collected'] <= tolerance]
     return {'objects_both_channels': len(both),
@@ -249,31 +247,33 @@ def cross_channel_agreement(objects, tolerance=3):
             'phone_room_objects': len(room),
             'phone_room_reviews': sum(obj['collected'] - obj['phone_collected'] for obj in room),
             'phone_gap_within_tolerance_objects': len(within),
-            'note': '两个通道都采过的对象里，采到量相同或相差不超过 tolerance 的个数；用来佐证平台侧发放上限'}
+            'note': '比较两侧目标已知且均有采集记录的对象。末页及覆盖结论需另核对各通道证据。'}
 
 
 def identity_summary(objects):
-    # /* ===== 步骤5.3.8：手机侧对象身份核验覆盖率；数据源：对象行；操作：1) ID 核过 2) 只核名称 3) 操作者声明 ===== */
-    # 5.3.8.1 现状：扫描只按「页面标题名称 + 目录地址」核对，没有设备侧 ID 回读，
-    #         所以 id_verified 必然是 0——这一项要让报告明确说出来，而不是留在报告字段里没人看。
-    with_phone = [obj for obj in objects if obj.get('latest_phone_reason')]
-    verified = [obj for obj in with_phone
-                if (obj.get('phone_identity') or {}).get('id_verified') is True]
-    declared = [obj for obj in with_phone
-                if (obj.get('phone_identity') or {}).get('source') == 'operator_declared']
-    named = [obj for obj in with_phone if obj not in verified and obj not in declared]
-    # 5.3.8.2 设备侧 UI 树里没有对象 ID（实测详情页与点评页的 resource-id 只有 a/content 这类通用值），
-    #         所以退一步用「名称 + 地址 + 点评总数」三个独立信号互相印证，单独记一个类别。
-    counts = [obj for obj in with_phone
-              if (obj.get('target') or 0) > 0 and (obj.get('phone_target') or 0) > 0
-              and obj['target'] == obj['phone_target']]
-    return {'objects_with_phone_report': len(with_phone),
-            'id_verified': len(verified),
-            'name_verified_only': len(named),
-            'operator_declared': len(declared),
-            'count_corroborated': len(counts),
-            'note': 'id_verified 是设备侧回读对象 ID（UI 树不提供，实测恒为 0）；'
-                    'count_corroborated 另加了「点评总数一致」这一路印证'}
+    counts = dict.fromkeys(('objects_with_phone_report', 'id_verified', 'name_verified_only',
+                            'operator_declared', 'identity_unverified', 'count_corroborated'), 0)
+    for obj in objects:
+        if not obj.get('latest_phone_reason'):
+            continue
+        counts['objects_with_phone_report'] += 1
+        identity = obj.get('phone_identity') or {}
+        if identity.get('id_verified') is True:
+            category = 'id_verified'
+        elif identity.get('source') in (OPERATOR_DECLARED, 'operator_declared'):
+            category = 'operator_declared'
+        elif identity.get('verification') == 'screen_title_name_only':
+            category = 'name_verified_only'
+        else:
+            category = 'identity_unverified'
+        counts[category] += 1
+
+        if (category in ('id_verified', 'name_verified_only') and identity.get('count_from_report') is True
+                and (obj.get('target') or 0) > 0 and obj['target'] == obj.get('phone_target')):
+            counts['count_corroborated'] += 1
+    counts['note'] = ('按最近的手机报告中明确记录的 ID、名称和声明来源分类。'
+                      '总数印证只比较同一份手机身份报告和网页证据中的展示数。')
+    return counts
 
 
 def coverage_summary(objects):
@@ -665,10 +665,13 @@ def write_coverage_audit(folder, *, persist=True):
         label = item.get('phone_label') or {}
         if app_run:
             phone_target, phone_target_source = app_run['display_total'], 'confirmed_run'
+            phone_target_report = app_run['evidence_file']
         elif label:
             phone_target, phone_target_source = label['display_total'], 'all_label'
+            phone_target_report = label['file']
         else:
-            phone_target, phone_target_source = None, None
+            phone_target, phone_target_source, phone_target_report = None, None, None
+        phone_latest = item.get('phone_latest') or {}
         phone_missing = max(phone_target - phone_collected, 0) if phone_target is not None else None
         # 5.2.3 两条通道对「这个对象有多少点评」说法不同时明确标出来。
         #       实测：讷殷古城网页 display_total=420、手机「全部」=450——差 30 条。
@@ -708,10 +711,11 @@ def write_coverage_audit(folder, *, persist=True):
                         'phone_arrival_reason': (item.get('phone_latest') or {}).get('arrival_reason')
                         if (item.get('phone_latest') or {}).get('reason') == 'arrival_failed' else None,
                         'latest_phone_reason': (item.get('phone_latest') or {}).get('reason'),
-                        # 5.2.9 身份核验跟着对象行走：对账要能按「ID 核过 / 只核名称 / 操作者声明」分类。
-                        'phone_identity': {'source': (item.get('phone_latest') or {}).get('identity_source'),
-                                           'id_verified': (item.get('phone_latest') or {}).get('identity_id_verified'),
-                                           'verification': (item.get('phone_latest') or {}).get('identity_verification')},
+                        'phone_identity': {'source': phone_latest.get('identity_source'),
+                                           'id_verified': phone_latest.get('identity_id_verified'),
+                                           'verification': phone_latest.get('identity_verification'),
+                                           'count_from_report': phone_target_report is not None
+                                           and phone_target_report == phone_latest.get('file')},
                         'latest_reason': report['reason'] if report else None,
                         'latest_error': report['error'] if report else '',
                         'evidence_files': sorted(item['files']),
