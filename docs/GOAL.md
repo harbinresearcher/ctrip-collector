@@ -422,6 +422,30 @@ history 最新行: {"missing": 824, "reachable_missing": 824, "capped_count": 3}
 
 当时对账共列出 86 个有手机报告的对象，设备侧 ID 回读为 0，网页与手机展示数相等的计数为 52。该版把缺少标记的报告纳入了名称核验。新版按显式证据分类，且仅在最新手机报告同时提供身份核验和对照用展示数时计入 `count_corroborated`。历史 86 和 52 尚未按新版口径复算，同名对象仍需独立核对。
 
+上一轮遗留的 11 个 search_not_found，重跑后仍全是 search_not_found，**不是偶发失败**。
+逐个看是地址口径问题：目录给片区名（「长白山国际度假区」），平台结果显示街道，
+两边没有公共片段；但目录行里带着区县「抚松」，结果行里也有。
+
+- object_identity.object_district() 取区县，
+esolve_object_ref 放进 identity['district']；
+- matching_sight_result / search_result_or_lost / open_sight_reviews 增加 district 兜底
+  （名称仍须唯一，
+equire_full_search_address 不被绕过）；
+- 第一次只加了匹配函数没接上 identity，骑行公园仍报 search_not_found——补上才生效。
+
+结果：
+
+| 原 search_not_found | 现在 |
+| --- | --- |
+| 6 个 | 
+o_review_entry（平台没有点评） |
+| 1 个 | 	arget_scanned（长白山万达国际度假区，手机全部 **63** vs 网页 62） |
+| 3 个 | rrival_failed |
+
+城市级：search_not_found 11 → 0、
+o_review_entry 38 → 45、有手机目标 57 → **58**、
+phone_target 6981 → **7044**。仍未收口：15 个未扫、10 个 arrival_failed。
+
 #### C1π 三续：补扫新对象（未扫 26 → 15）（2026-12-02）
 
 设备恢复后连续两批补扫新发现的对象（26 + 15）：
