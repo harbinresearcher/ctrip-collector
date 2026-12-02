@@ -446,6 +446,36 @@ o_review_entry（平台没有点评） |
 o_review_entry 38 → 45、有手机目标 57 → **58**、
 phone_target 6981 → **7044**。仍未收口：15 个未扫、10 个 arrival_failed。
 
+#### C1σ 续：127 个对象全部有手机侧状态（未扫 0）（2026-12-02）
+
+把新发现对象的补扫跑完（16 + 10 + 7）：
+
+| 轮次 | 对象 | 结果 |
+| --- | --- | --- |
+| 第 1 批 | 16 | 
+o_review_entry 10、rrival_failed 6 |
+| 第 2 批 | 10 | 同上继续收口 |
+| 第 3 批 | 7 | 
+o_review_entry 2、rrival_failed 5 |
+
+城市级最终状态（127 个对象，**没有一个「未扫」**）：
+
+| 状态 | 数量 |
+| --- | --- |
+| 
+o_review_entry | 56 |
+| source_capped | 20 |
+| 	arget_reached | 19 |
+| stalled_unverified | 11 |
+| rrival_failed | 10 |
+| 	arget_scanned | 9 |
+| screen_budget_reached | 2 |
+
+数据面：网页 1887 / 4509、手机 1826、phone_target 7070、有手机目标 62 个对象。
+
+仍待收口的是 10 个 rrival_failed（搜索能命中，落到的页面既无点评计数也无「暂无评分」）
+和 9 个只扫了目标未采的对象。
+
 #### C1π 三续：补扫新对象（未扫 26 → 15）（2026-12-02）
 
 设备恢复后连续两批补扫新发现的对象（26 + 15）：
