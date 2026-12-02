@@ -22,6 +22,12 @@ class SearchLostError(RuntimeError):
     pass
 
 
+class DetailAddressMismatch(ValueError):
+    def __init__(self, shown_address):
+        super().__init__('景点详情地址与目录不符，请核对后重试。')
+        self.shown_address = shown_address
+
+
 REVIEW_NOT_CONFIRMED = '未确认已进入目标景点的用户点评，请核对后重试。'
 STANDARD_READS = 12
 LOADING_READS = 44
@@ -252,28 +258,23 @@ def review_notes_tab(root, name, address):
     return None
 
 
-def detail_review_entry(root, name, address):
-    # 1.1.7 旧路径（按 resource-id 抬头 + 地址精确比对）在地址粒度不符时会直接抛错。
-    #       只有当页面上的地址**确实包含**目录地址（或区县）时才退到新版页签路径——
-    #       那是「同一地点的粗细粒度差异」；页面写着另一处地址时仍必须抛错，不能放行同名景点。
+def detail_review_entry(root, name, address, *, allow_address_granularity=True):
     try:
         entry = detail_review_entry_by_title_id(root, name, address)
-    except ValueError:
-        district = address[-2:] if isinstance(address, str) else None
-        values = [text(node) for node in app_nodes(root) if text(node)]
-        same_place = any(
-            (address and address in compact_address(value))
-            or (district and len(district) == 2 and district in compact_address(value))
-            for value in values)
-        if not same_place:
+    except DetailAddressMismatch as error:
+        # Some directory entries specify a district while the detail shows its full street.
+        expected = compact_address(address) if isinstance(address, str) else ''
+        location = compact_address(error.shown_address)
+        area_suffixes = ('省', '市', '州', '区', '县', '旗', '镇', '乡', '街道')
+        declared_area = expected.endswith(area_suffixes) or any(
+            expected + suffix in location for suffix in area_suffixes)
+        if (not allow_address_granularity or len(expected) < 2
+                or expected not in location or not declared_area):
             raise
         entry = review_notes_tab(root, name, address)
-        if entry is not None:
-            return entry
-        raise
-    if entry is not None:
-        return entry
-    return review_notes_tab(root, name, address)
+        if entry is None:
+            raise
+    return entry if entry is not None else review_notes_tab(root, name, address)
 
 
 def has_visible_map_address(header, window, address, *, read_only=False):
@@ -312,7 +313,7 @@ def detail_review_entry_by_title_id(root, name, address):
         return None
     location = detail.get('address_text')
     if location and compact_address(location) != address:
-        raise ValueError('景点详情地址与目录不符，请核对后重试。')
+        raise DetailAddressMismatch(location)
     review = detail.get('review_display')
     if not review:
         return None
@@ -342,10 +343,10 @@ def checked_reviews_title(root, name):
     return title
 
 
-def detail_or_reviews(root, name, address):
+def detail_or_reviews(root, name, address, *, allow_address_granularity=True):
     if checked_reviews_title(root, name):
         return 'reviews', None
-    entry = detail_review_entry(root, name, address)
+    entry = detail_review_entry(root, name, address, allow_address_granularity=allow_address_granularity)
     return ('detail', entry) if entry is not None else None
 
 
@@ -473,9 +474,9 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
     tap(device, candidate, stop)
 
     def locate_arrival(root):
-        if (arrival := detail_or_reviews(root, name, address)) is not None:
-            return (*arrival, root)
-        return None
+        arrival = detail_or_reviews(root, name, address,
+                                    allow_address_granularity=not require_full_search_address)
+        return (*arrival, root) if arrival is not None else None
 
     scene, entry, accepted_frame = wait_for(device, stop, locate_arrival,
                                             '未找到可核对的景点详情或点评，请稍后回到首页重试。',

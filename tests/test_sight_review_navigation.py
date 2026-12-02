@@ -421,6 +421,29 @@ class SightReviewNavigationTests(unittest.TestCase):
             open_sight_reviews(device, NAME, ADDRESS, FastStop())
         self.assertEqual(device.actions[-1], ('filled', (472, 317)))
 
+    def test_address_granularity_only_accepts_the_whole_expected_value(self):
+        detail = (FIXTURES / 'sight-detail-ticket.xml').read_text('utf-8')
+        self.assertEqual(detail_review_entry(ET.fromstring(detail), NAME, '抚松').get('text'), '1097条点评')
+        with self.assertRaisesRegex(ValueError, '地址'):
+            detail_review_entry(ET.fromstring(detail), NAME, '另一县松天线')
+
+    def test_address_granularity_does_not_catch_non_address_errors(self):
+        detail = ET.parse(FIXTURES / 'sight-detail-ticket.xml').getroot()
+        with patch('sight_review_navigation.detail_review_entry_by_title_id',
+                   side_effect=ValueError('景点详情名称与目录不符')), \
+                patch('sight_review_navigation.review_notes_tab') as notes:
+            with self.assertRaisesRegex(ValueError, '名称'):
+                detail_review_entry(detail, NAME, '抚松')
+        notes.assert_not_called()
+
+    def test_full_address_navigation_rejects_known_detail_granularity_mismatch(self):
+        device = NavigationDevice()
+        device.frames['filled'] = device.frames['filled'].replace(ADDRESS, '抚松')
+        device.frames['detail'] = (FIXTURES / 'sight-detail-ticket.xml').read_text('utf-8')
+        with self.assertRaisesRegex(ValueError, '地址'):
+            open_sight_reviews(device, NAME, '抚松', FastStop(), require_full_search_address=True)
+        self.assertEqual(device.actions[-1], ('filled', (472, 317)))
+
     def test_another_reviews_title_after_open_stops_with_mismatch(self):
         device = NavigationDevice()
         device.frames['reviews'] = device.frames['reviews'].replace(NAME, '另一个景点')
