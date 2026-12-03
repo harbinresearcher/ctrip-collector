@@ -67,7 +67,7 @@ class QueueDetailExportTests(unittest.TestCase):
                 detail = first['detail']
                 self.assertEqual(detail['status'], 'included')
                 self.assertEqual(detail['file'], 'details/sight-4.json')
-                self.assertEqual(bundle.namelist(), [detail['file'], 'manifest.json'])
+                self.assertEqual(bundle.namelist(), [detail['file'], 'review-coverage.csv', 'manifest.json'])
                 data = bundle.read(detail['file'])
                 self.assertEqual(detail['captured_at'], snapshot['captured_at'])
                 self.assertEqual(detail['bytes'], len(data))

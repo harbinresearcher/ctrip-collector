@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
+from coverage_audit import phone_comparison_total
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_sight_queue import load_sight_queue
 from object_identity import read_evidence
@@ -26,20 +27,28 @@ def sample_members(output, run_id, item):
     try:
         database = review_database(output)
     except FileNotFoundError:
-        return None, []
+        return None, [], None
     with database as db:
         db.execute('BEGIN')
         if not has_run_tables(db):
-            return None, []
+            return None, [], None
         scope = f"declared:ctrip:sight:{item['object_id']}"
         run = db.execute("""SELECT started_at, final_reason FROM mobile_review_runs
                             WHERE run_id=? AND kind='sight' AND scope=? AND object_id=? AND place=?""",
                          (run_id, scope, item['object_id'], item['name'])).fetchone()
         if run is None:
-            return None, []
-        members = db.execute('''SELECT review_key,first_source FROM mobile_review_run_items
-                                WHERE run_id=? ORDER BY item_id''', (run_id,)).fetchall()
-    return run, members
+            return None, [], None
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped'").fetchone() is None:
+            members = db.execute('''SELECT review_key,first_source,NULL FROM mobile_review_run_items
+                                    WHERE run_id=? ORDER BY item_id''', (run_id,)).fetchall()
+            return run, members, None
+        members = db.execute('''SELECT item.review_key,item.first_source,review.key IS NOT NULL
+                                FROM mobile_review_run_items item
+                                LEFT JOIN reviews_scoped review ON review.key=item.review_key
+                                  AND review.kind='sight' AND review.scope=? AND review.object_id=?
+                                WHERE item.run_id=? ORDER BY item.item_id''',
+                             (scope, item['object_id'], run_id)).fetchall()
+    return run, members, sum(present for _, _, present in members)
 
 
 def sample_matches(stream, item, members):
@@ -50,7 +59,7 @@ def sample_matches(stream, item, members):
         if not SAMPLE_COLUMNS.issubset(fields) or len(set(fields)) != len(fields):
             return False
         scope = f"declared:ctrip:sight:{item['object_id']}"
-        for index, (row, (key, source)) in enumerate(zip(rows, members, strict=True), 1):
+        for index, (row, (key, source, _)) in enumerate(zip(rows, members, strict=True), 1):
             if (None in row or None in row.values()
                     or (row['key'], row['kind'], row['scope'], row['object_id'],
                         row['run_order'], row['run_first_seen_source'])
@@ -63,20 +72,57 @@ def sample_matches(stream, item, members):
         text_stream.detach()
 
 
-def sample_context(output, run_id, item, count):
+def unknown_coverage(reason):
+    return {'state': 'unknown', 'reason': reason, 'app_display_total': None, 'display_count_gap': None}
+
+
+def display_coverage(report, review, selected_filter):
+    if review['rows_in_storage'] is None:
+        return unknown_coverage('storage_unavailable')
+    if review['rows_in_storage'] != review['rows_observed']:
+        return unknown_coverage('stored_members_missing')
+    if not review['stop_reason'] or report.get('reason') != review['stop_reason']:
+        return unknown_coverage('run_stop_reason_unverified')
+    check = report.get('review_count_check')
+    if (not isinstance(check, dict) or check.get('scope') != 'current_run_fingerprints_vs_app_filter_label'
+            or type(check.get('current_run_unique')) is not int
+            or check['current_run_unique'] != review['rows_observed']):
+        return unknown_coverage('run_count_unverified')
+    if selected_filter != '全部' or check.get('filter') != '全部':
+        return unknown_coverage('all_filter_unverified')
+    observations = report['sampling_context'].get('observations')
+    if (not isinstance(observations, list) or not observations
+            or any(not isinstance(row, dict) or row.get('selected_filter') != '全部' for row in observations)):
+        return unknown_coverage('all_filter_unverified')
+    labels, reported_total = check.get('display_count_labels'), check.get('display_total')
+    if (not isinstance(labels, list) or not labels or not all(isinstance(label, str) for label in labels)
+            or type(reported_total) is not int):
+        return unknown_coverage('display_count_unverified')
+    total = phone_comparison_total(report)
+    if total is None:
+        return unknown_coverage('display_count_unverified')
+    gap = total - review['rows_in_storage']
+    if gap < 0:
+        return {'state': 'above_display_count', 'app_display_total': total, 'display_count_gap': None}
+    return {'state': 'below_display_count' if gap else 'matches_display_count',
+            'app_display_total': total, 'display_count_gap': gap}
+
+
+def sample_context(output, run_id, item, review):
     try:
         report = read_evidence(output / f'report-{run_id}.json')
     except (ValueError, OSError):
-        return {}
+        return {'coverage': unknown_coverage('run_report_unavailable')}
     expected = {'run_id': run_id, 'kind': 'sight', 'object_id': item['object_id'], 'place': item['name']}
     if any(report.get(key) != value for key, value in expected.items()):
-        return {}
+        return {'coverage': unknown_coverage('run_report_mismatch')}
     result = text_fields(report, 'identity_verification')
     if type(report.get('identity_id_verified')) is bool:
         result['identity_id_verified'] = report['identity_id_verified']
     result['sampling_context'] = text_fields(report.get('sampling_context'), 'selected_filter', 'sort_order')
     check = report.get('review_count_check')
-    if isinstance(check, dict) and type(check.get('current_run_unique')) is int and check['current_run_unique'] == count:
+    if (isinstance(check, dict) and type(check.get('current_run_unique')) is int
+            and check['current_run_unique'] == review['rows_observed']):
         evidence = text_fields(check, 'state', 'filter')
         total = check.get('display_total')
         evidence['display_total'] = total if type(total) is int and total >= 0 else None
@@ -84,6 +130,7 @@ def sample_context(output, run_id, item, count):
         if isinstance(labels, list) and all(isinstance(label, str) for label in labels):
             evidence['display_count_labels'] = labels
         result['review_count_check'] = evidence
+    result['coverage'] = display_coverage(report, review, result['sampling_context'].get('selected_filter'))
     return result
 
 
@@ -103,16 +150,16 @@ def archive_review(output, archive, item, remaining):
     result = item['result'] or {}
     run_id = result.get('sample_run_id') or result.get('run_id') or item.get('attempt_run_id')
     if not run_id:
-        return {'status': 'not_attempted'}
+        return {'status': 'not_attempted', 'coverage': unknown_coverage('not_attempted')}
     review = {'status': 'no_saved_reviews', 'run_id': run_id}
-    run, members = sample_members(output, run_id, item)
+    run, members, stored = sample_members(output, run_id, item)
     if run is None:
-        return dict(review, status='run_unavailable')
+        return dict(review, status='run_unavailable', coverage=unknown_coverage('run_unavailable'))
     count = len(members)
-    review.update(started_at=run[0], stop_reason=run[1], rows_in_storage=count)
+    review.update(started_at=run[0], stop_reason=run[1], rows_observed=count, rows_in_storage=stored)
+    review.update(sample_context(output, run_id, item, review))
     if not count:
         return review
-    review.update(sample_context(output, run_id, item, count))
     name = f'sight-sample-{run_id}.csv'
     with SpooledTemporaryFile(max_size=4 * 1024 * 1024) as staged:
         try:
@@ -136,12 +183,33 @@ def archive_review(output, archive, item, remaining):
 
 
 def latest_attempt(output, item, run_id):
-    run, members = sample_members(output, run_id, item)
+    run, members, stored = sample_members(output, run_id, item)
     if run is None:
         return {'run_id': run_id, 'status': 'run_unavailable'}
     status = 'awaiting_queue_checkpoint' if item['status'] == 'running' else 'not_selected_as_sample'
     return {'run_id': run_id, 'status': status, 'started_at': run[0], 'stop_reason': run[1],
-            'rows_in_storage': len(members)}
+            'rows_observed': len(members), 'rows_in_storage': stored}
+
+
+def archive_review_coverage(archive, items):
+    output = io.StringIO(newline='')
+    writer = csv.writer(output)
+    writer.writerow(('object_ref', 'name', 'run_id', 'started_at', 'filter', 'sort_order', 'review_target',
+                     'stop_reason', 'rows_observed', 'rows_in_storage', 'rows_in_export', 'review_status',
+                     'coverage_state', 'coverage_reason', 'app_display_total', 'display_count_gap'))
+    for item in items:
+        review = item['review']
+        context = review.get('sampling_context', {})
+        coverage = review['coverage']
+        row = (item['object_ref'], item['name'], review.get('run_id'), review.get('started_at'),
+               context.get('selected_filter'), context.get('sort_order'), item['review_target'],
+               review.get('stop_reason'), review.get('rows_observed'), review.get('rows_in_storage'),
+               review.get('rows', 0), review['status'], coverage['state'], coverage.get('reason'),
+               coverage['app_display_total'], coverage['display_count_gap'])
+        writer.writerow(["'" + value if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@'))
+                         else value for value in row])
+    with io.BytesIO(output.getvalue().encode('utf-8-sig', 'backslashreplace')) as stream:
+        return artifact_info('review-coverage.csv', stream, archive)
 
 
 def json_bytes(data):
@@ -255,6 +323,7 @@ def open_sight_queue_research(output, queue_id):
                 if item.get('gallery_runs') or item.get('gallery_pending_run_id'):
                     manifest['media_files'] = 'queue_linked_sight_gallery_crops'
                     entry['gallery'], remaining = archive_gallery(output, archive, queue_id, item, remaining)
+            manifest['review_coverage_file'] = archive_review_coverage(archive, manifest['items'])
             with io.BytesIO(json_bytes(manifest)) as content:
                 artifact_info('manifest.json', content, archive)
         stream.seek(0)

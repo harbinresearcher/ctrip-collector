@@ -114,7 +114,7 @@ class QueueGalleryExportTests(unittest.TestCase):
                 row['gallery_runs'] = [run_id]
             save_sight_queue(root, queue)
             with ZipFile(io.BytesIO(download(root, queue))) as bundle:
-                self.assertEqual(bundle.namelist(), ['manifest.json'])
+                self.assertEqual(bundle.namelist(), ['review-coverage.csv', 'manifest.json'])
                 result = json.loads(bundle.read('manifest.json'))
                 self.assertEqual([row['gallery']['runs'][0]['status'] for row in result['items']],
                                  ['gallery_unavailable', 'gallery_unavailable', 'report_missing', 'chain_unverified'])
@@ -136,7 +136,7 @@ class QueueGalleryExportTests(unittest.TestCase):
                 first, second = result['items']
                 self.assertEqual(first['gallery']['runs'][0]['status'], 'bundle_size_limit')
                 self.assertEqual(bundle.read(second['review']['file']), review.read_bytes())
-                self.assertEqual(len(bundle.namelist()), 2)
+                self.assertEqual(bundle.namelist(), [second['review']['file'], 'review-coverage.csv', 'manifest.json'])
 
     def test_rejects_corrupted_bytes_bad_crop_duplicate_and_mismatched_inner_manifest(self):
         from sight_queue_gallery_export import open_linked_gallery

@@ -1,8 +1,11 @@
+import csv
 import hashlib
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -19,12 +22,13 @@ def save_review(folder, item, run_id, content, *, finish=True):
            'content': content, 'has_expand': False, 'raw_texts': [content]}
     try:
         store.start_run(run_id, item['name'])
-        store.save(item['name'], [row], 'device-trace/sample.xml', observed_keys=observed, run_id=run_id)
+        if content is not None:
+            store.save(item['name'], [row], 'device-trace/sample.xml', observed_keys=observed, run_id=run_id)
         if finish:
-            path = store.export(run_id=run_id, observed_keys=observed)
+            path = store.export(run_id=run_id, observed_keys=observed) if observed else None
             store.finish_run(run_id, 'target_reached')
             item.update(status='recorded', attempt_run_id=run_id,
-                        result={'run_id': run_id, 'sample_csv_count': 1, 'reason': 'target_reached',
+                        result={'run_id': run_id, 'sample_csv_count': len(observed), 'reason': 'target_reached',
                                 'count': store.count()})
             return path, row
     finally:
@@ -40,6 +44,112 @@ def get_bundle(connection, queue):
 
 
 class SightQueueResearchTests(unittest.TestCase):
+    def test_coverage_compares_only_this_saved_run_with_exact_all_filter_evidence(self):
+        scenarios = {
+            'gap': ('below_display_count', 12, 11),
+            'equal': ('matches_display_count', 1, 0),
+            'empty': ('matches_display_count', 0, 0),
+            'above': ('above_display_count', 0, None),
+            'approximate': ('unknown', None, None),
+            'numeric_label': ('unknown', None, None),
+            'string_total': ('unknown', None, None),
+            'other_filter': ('unknown', None, None),
+            'conflicting_filter': ('unknown', None, None),
+            'unstable': ('unknown', None, None),
+            'wrong_reason': ('unknown', None, None),
+            'wrong_count': ('unknown', None, None),
+            'lost_row': ('unknown', None, None),
+            'pending': ('unknown', None, None),
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            queue = ai_queue(folder, *range(4, len(scenarios) + 4))
+            for index, (scenario, item) in enumerate(zip(scenarios, queue['items'], strict=True)):
+                if scenario == 'pending':
+                    continue
+                run_id = f'20261201T0110{index:02d}-abcdef'
+                if scenario == 'gap':
+                    save_review(folder, dict(item), '20261201T010000-abcdef', '同对象较早的点评')
+                save_review(folder, item, run_id, None if scenario == 'empty' else scenario)
+                label = '好评' if scenario == 'other_filter' else '全部'
+                total = {'gap': 12, 'empty': 0, 'above': 0, 'approximate': 43000}.get(scenario, 1)
+                count_text = '4.3w' if scenario == 'approximate' else str(total)
+                count_texts = [count_text, '2'] if scenario == 'unstable' else [count_text]
+                report = {
+                    'run_id': run_id, 'kind': 'sight', 'object_id': item['object_id'], 'place': item['name'],
+                    'reason': 'screen_budget_reached' if scenario == 'wrong_reason' else 'target_reached',
+                    'sampling_context': {
+                        'selected_filter': label, 'sort_order': '最新',
+                        'observations': [{
+                            'selected_filter': '好评' if scenario == 'conflicting_filter' else label,
+                            'visible_filters': [{'label': label, 'display_count_text': text},
+                                                *([{'label': '全部', 'display_count_text': '9'}]
+                                                  if label != '全部' else [])],
+                        } for text in count_texts],
+                    },
+                    'review_count_check': {
+                        'scope': 'current_run_fingerprints_vs_app_filter_label', 'filter': label,
+                        'current_run_unique': 0 if scenario == 'empty' else 2 if scenario == 'wrong_count' else 1,
+                        'state': 'compared_display_only',
+                        'display_total': str(total) if scenario == 'string_total' else total,
+                        'display_count_labels': [total if scenario == 'numeric_label' else count_text],
+                    },
+                }
+                (Path(folder) / f'report-{run_id}.json').write_text(
+                    json.dumps(report, ensure_ascii=False), encoding='utf-8')
+                if scenario == 'lost_row':
+                    with closing(sqlite3.connect(Path(folder) / 'reviews.sqlite3')) as db, db:
+                        db.execute('DELETE FROM reviews_scoped WHERE object_id=?', (item['object_id'],))
+            save_sight_queue(folder, queue)
+
+            with local_http(folder) as connection:
+                response, raw = get_bundle(connection, queue)
+                self.assertEqual(response.status, 200)
+            with ZipFile(io.BytesIO(raw)) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+                self.assertFalse(manifest['complete'])
+                metadata = manifest['review_coverage_file']
+                coverage_csv = archive.read(metadata['file'])
+                self.assertEqual(hashlib.sha256(coverage_csv).hexdigest(), metadata['sha256'])
+                coverage_rows = list(csv.DictReader(io.StringIO(coverage_csv.decode('utf-8-sig'))))
+                self.assertEqual(len(coverage_rows), len(scenarios))
+                for (scenario, expected), item, row in zip(
+                    scenarios.items(), manifest['items'], coverage_rows, strict=True
+                ):
+                    with self.subTest(scenario=scenario):
+                        review = item['review']
+                        coverage = review['coverage']
+                        self.assertEqual(
+                            (coverage['state'], coverage['app_display_total'], coverage['display_count_gap']), expected)
+                        self.assertEqual(row['object_ref'], item['object_ref'])
+                        self.assertEqual(row['coverage_state'], expected[0])
+                        self.assertEqual(row['rows_in_export'], str(review.get('rows', 0)))
+                first = manifest['items'][0]['review']
+                self.assertEqual(first['rows_in_storage'], 1)
+                self.assertEqual(coverage_rows[0]['sort_order'], '最新')
+                self.assertEqual(coverage_rows[0]['stop_reason'], 'target_reached')
+                missing = manifest['items'][-2]['review']
+                self.assertEqual((missing['rows_in_storage'], missing['rows']), (0, 1))
+
+    def test_missing_review_table_preserves_original_sample_and_marks_current_count_unknown(self):
+        with tempfile.TemporaryDirectory() as folder:
+            queue = ai_queue(folder, 4)
+            run_id = '20261201T011000-abcdef'
+            item = queue['items'][0]
+            path, _ = save_review(folder, item, run_id, '仍有冻结的样本')
+            report = {'run_id': run_id, 'kind': 'sight', 'object_id': item['object_id'], 'place': item['name']}
+            (Path(folder) / f'report-{run_id}.json').write_text(json.dumps(report), encoding='utf-8')
+            save_sight_queue(folder, queue)
+            with closing(sqlite3.connect(Path(folder) / 'reviews.sqlite3')) as db, db:
+                db.execute('DROP TABLE reviews_scoped')
+            with local_http(folder) as connection:
+                response, raw = get_bundle(connection, queue)
+                self.assertEqual(response.status, 200)
+            with ZipFile(io.BytesIO(raw)) as archive:
+                review = json.loads(archive.read('manifest.json'))['items'][0]['review']
+                self.assertEqual((review['rows_observed'], review['rows_in_storage'], review['rows']), (1, None, 1))
+                self.assertEqual(review['coverage']['reason'], 'storage_unavailable')
+                self.assertEqual(archive.read(review['file']), path.read_bytes())
+
     def test_frozen_review_ai_and_pending_objects_are_accounted_for(self):
         with tempfile.TemporaryDirectory() as folder:
             queue = ai_queue(folder, 4, 9, 2)
@@ -114,7 +224,7 @@ class SightQueueResearchTests(unittest.TestCase):
                 response, raw = get_bundle(connection, queue)
                 self.assertEqual(response.status, 200)
             with ZipFile(io.BytesIO(raw)) as archive:
-                self.assertEqual(archive.namelist(), ['manifest.json'])
+                self.assertEqual(archive.namelist(), ['review-coverage.csv', 'manifest.json'])
                 review = json.loads(archive.read('manifest.json'))['items'][0]['review']
                 self.assertEqual(review['status'], 'original_csv_mismatch')
 
@@ -154,7 +264,7 @@ class SightQueueResearchTests(unittest.TestCase):
                     response, raw = get_bundle(connection, queue)
                     self.assertEqual(response.status, 200)
             with ZipFile(io.BytesIO(raw)) as archive:
-                self.assertEqual(len(archive.namelist()), 2)
+                self.assertEqual(len(archive.namelist()), 3)
                 saved, pending = json.loads(archive.read('manifest.json'))['items']
                 self.assertEqual(saved['review']['status'], 'included')
                 self.assertEqual(saved['ai_summary']['status'], 'bundle_size_limit')
@@ -180,6 +290,6 @@ class SightQueueResearchTests(unittest.TestCase):
             response, raw = get_bundle(connection, queue)
             self.assertEqual(response.status, 200)
             with ZipFile(io.BytesIO(raw)) as archive:
-                self.assertEqual(archive.namelist(), ['manifest.json'])
+                self.assertEqual(archive.namelist(), ['review-coverage.csv', 'manifest.json'])
                 result = json.loads(archive.read('manifest.json'))
                 self.assertEqual(result['items'][0]['queue_item_status'], 'pending')
