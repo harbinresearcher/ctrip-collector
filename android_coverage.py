@@ -144,6 +144,8 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         return {'name': name, 'identity_verification': 'operator_name_exact_match',
                 'fields_present': [field for field in fields if record.get(field)],
                 'recommended_dish_count': len(list_field(record, 'recommended_dishes')),
+                'recommended_dish_detail_count': (len(list_field(record, 'recommended_dish_details'))
+                                                  if 'recommended_dish_details' in record else None),
                 'dish_count_display': dish_count if type(dish_count) is int and dish_count >= 0 else None,
                 'recommendation_scan': dish_scan_summary(record.get('recommendation_scan'))}
     if source == 'shopping_details' and (record.get('source_method'), record.get('source'), record.get('kind')) == (

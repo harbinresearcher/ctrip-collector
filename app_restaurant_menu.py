@@ -33,7 +33,24 @@ def overlaps(node, area):
     return left < box[2] and box[0] < right and top < box[3] and box[1] < bottom
 
 
-def dish_name(card, area):
+def photo_description(card, column, title, area):
+    # The observed photo layout puts the optional description as the sole sibling of its title.
+    if len(column) != 2:
+        return None
+    node = column[1]
+    if not app_view(node, TEXT_VIEW) or node.get('clickable') == 'true':
+        return None
+    box = visible_bounds(node)
+    if not box or box[1] < bounds(title)[3]:
+        return None
+    for left, top, right, bottom in (area, bounds(card), bounds(column)):
+        if not (left <= box[0] and top <= box[1] and box[2] <= right and box[3] <= bottom):
+            return None
+    description = text(node)
+    return description if any(char.isalpha() for char in description) else None
+
+
+def dish_details(card, area):
     if not app_view(card, VIEW) or len(card) < 2 or not overlaps(card, area):
         return None
     first, second = card[:2]
@@ -44,7 +61,8 @@ def dish_name(card, area):
         return None
 
     # Photo cards separate the photo from the title and description column.
-    if first_box[2] <= second_box[0] and len(second) and app_view(second[0], TEXT_VIEW):
+    photo_layout = first_box[2] <= second_box[0] and len(second) and app_view(second[0], TEXT_VIEW)
+    if photo_layout:
         title = second[0]
     # Text-only cards put their title in the first branch, above the row's two actions.
     elif (len(first) == 1 and app_view(first[0], TEXT_VIEW) and len(card) == 3
@@ -53,12 +71,15 @@ def dish_name(card, area):
         title = first[0]
     else:
         return None
-    if overlaps(title, area) and (name := text(title)) and any(char.isalnum() for char in name):
-        return name
-    return None
+    if not overlaps(title, area) or not (name := text(title)) or not any(char.isalnum() for char in name):
+        return None
+    row = {'name': name}
+    if photo_layout and (description := photo_description(card, second, title, area)):
+        row['description_display'] = description
+    return row
 
 
-def parse_restaurant_menu(xml) -> tuple[int, list[str], tuple[int, int, int, int] | None]:
+def parse_restaurant_menu_details(xml) -> tuple[int, list[dict], tuple[int, int, int, int] | None]:
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
@@ -96,10 +117,15 @@ def parse_restaurant_menu(xml) -> tuple[int, list[str], tuple[int, int, int, int
     if top >= bottom:
         raise ValueError('推荐菜列表不可见')
     area = (left, top, right, bottom)
-    names = [name for card in listing if (name := dish_name(card, area))]
-    if not names or len(names) > total:
+    dishes = [dish for card in listing if (dish := dish_details(card, area))]
+    if not dishes or len(dishes) > total:
         raise ValueError('未核验到可见推荐菜卡片')
     at_end = any(app_view(node, TEXT_VIEW) and text(node) == '没有更多了' and overlaps(node, area)
                  for node in listing)
-    return total, names, area if listing.get('scrollable') == 'true' and not at_end else None
+    return total, dishes, area if listing.get('scrollable') == 'true' and not at_end else None
+
+
+def parse_restaurant_menu(xml) -> tuple[int, list[str], tuple[int, int, int, int] | None]:
+    total, dishes, area = parse_restaurant_menu_details(xml)
+    return total, [dish['name'] for dish in dishes], area
 

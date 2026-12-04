@@ -27,6 +27,37 @@ class RestaurantMenuTests(unittest.TestCase):
         self.assertEqual(parse_restaurant_menu(LIVE_FILE.read_text(encoding='utf-8')),
                          (29, LIVE_DISHES, (0, 244, 1080, 2226)))
 
+    def test_photo_card_description_is_only_reported_in_the_frame_that_shows_it(self):
+        from app_restaurant_menu import parse_restaurant_menu_details
+
+        total, first, area = parse_restaurant_menu_details(FIRST)
+        self.assertEqual((total, [row['name'] for row in first], area), parse_restaurant_menu(FIRST))
+        self.assertEqual(first[-1], {'name': '温海鲜色拉配牛油果'})
+        total, last, area = parse_restaurant_menu_details(LAST)
+        self.assertEqual((total, [row['name'] for row in last], area), parse_restaurant_menu(LAST))
+        self.assertEqual(last[-2], {'name': '温海鲜色拉配牛油果', 'description_display': 'A light salad…'})
+        self.assertEqual(last[-1], {'name': '牛肝菌裹三文鱼'})
+
+    def test_hidden_moved_and_foreign_description_nodes_are_omitted(self):
+        from app_restaurant_menu import parse_restaurant_menu_details
+
+        for attribute, value in (
+            ('visible-to-user', 'false'),
+            ('bounds', '[325,1760][1050,1806]'),
+            ('package', 'other.app'),
+        ):
+            with self.subTest(attribute=attribute):
+                tree = ET.fromstring(LAST)
+                tree.find(".//node[@text='A light salad…']").set(attribute, value)
+                rows = parse_restaurant_menu_details(ET.tostring(tree, 'unicode'))[1]
+                self.assertEqual(rows[-2], {'name': '温海鲜色拉配牛油果'})
+
+    def test_offscreen_badges_and_unlabelled_numbers_are_not_menu_details(self):
+        from app_restaurant_menu import parse_restaurant_menu_details
+
+        total, rows, area = parse_restaurant_menu_details(LIVE_FILE.read_text(encoding='utf-8'))
+        self.assertEqual((total, rows, area), (29, [{'name': name} for name in LIVE_DISHES], (0, 244, 1080, 2226)))
+
     def test_hidden_card_name_does_not_promote_description(self):
         tree = ET.fromstring(FIRST)
         name = tree.find(".//node[@text='温海鲜色拉配牛油果']")

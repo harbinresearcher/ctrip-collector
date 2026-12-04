@@ -1155,12 +1155,27 @@ function renderRestaurantDetail(box,result){
     const heading=document.createElement('h4');heading.textContent='推荐菜';panel.append(heading);
     line([Number.isInteger(result.dish_count_display)&&'页面显示 '+result.dish_count_display+' 道',
           (scan?'本次读到 ':'本屏读到 ')+dishes.length+' 道']);
-    line(dishes);
+    const details=new Map((result.recommended_dish_details||[]).map(item=>[item.name,item]));
+    if(details.size){
+      const list=document.createElement('ul');list.className='graph-list';
+      for(const dish of dishes){
+        const row=document.createElement('li'),name=document.createElement('strong');
+        name.textContent=dish;row.append(name);
+        const observed=details.get(dish);
+        for(const label of [...(observed?.badges_display||[]),...(observed?.description_displays||[])]){
+          const detail=document.createElement('small');detail.textContent=label;row.append(detail);
+        }
+        list.append(row);
+      }
+      panel.append(list);
+    }else{
+      line(dishes);
+    }
     if(scan){
       const reasons={
         missing_carousel:'当前屏没有可读取的推荐菜列表',
         cancelled:'已停止并保存已读内容',
-        no_new_dishes:'没有读到新的推荐菜',
+        no_new_dishes:'没有读到新的推荐菜资料',
         screen_limit:'达到读取屏数上限',
         context_changed:'无法确认页面仍是同一家餐厅',
         unverified_transition:'前后两屏的菜品顺序无法衔接',

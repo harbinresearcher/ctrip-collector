@@ -8,10 +8,13 @@ from uiautomator2.exceptions import HTTPTimeoutError
 from xml.etree import ElementTree as ET
 
 from app_restaurant_detail import capture_restaurant_detail, parse_restaurant_detail
+from coverage_report import write_coverage_report
 
 
 XML = (Path(__file__).parent / 'fixtures' / 'app-restaurant-detail.xml').read_text('utf-8')
 NAME = 'Mercato by Jean-Georges意大利餐厅'
+PHENIX = '上海璞丽·斐霓丝PHENIX'
+PHENIX_BADGE = Path(__file__).parent / 'fixtures' / 'app-restaurant-carousel-badge.xml'
 FRAMES = [ET.tostring(frame, encoding='unicode') for frame in
           ET.parse(Path(__file__).parent / 'fixtures' / 'app-restaurant-recommendations.xml').getroot()]
 
@@ -48,6 +51,18 @@ class AppRestaurantDetailTests(unittest.TestCase):
             self.assertEqual(json.loads(Path(report['file']).read_text('utf-8')), report)
         self.assertEqual(device.ensure_foreground.call_count, 2)
         device.run.assert_not_called()
+
+    def test_native_carousel_keeps_its_visible_same_card_new_dish_badge(self):
+        xml = PHENIX_BADGE.read_text('utf-8')
+        name = '法式乡村肉派，菊苣色拉，芥末'
+        report = parse_restaurant_detail(xml, PHENIX)
+        self.assertIn(name, report['recommended_dishes'])
+        self.assertEqual(report['recommended_dish_details'], [{'name': name, 'badges_display': ['新品']}])
+        root = ET.fromstring(xml)
+        badge = next(node for node in root.iter('node') if node.get('text') == '新品')
+        badge.set('bounds', '[1,1][2,2]')
+        after = parse_restaurant_detail(ET.tostring(root, encoding='unicode'), PHENIX)
+        self.assertNotIn('recommended_dish_details', after)
 
 
     def test_scan_merges_adjacent_carousel_screens_to_the_displayed_count(self):
@@ -138,11 +153,80 @@ class AppRestaurantDetailTests(unittest.TestCase):
                 stop.is_set.return_value = stop.wait.return_value = False
                 report = capture_restaurant_detail(device, output, NAME, recommendation_stop=stop)
                 scan = report['recommendation_scan']
+                inventory = write_coverage_report(output, include_android=True)['android']['restaurant_details'][0]
                 self.assertEqual((scan['reason'], scan['screens']), (reason, screens))
                 device.run.assert_any_call('shell', 'input', 'tap', '940', '1553')
                 self.assertEqual(len(report['recommended_dishes']), 8 if scan['complete'] else 3)
                 if scan['complete']:
                     self.assertEqual(scan['method'], 'menu')
+                    self.assertEqual(inventory['recommended_dish_detail_count'], 1)
+                    self.assertEqual(report['recommended_dish_details'], [{
+                        'name': '温海鲜色拉配牛油果',
+                        'description_displays': ['A light salad…'],
+                    }])
+                else:
+                    self.assertIsNone(inventory['recommended_dish_detail_count'])
+                    self.assertNotIn('recommended_dish_details', report)
+
+    def test_missing_continuity_cannot_supply_menu_card_details(self):
+        root = ET.parse(Path(__file__).parent / 'fixtures' / 'app-restaurant-menu-pages.xml').getroot()
+        first, last = (ET.tostring(frame, encoding='unicode') for frame in root)
+        # The title still matches the menu screen while its count no longer matches this restaurant.
+        invalid = last.replace('text="(8)"', 'text="(9)"')
+        device = Mock()
+        device.snapshot.side_effect = (FRAMES[0], first, invalid)
+        stop = Mock()
+        stop.is_set.return_value = stop.wait.return_value = False
+        with TemporaryDirectory() as output:
+            report = capture_restaurant_detail(device, output, NAME, recommendation_stop=stop)
+        self.assertEqual(report['recommended_dish_details'], [])
+        self.assertEqual(report['recommendation_scan']['reason'], 'count_changed')
+        self.assertEqual(len(report['recommended_dishes']), 7)
+
+    def test_menu_can_be_read_when_carousel_already_shows_every_dish_name(self):
+        menu = ET.parse(Path(__file__).parent / 'fixtures' / 'app-restaurant-menu-pages.xml').getroot()[0]
+        webview = next(node for node in menu.iter('node')
+                       if node.get('class') == 'android.webkit.WebView' and node.get('text') == '推荐菜')
+        header, listing = webview[0][:2]
+        next(node for node in header if node.get('text') == '(8)').set('text', '(3)')
+        listing.set('scrollable', 'false')
+        for card in list(listing)[3:]:
+            listing.remove(card)
+        device = Mock()
+        device.snapshot.side_effect = (FRAMES[0].replace('推荐菜(8)', '推荐菜(3)'),
+                                       ET.tostring(menu, encoding='unicode'))
+        stop = Mock()
+        stop.is_set.return_value = stop.wait.return_value = False
+        with TemporaryDirectory() as output:
+            report = capture_restaurant_detail(device, output, NAME, recommendation_stop=stop)
+        self.assertEqual(report['recommendation_scan'], {
+            'method': 'menu', 'reason': 'expected_count_reached', 'screens': 1, 'complete': True,
+        })
+        self.assertEqual(report['recommended_dish_details'], [])
+        device.run.assert_called_once_with('shell', 'input', 'tap', '940', '1553')
+
+    def test_visible_menu_details_can_require_scrolling_after_the_names_are_complete(self):
+        root = ET.parse(Path(__file__).parent / 'fixtures' / 'app-restaurant-menu-pages.xml').getroot()
+        first, last = root
+        for frame in (first, last):
+            next(node for node in frame.iter('node') if node.get('text') == '(8)').set('text', '(7)')
+        webview = next(node for node in last.iter('node')
+                       if node.get('class') == 'android.webkit.WebView' and node.get('text') == '推荐菜')
+        listing = webview[0][1]
+        extra = next(card for card in listing
+                     if any(node.get('text') == '牛肝菌裹三文鱼' for node in card.iter('node')))
+        listing.remove(extra)
+        device = Mock()
+        device.snapshot.side_effect = (FRAMES[0].replace('推荐菜(8)', '推荐菜(7)'),
+                                       ET.tostring(first, encoding='unicode'), ET.tostring(last, encoding='unicode'))
+        stop = Mock()
+        stop.is_set.return_value = stop.wait.return_value = False
+        with TemporaryDirectory() as output:
+            report = capture_restaurant_detail(device, output, NAME, recommendation_stop=stop)
+        self.assertEqual(len(report['recommended_dishes']), 7)
+        self.assertEqual(report['recommendation_scan']['screens'], 2)
+        self.assertEqual(report['recommended_dish_details'][0]['name'], '温海鲜色拉配牛油果')
+        self.assertEqual([call.args[2] for call in device.run.call_args_list], ['tap', 'swipe'])
 
     def test_menu_navigation_waits_for_the_list_without_tapping_again(self):
         root = ET.parse(Path(__file__).parent / 'fixtures' / 'app-restaurant-menu-pages.xml').getroot()

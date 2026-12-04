@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from app_restaurant_menu import parse_restaurant_menu
+from app_restaurant_menu import parse_restaurant_menu_details, visible_bounds
 from core import bounds
 from sight_guide import app_nodes, text
 from sight_snapshot import APP, unique_value
@@ -30,6 +30,31 @@ def words(branch):
             and (box := bounds(node))[0] < box[2] and box[1] < box[3]]
 
 
+def inside(node, parent):
+    area, box = visible_bounds(parent), visible_bounds(node)
+    return (node.get('package') == APP and area is not None and box is not None
+            and area[0] <= box[0] < box[2] <= area[2] and area[1] <= box[1] < box[3] <= area[3])
+
+
+def carousel_badged_dish(card, area):
+    if not inside(card, area) or card.get('class') != 'android.view.ViewGroup' or len(card) != 2:
+        return None
+    photo, title = card
+    if (photo.get('class') != 'android.view.ViewGroup' or len(photo) != 2 or not inside(photo, card)
+            or title.get('class') != 'android.widget.TextView' or not inside(title, card)):
+        return None
+    image, overlay = photo
+    if (image.get('class') != 'android.widget.ImageView' or not inside(image, photo)
+            or overlay.get('class') != 'android.view.ViewGroup' or len(overlay) != 1 or not inside(overlay, photo)):
+        return None
+    badge = overlay[0]
+    name = text(title)
+    if (badge.get('class') == 'android.widget.TextView' and inside(badge, overlay) and text(badge) == '新品'
+            and name and card.get('content-desc') == f'新品, {name}'):
+        return {'name': name, 'badges_display': ['新品']}
+    return None
+
+
 def recommendation_view(scroll, root):
     result = {'dish_count_display': None, 'recommended_dishes': []}
     sections = [node for node in app_nodes(scroll) if node.get('resource-id') == 'o_gs_tuijiancai']
@@ -46,13 +71,18 @@ def recommendation_view(scroll, root):
     groups = [node for node in rows[0] if node.get('package') == APP]
     if len(groups) != 1:
         return result, None, None
-    dishes = []
+    dishes, details = [], []
     for card in groups[0]:
         labels = words(card)
-        if len(labels) == 1 and (card.get('content-desc') == labels[0]
-                                or any(n.get('class') == 'android.widget.ImageView' for n in app_nodes(card))):
+        if badged := carousel_badged_dish(card, rows[0]):
+            dishes.append(badged['name'])
+            details.append(badged)
+        elif len(labels) == 1 and (card.get('content-desc') == labels[0]
+                                  or any(n.get('class') == 'android.widget.ImageView' for n in app_nodes(card))):
             dishes.append(labels[0])
     result['recommended_dishes'] = list(dict.fromkeys(dishes))
+    if unique_details := [item for item in details if dishes.count(item['name']) == 1]:
+        result['recommended_dish_details'] = unique_details
     carousel = bounds(rows[0]) if rows[0].get('scrollable') == 'true' else None
     links = [bounds(node) for parent in app_nodes(section) if parent.get('clickable') == 'true'
              and '查看全部' in parent.get('content-desc', '').split(', ')
@@ -194,14 +224,33 @@ def read_menu_transition(device, stop, tap):
         if xml is None:
             return None, None
         try:
-            return xml, parse_restaurant_menu(xml)
+            return xml, parse_restaurant_menu_details(xml)
         except ValueError:
             action = None
     return xml, None
 
 
+def merge_dish_details(details, rows):
+    changed = False
+    for row in rows:
+        badges = row.get('badges_display', ())
+        description = row.get('description_display')
+        if badges or description:
+            item = details.setdefault(row['name'], {'name': row['name']})
+            for key, values in (('badges_display', badges),
+                                ('description_displays', (description,) if description else ())):
+                for value in values:
+                    existing = item.setdefault(key, [])
+                    if value not in existing:
+                        existing.append(value)
+                        changed = True
+    return changed
+
+
 def scan_recommendations(device, report, carousel, menu_link, stop):
     dishes = report['recommended_dishes']
+    details = {item['name']: item for item in report.get('recommended_dish_details', ())}
+    read_menu = False
     previous = dishes.copy()
     expected = report['dish_count_display']
     screens = int(bool(dishes))
@@ -212,10 +261,11 @@ def scan_recommendations(device, report, carousel, menu_link, stop):
         if stop.is_set():
             reason = 'cancelled'
             break
-        if dishes and len(dishes) == expected:
+        opening_menu = bool(menu_link and dishes and expected)
+        if (dishes and len(dishes) == expected and not opening_menu
+                and (method != 'menu' or carousel is None)):
             reason = 'expected_count_reached'
             break
-        opening_menu = bool(menu_link and dishes and expected)
         if opening_menu:
             action = ('tap', *map(str, menu_link))
             menu_link = None
@@ -251,12 +301,13 @@ def scan_recommendations(device, report, carousel, menu_link, stop):
 
         if method == 'menu':
             try:
-                menu = parse_restaurant_menu(xml)
+                menu = parse_restaurant_menu_details(xml)
             except ValueError:
                 reason = 'context_changed'
                 break
         if menu is not None:
-            count, visible, list_area = menu
+            count, visible_details, list_area = menu
+            visible = [item['name'] for item in visible_details]
             if count != expected:
                 reason = 'count_changed'
                 break
@@ -281,6 +332,7 @@ def scan_recommendations(device, report, carousel, menu_link, stop):
                 reason = 'count_changed'
                 break
             visible = current['recommended_dishes']
+            visible_details = current.get('recommended_dish_details', ())
             if opening_menu and visible != previous:
                 reason = 'unverified_transition'
                 break
@@ -296,12 +348,14 @@ def scan_recommendations(device, report, carousel, menu_link, stop):
             reason = 'unverified_transition'
             break
         dishes.extend(additions)
+        new_details = merge_dish_details(details, visible_details)
+        read_menu = read_menu or method == 'menu'
         previous = visible
         screens += 1
-        if len(dishes) == expected:
+        if len(dishes) == expected and (method != 'menu' or carousel is None):
             reason = 'expected_count_reached'
             break
-        idle_screens = 0 if additions else idle_screens + 1
+        idle_screens = 0 if additions or new_details else idle_screens + 1
         if idle_screens >= 2:
             reason = 'no_new_dishes'
             break
@@ -309,6 +363,8 @@ def scan_recommendations(device, report, carousel, menu_link, stop):
     result = {'reason': reason, 'screens': screens, 'complete': reason == 'expected_count_reached'}
     if method == 'menu':
         result['method'] = 'menu'
+    if details or read_menu:
+        report['recommended_dish_details'] = [details[name] for name in dishes if name in details]
     return result
 
 
