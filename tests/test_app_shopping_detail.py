@@ -1,9 +1,12 @@
 import json
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
+from xml.etree import ElementTree as ET
 
+from android_coverage import inspect_android_coverage
 from app_shopping_detail import capture_shopping_detail, parse_shopping_detail
 
 
@@ -25,6 +28,84 @@ class ShoppingDetailTests(unittest.TestCase):
         self.assertIn('100元现金券等多重权益', result['offers'])
         self.assertFalse(result['complete'])
 
+    def test_public_coupon_preview_keeps_the_visible_card_fields(self):
+        result = parse_shopping_detail(XML, NAME)
+        self.assertEqual(result['coupon_count_display'], 1)
+        self.assertTrue(result['more_coupons_visible'])
+        self.assertEqual(result['coupon_previews'], [{
+            'title': '100元现金券等多重权益',
+            'eligibility_display': '携程黄金贵宾及以上可享',
+            'action_label': '免费领取',
+            'claimed_count_display': '已领586',
+        }])
+
+    def test_coupon_cards_keep_their_own_qualifiers_and_ignore_hidden_actions(self):
+        root = ET.fromstring(XML)
+        parents = {child: node for node in root.iter() for child in node}
+        action = next(node for node in root.iter('node') if node.get('text') == '免费领取')
+        card = parents[parents[action]]
+        section = parents[card]
+
+        adjacent = deepcopy(card)
+        for node in adjacent.iter('node'):
+            original = node.get('text')
+            if original == '100元现金券等多重权益':
+                node.set('text', '夏季优惠')
+            elif original == '携程黄金贵宾及以上可享':
+                node.set('text', '')
+            elif original == '已领586':
+                node.set('text', '已领1.2万+')
+        section.append(adjacent)
+        outside = deepcopy(adjacent)
+        next(node for node in outside.iter('node') if node.get('text') == '夏季优惠').set('text', '其他栏目')
+        parents[section].append(outside)
+        action.set('visible-to-user', 'false')
+
+        result = parse_shopping_detail(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertEqual(result['coupon_previews'], [{
+            'title': '夏季优惠',
+            'action_label': '免费领取',
+            'claimed_count_display': '已领1.2万+',
+        }])
+        self.assertIn('100元现金券等多重权益', result['offers'])
+        self.assertNotIn('其他栏目', result['offers'])
+
+    def test_unknown_coupon_layout_has_no_confirmed_coupon_fields(self):
+        result = parse_shopping_detail(XML.replace('C_GO_POI_module_exposure', 'unknown_coupon_layout'), NAME)
+        self.assertEqual(result['offers'], [])
+        self.assertEqual(result['coupon_previews'], [])
+        self.assertNotIn('coupon_count_display', result)
+        self.assertNotIn('more_coupons_visible', result)
+
+    def test_hidden_coupon_section_has_no_visible_preview(self):
+        root = ET.fromstring(XML)
+        section = next(node for node in root.iter('node')
+                       if any(child.get('text') == '优惠卡券' for child in node))
+        section.set('visible-to-user', 'false')
+        result = parse_shopping_detail(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertEqual(result['coupon_previews'], [])
+        self.assertNotIn('coupon_count_display', result)
+
+    def test_coupon_details_outside_their_card_are_excluded(self):
+        root = ET.fromstring(XML)
+        for node in root.iter('node'):
+            if node.get('text') in {'携程黄金贵宾及以上可享', '已领586'}:
+                node.set('bounds', '[100,100][200,200]')
+        preview, = parse_shopping_detail(ET.tostring(root, encoding='unicode'), NAME)['coupon_previews']
+        self.assertNotIn('eligibility_display', preview)
+        self.assertNotIn('claimed_count_display', preview)
+
+    def test_inventory_for_older_shopping_reports_leaves_coupon_preview_count_unknown(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder)
+            record = parse_shopping_detail(XML, NAME)
+            record.pop('coupon_previews')
+            (output / ('app-shopping-detail-' + 'a' * 32 + '.json')).write_text(
+                json.dumps(record, ensure_ascii=False), encoding='utf-8')
+            summary, = inspect_android_coverage(output)['shopping_details']
+            self.assertEqual(summary['offer_count'], 1)
+            self.assertIsNone(summary['coupon_preview_count'])
+
     def test_rejects_other_shop_and_missing_detail_markers(self):
         with self.assertRaisesRegex(ValueError, '名称'):
             parse_shopping_detail(XML, '另一家商场')
@@ -37,5 +118,8 @@ class ShoppingDetailTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             result = capture_shopping_detail(device, folder, NAME)
             self.assertEqual(json.loads(Path(result['file']).read_text('utf-8')), result)
+            summary, = inspect_android_coverage(Path(folder))['shopping_details']
+            self.assertEqual((summary['offer_count'], summary['coupon_preview_count'],
+                              summary['coupon_count_display']), (1, 1, 1))
         self.assertEqual(device.ensure_foreground.call_count, 2)
         device.run.assert_not_called()

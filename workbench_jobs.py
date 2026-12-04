@@ -283,7 +283,7 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
         result = prepare_app_job(request, output, adb_path, **device_options)
         logger.info('手机采集任务入口核验完成')
         return result
-    sight_modes = {'sight_detail', 'sight_policy', 'sight_guide', 'sight_ai', 'sight_gallery'}
+    sight_modes = {'sight_detail', 'sight_policy', 'sight_guide', 'sight_ai', 'sight_gallery', 'sight_native_media'}
     save_sight_thumbnails = request.get('save_sight_gallery_thumbnails', False)
     if mode == 'sight_ai' and type(save_sight_thumbnails) is not bool:
         raise ValueError('景点晒图缩略图选项必须为开或关')
@@ -422,6 +422,9 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                     result = capture_policy(device, output, name, stop, max_pages=pages)
                 elif mode == 'sight_guide':
                     result = capture_sight_guide(device, output, name)
+                elif mode == 'sight_native_media':
+                    from sight_native_media import capture_sight_native_media
+                    result = capture_sight_native_media(device, output, name, stop)
                 elif mode == 'sight_ai':
                     result = capture_sight_ai(device, output, name, stop,
                                               save_gallery_thumbnails=save_sight_thumbnails,

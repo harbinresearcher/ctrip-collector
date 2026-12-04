@@ -150,11 +150,14 @@ def summarize_artifact(path, source, record, gallery_groups=None):
             'android_shopping_detail_snapshot', 'ctrip_android_ui', 'shopping'):
         fields = ('english_name', 'tagline_display', 'score_display', 'review_count_display',
                   'opening_hours_display', 'opening_status_display', 'basic_info_display',
-                  'address_display', 'nearby_display', 'category_labels', 'badges', 'offers')
+                  'address_display', 'nearby_display', 'category_labels', 'badges', 'offers', 'coupon_previews')
+        coupon_count = record.get('coupon_count_display')
         return {'name': name, 'identity_verification': 'operator_name_exact_match',
                 'fields_present': [field for field in fields if record.get(field)],
                 'category_count': len(list_field(record, 'category_labels')),
                 'offer_count': len(list_field(record, 'offers')),
+                'coupon_preview_count': len(list_field(record, 'coupon_previews')) if 'coupon_previews' in record else None,
+                'coupon_count_display': coupon_count if type(coupon_count) is int and coupon_count >= 0 else None,
                 'review_entry_visible': record.get('review_entry_visible') is True}
     if source == 'hotel_details' and record.get('source_method') == 'android_hotel_detail_snapshot':
         time = record.get('captured_at')
@@ -190,6 +193,14 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         return {'name': name, 'identity_verification': 'operator_name_exact_match',
                 'opening_period_count': len(list_field(record, 'opening_periods')),
                 'booking_note_count': len(list_field(record, 'booking_notes'))}
+    if (source == 'sight_native_media' and record.get('source_method') == 'android_sight_native_media_snapshot'
+            and record.get('identity_verification') == 'operator_name_exact_match'):
+        photo_tiles = record.get('visible_photo_tile_count')
+        preview_tiles = record.get('visible_upper_preview_count')
+        if any(type(count) is not int or count < 0 for count in (photo_tiles, preview_tiles)):
+            raise ValueError('无效的景点图片和视频页计数')
+        return {'name': name, 'identity_verification': 'operator_name_exact_match',
+                'visible_photo_tile_count': photo_tiles, 'visible_upper_preview_count': preview_tiles}
     raise ValueError('无效的手机结果来源')
 
 
@@ -236,6 +247,7 @@ def inspect_android_coverage(folder):
               'sight_policies': (folder, re.compile(r'sight-policy-[a-f0-9]{32}\.json')),
               'sight_ai_summaries': (folder, re.compile(r'sight-ai-[a-f0-9]{32}\.json')),
               'sight_guides': (folder, re.compile(r'sight-guide-[a-f0-9]{32}\.json')),
+              'sight_native_media': (folder, re.compile(r'sight-native-media-[a-f0-9]{32}\.json')),
               'city_recommendations': (folder, re.compile(r'app-city-[a-f0-9]{32}\.json')),
               'screenshot_ocr_runs': (folder, re.compile(r'app-screenshot-ocr-[a-f0-9]{32}\.json')),
               'page_field_runs': (folder, re.compile(r'app-page-fields-[a-f0-9]{32}\.json')),

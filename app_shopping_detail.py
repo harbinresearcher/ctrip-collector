@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from core import bounds
 from sight_guide import app_nodes, text
 from sight_snapshot import APP, unique_value, visible_words
 
@@ -17,6 +18,8 @@ RATING = 'shopPOI_moreReviewsExp'
 BASIC = 'shopPOI_moreBasicInfoExp'
 MAP = 'shopPOI_mapExp'
 COUPONS = 'C_GO_POI_module_exposure'
+COUPON_ACTIONS = {'免费领取', '立即购买', '立即抢购', '立即领取'}
+COUPON_CLAIMS = re.compile(r'已领(?:[0-9]{1,9}(?:\.[0-9]{1,2})?|[0-9]{1,3}(?:,[0-9]{3}){1,3})[万千wW]?\+?')
 OPENING_STATUS = ('营业中', '休息中', '暂停营业', '暂未营业', '暂停开放', '已打烊', '歇业中')
 CLOCK = r'(?:[01]?[0-9]|2[0-4]):[0-5][0-9]'
 
@@ -25,25 +28,76 @@ def marked_child(parent, marker):
     return unique_value(node for node in parent if node.get('package') == APP and node.get('resource-id') == marker)
 
 
-def coupon_titles(content):
+def coupon_node_visible(node, container):
+    left, top, right, bottom = bounds(node)
+    x1, y1, x2, y2 = bounds(container)
+    return (node.get('package') == APP and node.get('visible-to-user') != 'false'
+            and x1 <= left < right <= x2 and y1 <= top < bottom <= y2)
+
+
+def coupon_preview(section, row, actions, title):
+    if not coupon_node_visible(row, section) or not coupon_node_visible(actions, row):
+        return None
+    action_words = [text(node) for node in actions if coupon_node_visible(node, actions)]
+    controls = [word for word in action_words if word in COUPON_ACTIONS]
+    descriptions = [[text(node) for node in branch if coupon_node_visible(node, branch)]
+                    for branch in row if branch is not actions and coupon_node_visible(branch, row)]
+    title_columns = [words for words in descriptions if words.count(title) == 1]
+    if len(controls) != 1 or len(title_columns) != 1:
+        return None
+    preview = {'title': title, 'action_label': controls[0]}
+    words = title_columns[0]
+    if eligibility := unique_value(word for word in words[words.index(title) + 1:]
+                                   if re.fullmatch(r'.{1,64}可享', word)):
+        preview['eligibility_display'] = eligibility
+    if claims := unique_value(word for word in action_words if COUPON_CLAIMS.fullmatch(word)):
+        preview['claimed_count_display'] = claims
+    return preview
+
+
+def coupon_fields(content):
+    result = {'offers': [], 'coupon_previews': []}
     sections = [branch for branch in content if marked_child(branch, COUPONS) is not None
                 and any(text(node) == '优惠卡券' for node in branch)]
     if len(sections) != 1:
-        return []
+        return result
     section = sections[0]
+    header = None
+    if coupon_node_visible(section, content):
+        header = unique_value(node for node in section
+                              if coupon_node_visible(node, section) and text(node) == '优惠卡券')
+    if header is not None:
+        _, top, _, bottom = bounds(header)
+        same_line = [node for node in section if coupon_node_visible(node, section)
+                     and (area := bounds(node))[1] < bottom and top < area[3]]
+        if count := unique_value(match[1] for node in same_line
+                                 if (match := re.fullmatch(r'[（(]([0-9]{1,9})[）)]', text(node)))):
+            result['coupon_count_display'] = int(count)
+        result['more_coupons_visible'] = any(
+            text(node) == '更多优惠券' and coupon_node_visible(node, branch)
+            for branch in same_line for node in app_nodes(branch)
+        )
     parents = {child: parent for parent in app_nodes(section) for child in parent}
     titles = []
+    preview_rows = set()
     for control in app_nodes(section):
-        if text(control) not in {'免费领取', '立即购买', '立即抢购', '立即领取'}:
+        if text(control) not in COUPON_ACTIONS:
             continue
         actions = parents.get(control)
         row = parents.get(actions)
         if row is None:
             continue
         labels = [word for branch in row if branch is not actions for word in visible_words(branch) if len(word) >= 3]
-        if labels:
-            titles.append(labels[0])
-    return list(dict.fromkeys(titles))
+        if not labels:
+            continue
+        title = labels[0]
+        titles.append(title)
+        if (header is not None and parents.get(row) is section and row not in preview_rows
+                and coupon_node_visible(control, actions) and (preview := coupon_preview(section, row, actions, title))):
+            result['coupon_previews'].append(preview)
+            preview_rows.add(row)
+    result['offers'] = list(dict.fromkeys(titles))
+    return result
 
 
 def parse_shopping_detail(xml, expected_name):
@@ -80,7 +134,8 @@ def parse_shopping_detail(xml, expected_name):
               'identity_verification': 'operator_name_exact_match',
               'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(),
               'status': 'partial', 'complete': False, 'category_labels': [],
-              'badges': [], 'offers': coupon_titles(content)}
+              'badges': []}
+    result.update(coupon_fields(content))
     if english := unique_value(s for s in direct[1:] if re.fullmatch(r'[A-Za-z][A-Za-z0-9 .&()/+’\x27-]{2,100}', s)):
         result['english_name'] = english
     if tagline := unique_value(s.lstrip('·• ').strip() for s in direct[1:] if s.startswith(('· ', '• '))):
