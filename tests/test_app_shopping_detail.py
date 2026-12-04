@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 from xml.etree import ElementTree as ET
 
-from android_coverage import inspect_android_coverage
 from app_shopping_detail import capture_shopping_detail, parse_shopping_detail
+from coverage_report import write_coverage_report
 
 
 XML = (Path(__file__).parent / 'fixtures' / 'app-shopping-detail.xml').read_text('utf-8')
@@ -102,7 +102,10 @@ class ShoppingDetailTests(unittest.TestCase):
             record.pop('coupon_previews')
             (output / ('app-shopping-detail-' + 'a' * 32 + '.json')).write_text(
                 json.dumps(record, ensure_ascii=False), encoding='utf-8')
-            summary, = inspect_android_coverage(output)['shopping_details']
+            subdirectory = output / 'subdirectory'
+            subdirectory.mkdir()
+            # The workbench accepts directory aliases, including Windows short paths.
+            summary, = write_coverage_report(subdirectory / '..', include_android=True)['android']['shopping_details']
             self.assertEqual(summary['offer_count'], 1)
             self.assertIsNone(summary['coupon_preview_count'])
 
@@ -118,7 +121,7 @@ class ShoppingDetailTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             result = capture_shopping_detail(device, folder, NAME)
             self.assertEqual(json.loads(Path(result['file']).read_text('utf-8')), result)
-            summary, = inspect_android_coverage(Path(folder))['shopping_details']
+            summary, = write_coverage_report(folder, include_android=True)['android']['shopping_details']
             self.assertEqual((summary['offer_count'], summary['coupon_preview_count'],
                               summary['coupon_count_display']), (1, 1, 1))
         self.assertEqual(device.ensure_foreground.call_count, 2)
