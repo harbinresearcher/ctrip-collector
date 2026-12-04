@@ -34,6 +34,49 @@ def one(values):
     return values[0] if len(values) == 1 else None
 
 
+def visible_child(node, parent):
+    left, top, right, bottom = bounds(parent)
+    x1, y1, x2, y2 = bounds(node)
+    return (node.get('package') == APP and node.get('visible-to-user') != 'false'
+            and left <= x1 < x2 <= right and top <= y1 < y2 <= bottom)
+
+
+def comparison_price(offer, current):
+    children = list(offer)
+    matches = []
+    for amount, strike, price in zip(children, children[1:], children[2:]):
+        if not all(node.get('class') == 'android.widget.TextView' and visible_child(node, offer)
+                   for node in (amount, strike, price)):
+            continue
+        label = amount.get('text', '')
+        if (not re.fullmatch(r'[¥￥][0-9]+(?:\.[0-9]{1,2})?', label)
+                or strike.get('text') or price.get('text') != current):
+            continue
+        left, top, right, bottom = bounds(amount)
+        x1, y1, x2, y2 = bounds(strike)
+        price_left, price_top, _, price_bottom = bounds(price)
+        if (left == x1 and right == x2 and top < y1 < y2 < bottom and 4 * (y2 - y1) < bottom - top
+                and right <= price_left and max(top, price_top) < min(bottom, price_bottom)):
+            matches.append(label)
+    return one(matches)
+
+
+def record_room_offer(offers, observation):
+    base = {key: value for key, value in observation.items() if key != 'comparison_price_display'}
+    for previous in offers:
+        if previous == observation:
+            return False
+        if {key: value for key, value in previous.items() if key != 'comparison_price_display'} != base:
+            continue
+        if 'comparison_price_display' not in observation:
+            return False
+        if 'comparison_price_display' not in previous:
+            previous['comparison_price_display'] = observation['comparison_price_display']
+            return True
+    offers.append(observation)
+    return True
+
+
 def room_filters(detail, parents):
     options = nodes(detail, 'htl_x_comp_filter_list_card_exposure')
     button = one(node for node in nodes(detail, 'htl_x_comp_fastfilter_filterBt_exposure')
@@ -94,12 +137,13 @@ def room_cards(root):
             if not price:
                 continue
             display = {'starting_price_display': price}
+            if older := comparison_price(offer, price):
+                display['comparison_price_display'] = older
             if label := one(value for value in labels if value == '特惠一口价'):
                 display['offer_label_display'] = label
             if discount := one(value for value in labels if re.fullmatch(r'优惠[0-9]+(?:\.[0-9]{1,2})?', value)):
                 display['discount_display'] = discount
-            if display not in row.setdefault('offer_displays', []):
-                row['offer_displays'].append(display)
+            record_room_offer(row.setdefault('offer_displays', []), display)
         cards.append(row)
     return cards
 
@@ -148,6 +192,12 @@ def parse_hotel_snapshot(xml, expected_name):
     report['facility_highlights'] = list(dict.fromkeys(
         text for facility in facilities for text in texts(nodes(facility)) if any(char.isalnum() for char in text)))
     report['opening_labels'] = [text for text in texts(nodes(header)) if re.fullmatch(r'[0-9]{4}年(?:开业|装修)', text)]
+    tags = [node for node in header if node.get('resource-id', '').startswith('htl_hoteldetail_hotelInfoCard_HotelNameWithTags_')
+            and visible_child(node, header)]
+    labels = [leaf.get('text', '').strip() for tag in tags for leaf in tag
+              if leaf.get('class') == 'android.widget.TextView' and visible_child(leaf, tag)]
+    if name_tags := list(dict.fromkeys(label for label in labels if any(char.isalnum() for char in label))):
+        report['hotel_name_tags'] = name_tags
     bar = one(nodes(detail, 'htl_x_dtl_btbar_exposure'))
     if bar is not None:
         price = texts(bar)
@@ -284,11 +334,13 @@ def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lamb
                 changed = True
                 continue
             previous = rooms[key]
-            for field in ('features', 'offer_displays'):
-                for observation in room.get(field, []):
-                    if observation not in previous.setdefault(field, []):
-                        previous[field].append(observation)
-                        changed = True
+            for feature in room.get('features', []):
+                if feature not in previous.setdefault('features', []):
+                    previous['features'].append(feature)
+                    changed = True
+            for offer in room.get('offer_displays', []):
+                if record_room_offer(previous.setdefault('offer_displays', []), offer):
+                    changed = True
         report['pages'].append({'captured_at': timestamp, 'raw_hash': digest,
                                 'observed_room_count': len(current_rooms), 'new_room_count': new_count})
         report.update(status='running', reason='reading_screens')

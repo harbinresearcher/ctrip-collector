@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from core import parse_reviews
+from mobile_review_fields import extract_card_fields
 from mobile_scoped_store import MobileScopedStore
 from workbench_preview import read_scoped_mobile_preview
 
@@ -14,6 +15,61 @@ HOTEL_MEDIA_FOOTER = FIXTURES / 'hotel-review-media-footer.xml'
 
 
 class MobileReviewFieldsTests(unittest.TestCase):
+    def test_archived_restaurant_spend_and_helpful_count_reach_csv_and_preview(self):
+        xml = (FIXTURES / 'restaurant-review-metadata.xml').read_text('utf-8')
+        original, = parse_reviews(xml, 'restaurant')
+        self.assertEqual(original['card_fields'], {
+            'review_spend_per_person_display': '¥200元/人',
+            'helpful_count_display': 2,
+        })
+        updated, = parse_reviews(xml.replace('有用2', '有用3'), 'restaurant')
+        clipped, = parse_reviews(xml.replace('¥200元/人', '').replace('有用2', '有用'), 'restaurant')
+        self.assertEqual(clipped['card_fields'], {})
+        with TemporaryDirectory() as folder:
+            store = MobileScopedStore(folder, 'restaurant', '42')
+            try:
+                store.save('餐厅样例', [original], 'initial.xml')
+                store.save('餐厅样例', [updated], 'updated.xml')
+                store.save('餐厅样例', [clipped], 'clipped.xml')
+                self.assertEqual(store.count(), 1)
+                with store.export().open(encoding='utf-8-sig', newline='') as stream:
+                    exported = next(csv.DictReader(stream))
+                self.assertEqual(exported['review_spend_per_person_display'], '¥200元/人')
+                self.assertEqual(exported['helpful_count_display'], '3')
+            finally:
+                store.close()
+            self.assertEqual(read_scoped_mobile_preview(folder)['items'][0]['card_fields'], {
+                'review_spend_per_person_display': '¥200元/人',
+                'helpful_count_display': 3,
+            })
+
+    def test_restaurant_numbers_require_their_rating_row_or_complete_footer(self):
+        approval_icon, reply_icon = chr(0xF12C6), chr(0xE951)
+        for texts in (
+            ['5.0', '超棒', '¥200元/人', '正文', '有用9', reply_icon, '评论'],
+            ['5.0', '/5', '超棒', '正文', '¥200元/人', approval_icon, '有用9'],
+            ['5.0', '/5', '¥200元/人', '¥320元/人', '正文',
+             approval_icon, '有用8', reply_icon, '评论', approval_icon, '有用9', reply_icon, '评论'],
+        ):
+            with self.subTest(texts=texts):
+                self.assertEqual(extract_card_fields('restaurant', texts, '正文', '5.0'), {})
+        self.assertEqual(extract_card_fields('restaurant',
+            ['5.0', '/5', '正文', approval_icon, '有用0', reply_icon, '评论'], '正文', '5.0'),
+            {'helpful_count_display': 0})
+
+    def test_unshown_restaurant_amount_and_count_do_not_enter_the_review_observation(self):
+        xml = (FIXTURES / 'restaurant-review-metadata.xml').read_text('utf-8')
+        from xml.etree import ElementTree as ET
+        root = ET.fromstring(xml)
+        amount = next(node for node in root.iter('node') if node.get('text') == '¥200元/人')
+        amount.set('visible-to-user', 'false')
+        count = next(node for node in root.iter('node') if node.get('text') == '有用2')
+        count.set('bounds', '[0,0][1,1]')
+        row, = parse_reviews(ET.tostring(root, encoding='unicode'), 'restaurant')
+        self.assertEqual(row['card_fields'], {})
+        self.assertNotIn('¥200元/人', row['raw_texts'])
+        self.assertNotIn('有用2', row['raw_texts'])
+
     def test_review_media_grid_counts_full_tiles_without_borrowing_page_gallery(self):
         no_tiles = parse_reviews((FIXTURES / 'hotel-comments.xml').read_text('utf-8'), 'hotel')[0]
         clipped = parse_reviews((FIXTURES / 'hotel-comments2.xml').read_text('utf-8'), 'hotel')[0]

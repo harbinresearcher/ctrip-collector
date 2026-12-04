@@ -1,0 +1,26 @@
+<hierarchy>
+  <!-- Cropped Android card from the archived Mercato review screen 00001.xml.
+       Source SHA-256 8b2fb8bf5c78948d051bb68744f9dbb1b013b3fda158aee36754eac4d9ebdd1e.
+       The reviewer name and body are replaced, and unrelated view nodes are omitted. -->
+  <node class="android.view.ViewGroup" package="ctrip.android.view" bounds="[0,345][1080,2208]">
+    <node class="android.view.ViewGroup" package="ctrip.android.view" bounds="[34,345][1046,450]">
+      <node class="android.view.ViewGroup" package="ctrip.android.view" bounds="[135,345][1046,450]">
+        <node class="android.widget.TextView" package="ctrip.android.view" bounds="[135,345][295,399]" text="匿名测试作者" />
+        <node class="android.widget.TextView" package="ctrip.android.view" bounds="[135,405][305,450]" text="2025-06-08" />
+      </node>
+    </node>
+    <node class="android.widget.TextView" package="ctrip.android.view" bounds="[39,473][89,515]" text="5.0" />
+    <node class="android.widget.TextView" package="ctrip.android.view" bounds="[89,473][119,515]" text="/5" />
+    <node class="android.widget.TextView" package="ctrip.android.view" bounds="[136,473][204,515]" text="超棒" />
+    <node class="android.widget.TextView" package="ctrip.android.view" bounds="[227,473][384,515]" text="¥200元/人" />
+    <node class="android.widget.TextView" package="ctrip.android.view" bounds="[34,537][1048,842]" text="这是用于检验餐厅点评字段的替换正文。" />
+    <node class="android.view.ViewGroup" package="ctrip.android.view" bounds="[710,1723][867,1813]">
+      <node class="android.widget.TextView" package="ctrip.android.view" bounds="[710,1739][766,1795]" text=".." />
+      <node class="android.widget.TextView" package="ctrip.android.view" bounds="[771,1742][866,1793]" text="有用2" />
+    </node>
+    <node class="android.view.ViewGroup" package="ctrip.android.view" bounds="[911,1723][1046,1813]">
+      <node class="android.widget.TextView" package="ctrip.android.view" bounds="[911,1740][967,1794]" text="&#xe951;" />
+      <node class="android.widget.TextView" package="ctrip.android.view" bounds="[972,1742][1046,1793]" text="评论" />
+    </node>
+  </node>
+</hierarchy>

@@ -11,7 +11,10 @@ CARD_FIELDS = ('room_type', 'travel_type', 'visit_duration', 'verified_purchase_
                'media_layout_unrecognized')
 SHOPPING_RATING_FIELDS = {'商品': 'shopping_product_score', '环境': 'shopping_environment_score',
                           '服务': 'shopping_service_score'}
-SHOPPING_CARD_FIELDS = (*SHOPPING_RATING_FIELDS.values(), 'shopping_reaction_count_display')
+SHOPPING_CARD_FIELDS = (*SHOPPING_RATING_FIELDS.values(), 'shopping_reaction_count_display', 'full_text_entry_observed')
+RESTAURANT_CARD_FIELDS = ('review_spend_per_person_display',)
+RESTAURANT_SPEND = re.compile(r'[¥￥][0-9]{1,7}(?:\.[0-9]{1,2})?元/人')
+RESTAURANT_HELPFUL_ICONS = {'..', '\U000f12c6'}
 SHOPPING_SCORE_VALUE = r'(?:[0-4](?:\.[0-9])?|5(?:\.0)?)'
 SHOPPING_SCORE = re.compile(rf'({SHOPPING_SCORE_VALUE})分')
 SHOPPING_DIMENSION = re.compile(rf'(商品|环境|服务)\s*({SHOPPING_SCORE_VALUE})')
@@ -65,14 +68,36 @@ def extract_shopping_fields(texts, body_index, rating):
     return result
 
 
+def extract_restaurant_fields(texts, body_index, rating):
+    prefix = texts[:body_index]
+    rating_rows = [index for index, (score, scale) in enumerate(zip(prefix, prefix[1:]))
+                   if score == rating and scale == '/5']
+    fields = {}
+    if len(rating_rows) == 1:
+        metadata = prefix[rating_rows[0] + 2:]
+        amounts = [label for label in metadata if RESTAURANT_SPEND.fullmatch(label)]
+        if len(amounts) == 1:
+            fields['review_spend_per_person_display'] = amounts[0]
+    footer = [label.strip() for label in texts[body_index + 1:]]
+    counts = [count for icon, label, reply, comment in zip(footer, footer[1:], footer[2:], footer[3:])
+              if icon in RESTAURANT_HELPFUL_ICONS and reply == '\ue951'
+              and re.fullmatch(r'评论[0-9]{0,10}', comment) and (count := HELPFUL_COUNT.fullmatch(label))]
+    if len(counts) == 1:
+        fields['helpful_count_display'] = int(counts[0][1])
+    return fields
+
+
 def extract_card_fields(kind, texts, content, rating):
-    if kind not in ('hotel', 'sight', 'shopping') or not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
+    if (kind not in ('hotel', 'sight', 'shopping', 'restaurant') or not isinstance(texts, list)
+            or not all(isinstance(text, str) for text in texts)):
         return {}
     if not content or texts.count(content) != 1:
         return {}
     body_index = texts.index(content)
     if kind == 'shopping':
         return extract_shopping_fields(texts, body_index, rating)
+    if kind == 'restaurant':
+        return extract_restaurant_fields(texts, body_index, rating)
     fields = {}
     if rating and rating in texts[:body_index]:
         rating_index = max(index for index, text in enumerate(texts[:body_index]) if text == rating)
@@ -128,7 +153,12 @@ def resolve_card_fields(db, kind, key, content, raw_texts, rating, observed, *, 
         if kind == 'hotel':
             expected = {'room_type', 'travel_type', 'hotel_reply', 'helpful_count_display'}
         elif kind == 'shopping':
-            expected = {'verified_purchase_visible', *SHOPPING_CARD_FIELDS}
+            expected = {'verified_purchase_visible', *SHOPPING_RATING_FIELDS.values(), 'shopping_reaction_count_display'}
+            if db.execute('SELECT 1 FROM reviews_scoped_observations WHERE review_key=? AND has_expand=1 LIMIT 1',
+                          (key,)).fetchone():
+                fields['full_text_entry_observed'] = True
+        elif kind == 'restaurant':
+            expected = {'helpful_count_display', *RESTAURANT_CARD_FIELDS}
         rows = db.execute('''SELECT raw_texts,rating FROM reviews_scoped_observations
                             WHERE review_key=? ORDER BY observation_id DESC''', (key,))
         for observed_texts, observed_rating in rows:

@@ -9,7 +9,9 @@ from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 
-from mobile_review_fields import CARD_FIELDS, SCOPED_COUNT_FIELDS, SHOPPING_CARD_FIELDS, resolve_card_fields
+from mobile_review_fields import (
+    CARD_FIELDS, RESTAURANT_CARD_FIELDS, SCOPED_COUNT_FIELDS, SHOPPING_CARD_FIELDS, resolve_card_fields,
+)
 
 logger = logging.getLogger(__name__)
 MOBILE_REVIEW_RUN_ID = re.compile(r'[0-9]{8}T[0-9]{6}-[a-f0-9]{6}')
@@ -240,7 +242,8 @@ def write_review_csv(db, kind, scope, output, observed_keys):
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_media'").fetchone()
     sight_counts_available = kind in SCOPED_COUNT_FIELDS and db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_sight_counts'").fetchone()
-    card_columns = (*CARD_FIELDS, *SHOPPING_CARD_FIELDS) if kind == 'shopping' else CARD_FIELDS
+    kind_columns = {'shopping': SHOPPING_CARD_FIELDS, 'restaurant': RESTAURANT_CARD_FIELDS}
+    card_columns = (*CARD_FIELDS, *kind_columns.get(kind, ()))
     writer = csv.writer(output)
     writer.writerow([*columns, *card_columns, 'expanded_content', *extra_cols])
     for index, row in enumerate(rows, start=1):

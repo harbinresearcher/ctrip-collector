@@ -1241,6 +1241,7 @@ function renderAppHotel(box,result){
   line(result.review_snippet_display&&'点评摘录：'+result.review_snippet_display);
   line([result.address_text,result.distance_display].filter(Boolean).join(' · '));
   line([...(result.opening_labels||[]),...(result.facility_highlights||[])].join(' · '));
+  line((result.hotel_name_tags||[]).join(' · '));
   line([result.stay_dates_visible&&'页面入住日期 '+result.stay_dates_visible,result.stay_nights_visible&&'共 '+result.stay_nights_visible+' 晚'].filter(Boolean).join(' · '));
   if(result.room_filter_options?.length){
     line('房型筛选：'+result.room_filter_options.map(option=>option.label+(option.selected?'（已选）':'')).join(' · '));
@@ -1254,7 +1255,7 @@ function renderAppHotel(box,result){
     const row=document.createElement('li'),name=document.createElement('strong'),details=document.createElement('small');
     name.textContent=room.title;details.textContent=[room.bed_text,room.area_text,room.occupancy_text,room.floor_text,...(room.features||[])].filter(Boolean).join(' · ');
     row.append(name,details);
-    for(const offer of room.offer_displays||[]){const price=document.createElement('small');price.textContent=['房型起价 '+offer.starting_price_display,offer.offer_label_display,offer.discount_display].filter(Boolean).join(' · ');row.append(price)}
+    for(const offer of room.offer_displays||[]){const price=document.createElement('small');price.textContent=['房型起价 '+offer.starting_price_display,offer.comparison_price_display&&'展示对照价 '+offer.comparison_price_display,offer.offer_label_display,offer.discount_display].filter(Boolean).join(' · ');row.append(price)}
     list.append(row);
   }
   panel.append(list);box.append(panel);
@@ -1805,6 +1806,7 @@ function makeCardFields(item){
   const labels=[['room_type','房型'],['travel_type','出游类型'],['visit_duration','游玩时长']];
   const values=labels.filter(([key])=>fields[key]).map(([key,label])=>label+'：'+fields[key]);
   if(fields.verified_purchase_visible)values.push('消费后评价（页面标记）');
+  if(fields.review_spend_per_person_display)values.push('点评显示消费 '+fields.review_spend_per_person_display);
   if(Number.isInteger(fields.helpful_count_display))values.push('有用 '+fields.helpful_count_display+'（页面显示）');
   if(Number.isInteger(fields.photo_count_display))values.push(fields.photo_count_display+' 图（App 显示）');
   if(Number.isInteger(fields.thread_comment_count_display))values.push('下方评论 '+fields.thread_comment_count_display+' 条（App 显示）');
@@ -1816,6 +1818,7 @@ function makeCardFields(item){
       if(Number.isFinite(score)||(typeof score==='string'&&score.trim()))values.push(label+' '+score);
     }
     if(Number.isInteger(fields.shopping_reaction_count_display))values.push('互动 '+fields.shopping_reaction_count_display+'（App 显示）');
+    if(fields.full_text_entry_observed&&!item.has_expand)values.push('后续读取时看到了全文入口');
   }
   if(values.length){meta.className='hint';meta.textContent=values.join(' · ');box.append(meta)}
   if(fields.hotel_reply){const reply=document.createElement('p');reply.style.whiteSpace='pre-wrap';reply.textContent='酒店回复：'+fields.hotel_reply+(item.hotel_reply_truncated?'…（预览已截断）':'');box.append(reply)}

@@ -191,6 +191,30 @@ def shopping_review_rows(root):
     return rows
 
 
+def shopping_full_text_visible(group, body, card_bottom):
+    if group.get('visible-to-user') == 'false' or group.get('enabled') == 'false':
+        return False
+    body_left, _, body_right, body_bottom = bounds(body)
+    group_bottom = min(bounds(group)[3], card_bottom)
+    controls = []
+    children = list(group)
+    for control in children[children.index(body) + 1:]:
+        if (control.get('package') != APP or control.get('class') != 'android.view.ViewGroup'
+                or control.get('clickable') != 'true' or control.get('enabled') != 'true'
+                or control.get('visible-to-user') != 'true' or len(control) != 1):
+            continue
+        left, top, right, bottom = bounds(control)
+        label = control[0]
+        x1, y1, x2, y2 = bounds(label)
+        if (left == body_left and top == body_bottom and left <= x1 < x2 <= right <= body_right
+                and top <= y1 < y2 <= bottom <= group_bottom
+                and label.get('package') == APP and label.get('class') == 'android.widget.TextView'
+                and label.get('text') == '全文' and label.get('visible-to-user') == 'true'
+                and label.get('enabled') == 'true'):
+            controls.append(control)
+    return len(controls) == 1
+
+
 def shopping_review_row(nodes, width):
     bounds_region = bounds(nodes[0])
     _, top, _, bottom = bounds_region
@@ -212,7 +236,7 @@ def shopping_review_row(nodes, width):
                and bounds(nodes[i])[2] <= bounds(nodes[i + 1])[0]]
     if len(avatars) != 1:
         return None
-    body_nodes = [node for group in nodes[rating_index + 1:date_index]
+    body_nodes = [(group, node) for group in nodes[rating_index + 1:date_index]
                   if group.get('class') == 'android.view.ViewGroup'
                   for node in group if node.get('package') == APP and node.get('class') == 'android.widget.TextView'
                   and node.get('text', '').strip()
@@ -220,13 +244,28 @@ def shopping_review_row(nodes, width):
                   and top <= box[1] < box[3] <= bottom]
     if len(body_nodes) != 1:
         return None
-    content = body_nodes[0].get('text')
+    group, body = body_nodes[0]
+    content = body.get('text')
     rating = f'{float(score[1]):.1f}'
     texts = [branch.get('text') for node in nodes[1:] for branch in node.iter('node')
              if branch.get('package') == APP and branch.get('text', '').strip()]
+    has_expand = (any(word.strip() in ('展开', '展开全文') for word in texts)
+                  or shopping_full_text_visible(group, body, bottom))
     return {'author': nodes[avatars[0] + 1].get('text', '').strip(), 'date': date, 'date_kind': 'review_date',
-            'rating': rating, 'content': content, 'has_expand': any(word.strip() in ('展开', '展开全文') for word in texts),
+            'rating': rating, 'content': content, 'has_expand': has_expand,
             'raw_texts': texts, 'card_fields': extract_card_fields('shopping', texts, content, rating)}
+
+
+def restaurant_leaf_visible(node, card, parents):
+    left, top, right, bottom = bounds(card)
+    x1, y1, x2, y2 = bounds(node)
+    if not (left <= x1 < x2 <= right and top <= y1 < y2 <= bottom):
+        return False
+    while node is not card:
+        if node.get('visible-to-user') == 'false':
+            return False
+        node = parents[node]
+    return card.get('visible-to-user') != 'false'
 
 
 def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, locate_date=False):
@@ -281,7 +320,8 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
             if not body_nodes:
                 continue
             # 1.3 保留完整节点文本，不按字数过滤；日期类型单独标记。
-            texts = [n.get('text', '') for n in leaves]
+            texts = [n.get('text', '') for n in leaves
+                     if kind != 'restaurant' or restaurant_leaf_visible(n, card, parents)]
             # 1.4 实测卡片正文位于首个宽文本节点，其后可能是平台宣传文案。
             body = body_nodes[0].get('text', '')
             rating = rating_node.get('text')

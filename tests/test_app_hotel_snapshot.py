@@ -39,6 +39,7 @@ class AppHotelSnapshotTests(unittest.TestCase):
             ])
             self.assertEqual(report['hotel_starting_price'], '¥489起')
             self.assertEqual(report['facility_highlights'], ['A级亲子酒店', '儿童托管', '免费拼车接机', '室内儿童乐园'])
+            self.assertEqual(report['hotel_name_tags'], ['2026·中国50滑雪酒店'])
             self.assertEqual(report['room_cards'], [{'title': '锦华高级房-双床', 'bed_text': '2张1.2米单人床',
                 'area_text': '36㎡', 'occupancy_text': '2人入住', 'floor_text': '2-6层',
                 'features': ['浴缸', '部分禁烟']}])
@@ -82,7 +83,8 @@ class AppHotelSnapshotTests(unittest.TestCase):
             self.assertNotIn('offer_displays', rooms[0])
             self.assertEqual(rooms[1]['features'], ['浴缸', '部分禁烟'])
             self.assertEqual(rooms[1]['offer_displays'], [
-                {'starting_price_display': '¥489起', 'offer_label_display': '特惠一口价', 'discount_display': '优惠37'}
+                {'starting_price_display': '¥489起', 'comparison_price_display': '¥526',
+                 'offer_label_display': '特惠一口价', 'discount_display': '优惠37'}
             ])
             self.assertEqual(result['hotel_starting_price'], '¥489起')
             self.assertEqual([page['new_room_count'] for page in result['pages']], [1, 1])
@@ -94,6 +96,32 @@ class AppHotelSnapshotTests(unittest.TestCase):
             self.assertGreater(int(device.run.call_args_list[0].args[4]), 2649)
             self.assertLess(int(device.run.call_args_list[0].args[4]), 2900)
             self.assertEqual(json.loads(Path(result['report_file']).read_text('utf-8')), result)
+
+    def test_comparison_price_requires_its_own_visible_strike_beside_the_current_price(self):
+        from app_hotel_snapshot import parse_hotel_snapshot
+        root = ET.fromstring(add_historical_room(FIXTURE.read_text(encoding='utf-8')))
+        strike = next(node for node in root.iter('node') if node.get('bounds') == '[1040,3043][1140,3047]')
+        strike.set('visible-to-user', 'false')
+        report = parse_hotel_snapshot(ET.tostring(root, encoding='unicode'), NAME)
+        offer, = report['room_cards'][1]['offer_displays']
+        self.assertEqual(offer['starting_price_display'], '¥489起')
+        self.assertNotIn('comparison_price_display', offer)
+
+    def test_later_comparison_price_enriches_one_offer_without_counting_it_twice(self):
+        frame = add_historical_room(FIXTURE.read_text(encoding='utf-8'))
+        root = ET.fromstring(frame)
+        strike = next(node for node in root.iter('node') if node.get('bounds') == '[1040,3043][1140,3047]')
+        strike.set('visible-to-user', 'false')
+        partial = ET.tostring(root, encoding='unicode')
+        with TemporaryDirectory() as folder, patch('workbench_jobs.Adb') as adb:
+            device = adb.return_value.__enter__.return_value
+            device.snapshot.side_effect = [partial, frame]
+            stop = Event()
+            with patch.object(stop, 'wait', return_value=False):
+                result = make_job({'mode': 'app_hotel', 'name': NAME, 'hotel_max_pages': 2},
+                                  folder, 'fake-adb')(stop, lambda _: None)
+        offer, = result['room_cards'][1]['offer_displays']
+        self.assertEqual(offer['comparison_price_display'], '¥526')
 
     def test_changed_hotel_search_context_keeps_only_accepted_screen(self):
         first = FIXTURE.read_text('utf-8')
