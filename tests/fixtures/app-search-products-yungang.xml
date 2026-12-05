@@ -1,0 +1,215 @@
+<hierarchy>
+  <node class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,0][1080,2400]">
+      <node resource-id="android:id/content" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,0][1080,2400]">
+        <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,0][1080,1517]">
+          <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,0][1080,266]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" content-desc="返回" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,128][105,244]">
+              <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[21,149][84,223]" />
+            </node>
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[105,128][923,266]">
+              <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[105,128][923,266]">
+                <node text="云冈石窟" resource-id="ctrip.android.view:id/a" class="android.widget.EditText" package="ctrip.android.view" clickable="true" enabled="true" focused="true" visible-to-user="true" bounds="[105,149][902,245]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[137,176][179,218]">
+                  <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[137,176][179,218]" />
+                </node>
+              </node>
+              <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[826,160][910,228]">
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" content-desc="清空输入框" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[837,171][886,217]" />
+              </node>
+            </node>
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[923,154][1067,238]">
+              <node text="搜索" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[923,154][1067,238]" />
+            </node>
+          </node>
+          <node class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,266][1080,1516]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.ListView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,266][1080,1516]">
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,266][1080,469]">
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,266][1080,451]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,277][1080,345]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,277][73,342]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,295][73,342]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,277][850,345]">
+                      <node text="云冈石窟 可订明日 " resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,290][850,345]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[850,277][1054,344]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[861,288][1054,344]">
+                        <node text="门票￥100 起" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[861,293][1054,344]" />
+                      </node>
+                    </node>
+                  </node>
+                  <node text=" 9.0 | 山西-大同-山西省大同市云冈区云冈镇1号" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,345][1080,398]" />
+                  <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[97,398][496,451]">
+                    <node text="2027亚洲100必打卡景点" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[97,398][433,451]" />
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[441,407][470,441]" />
+                  </node>
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,468][1080,568]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,468][1080,471]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,471][1080,550]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,482][1080,550]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,482][73,547]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,500][73,547]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,482][896,550]">
+                      <node text="云冈石窟附近·一日游  山西-大同" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,495][896,550]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[896,482][1054,549]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,493][1054,549]">
+                        <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,498][1054,549]" />
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,567][1080,667]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,567][1080,570]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,570][1080,649]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,581][1080,649]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,581][73,646]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,599][73,646]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,581][896,649]">
+                      <node text="云冈石窟附近·跟团游  山西-大同" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,594][896,649]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[896,581][1054,648]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,592][1054,648]">
+                        <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,597][1054,648]" />
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,666][1080,766]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,666][1080,669]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,669][1080,748]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,680][1080,748]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,680][73,745]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,698][73,745]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,680][896,748]">
+                      <node text="云冈石窟附近·酒店  山西-大同" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,693][896,748]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[896,680][1054,747]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,691][1054,747]">
+                        <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,696][1054,747]" />
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,765][1080,928]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,765][1080,768]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,768][1080,910]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,779][1080,910]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,779][73,844]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,797][73,844]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,779][896,910]">
+                      <node text="【云冈石窟+悬空寺+应县木塔】纯玩一日游含导游讲解 " resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,792][896,910]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[896,779][1054,846]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[917,790][1054,846]">
+                        <node text="￥154 起" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[917,795][1054,846]" />
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,927][1080,1027]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,927][1080,930]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,930][1080,1009]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,941][1080,1009]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,941][73,1006]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,959][73,1006]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,941][1028,1009]">
+                      <node text="云冈石窟需要提前预约吗 " resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,954][1028,1009]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1028,941][1054,1008]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,952][1054,1008]">
+                        <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[1043,957][1054,1008]" />
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,1026][1080,1179]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,1026][1080,1029]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1029][1080,1161]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1040][1080,1108]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,1040][73,1105]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,1058][73,1105]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,1040][896,1108]">
+                      <node text="大同云冈石窟+悬空寺+应县木塔景区1日包车游 " resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,1053][896,1108]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[896,1040][1054,1107]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[917,1051][1054,1107]">
+                        <node text="￥150 起" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[917,1056][1054,1107]" />
+                      </node>
+                    </node>
+                  </node>
+                  <node text="包车游" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1108][1080,1161]" />
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,1178][1080,1341]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,1178][1080,1181]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1181][1080,1323]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1192][1080,1323]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,1192][73,1257]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,1210][73,1257]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,1192][896,1323]">
+                      <node text="山西云冈石窟人工深度讲解【金牌导游+3小时+耳麦】 " resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,1205][896,1323]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[896,1192][1054,1259]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[938,1203][1054,1259]">
+                        <node text="￥39 起" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[938,1208][1054,1259]" />
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,1340][1080,1496]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,1340][1080,1343]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1343][1080,1478]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1354][1080,1425]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,1354][73,1419]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,1372][73,1419]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,1354][822,1425]">
+                      <node text="云冈石窟民宿两室一厅(2号房2居3床5人可加2人)有落地风扇 " resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[95,1367][822,1425]" />
+                    </node>
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[822,1354][1054,1421]">
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[833,1365][1054,1421]">
+                        <node text="参考价￥288 起" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[833,1370][1054,1421]" />
+                      </node>
+                    </node>
+                  </node>
+                  <node text="3.1分 | 山西-大同-云冈石窟 | 距云冈石窟直线1.2公里" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1425][1080,1478]" />
+                </node>
+              </node>
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[0,1495][1080,1516]">
+                <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[87,1495][1080,1498]" />
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1498][1080,1516]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[0,1509][1080,1516]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[26,1509][73,1516]" />
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[84,1509][896,1516]" />
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[896,1509][1054,1516]" />
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+          <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" clickable="true" enabled="true" focused="false" visible-to-user="true" bounds="[885,1375][1027,1517]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[932,1404][979,1451]" />
+            <node text="反馈" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" focused="false" visible-to-user="true" bounds="[930,1451][982,1487]" />
+          </node>
+        </node>
+      </node>
+    </node>
+  </node>
+</hierarchy>

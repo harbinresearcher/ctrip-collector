@@ -13,6 +13,7 @@ from sight_ai import capture_sight_ai
 from sight_photo_gallery import capture_sight_photo_gallery
 from sight_review_replay import APP_REPLAY_KINDS, replay_app_reviews, replay_sight_reviews
 from app_city_discovery import capture_city_recommendations
+from app_search_products import capture_search_products
 from app_hotel_snapshot import capture_hotel_snapshot
 from app_hotel_list import capture_hotel_list
 from app_page_fields import collect_page_fields, validate_labels
@@ -96,10 +97,13 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
             return replay_ai_summaries(folder, stop, emit)
 
         return replay_job
-    if mode in {'app_city', 'app_hotel', 'app_hotel_list', 'app_restaurant_list',
+    if mode in {'app_city', 'app_search_products', 'app_hotel', 'app_hotel_list', 'app_restaurant_list',
                 'app_restaurant_detail', 'app_shopping_list', 'app_shopping_detail'}:
         name = request.get('name')
-        max_name_length = 40 if mode in {'app_city', 'app_restaurant_list', 'app_shopping_list'} else 100
+        small_queries = {'app_city', 'app_search_products', 'app_restaurant_list', 'app_shopping_list'}
+        max_name_length = 40 if mode in small_queries else 100
+        if mode == 'app_search_products' and (not isinstance(name, str) or not name.strip().isprintable() or not adb_path):
+            raise ValueError('请填写 App 搜索框中的关键词，并配置 Android 设备')
         if not adb_path or not isinstance(name, str) or not 1 <= len(name.strip()) <= max_name_length:
             if mode.startswith('app_restaurant_'):
                 raise ValueError('请填写 App 页面显示的城市或餐厅名称，并配置 Android 设备')
@@ -125,7 +129,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
             logger.info('开始工作台手机资料读取')
             if stop.is_set():
                 return {'reason': 'cancelled', 'complete': False}
-            emit({'app_city': '正在读取手机的必看推荐', 'app_hotel_list': '正在读取手机酒店搜索列表',
+            emit({'app_city': '正在读取手机的必看推荐', 'app_search_products': '正在读取 App 搜索建议中的带价卡片',
+                  'app_hotel_list': '正在读取手机酒店搜索列表',
                   'app_hotel': '正在读取手机酒店资料和可见房型',
                   'app_restaurant_list': '正在读取 App 餐厅列表',
                   'app_restaurant_detail': '正在读取 App 餐厅详情',
@@ -136,6 +141,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                     device.connect()
                     if mode == 'app_city':
                         result = capture_city_recommendations(device, folder, name, stop)
+                    elif mode == 'app_search_products':
+                        result = capture_search_products(device, folder, name, stop)
                     elif mode == 'app_hotel_list':
                         result = capture_hotel_list(device, folder, name, stop, max_pages=max_pages, emit=emit)
                     elif mode == 'app_hotel':
