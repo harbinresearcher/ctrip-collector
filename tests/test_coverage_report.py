@@ -8,6 +8,7 @@ from contextlib import closing
 from unittest.mock import patch
 from pathlib import Path
 
+from app_search_products import parse_search_products
 from coverage_report import write_coverage_report
 from mobile_scoped_store import MobileScopedStore
 
@@ -15,6 +16,66 @@ logger = logging.getLogger(__name__)
 
 
 class CoverageReportTests(unittest.TestCase):
+    def test_search_product_coverage_counts_old_and_multiple_screens_without_quotes(self):
+        fixture = Path(__file__).parent / 'fixtures' / 'app-search-products-yungang.xml'
+        old = parse_search_products(fixture.read_text('utf-8'), '云冈石窟')
+        stamp = '2026-12-05T09:30:00.123456+00:00'
+        first, *others = old['products']
+        new = dict(old, pages=[{'screen': 1}, {'screen': 2}], pages_read=2,
+                   products=[dict(first, observations=[{'screen': 1}, {'screen': 2}]),
+                             *(dict(product, observations=[{'screen': 1}]) for product in others)],
+                   reason='repeated_screen', captured_at=stamp)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for letter, record in (('a', old), ('b', new), ('c', dict(old, query='\n' * 40)),
+                                   ('d', dict(old, source_method='unknown')), ('e', dict(old, query='云冈石窟' + ' ' * 41))):
+                (root / f"app-search-products-{letter * 32}.json").write_text(
+                    json.dumps(record), encoding='utf-8')
+            report = write_coverage_report(root, include_android=True)
+            self.assertEqual(report['android']['invalid_artifacts'], 3)
+            old_item, new_item = report['android']['search_product_snapshots']
+            self.assertEqual((old_item['query'], old_item['source_method']), ('云冈石窟', old['source_method']))
+            self.assertEqual((old_item['screen_count'], old_item['display_record_count'],
+                              old_item['observation_count'], old_item['stop_reason']), (1, 4, 4, None))
+            self.assertEqual((new_item['screen_count'], new_item['display_record_count'],
+                              new_item['observation_count'], new_item['stop_reason']), (2, 4, 5, 'repeated_screen'))
+            self.assertIsNone(old_item['captured_at'])
+            self.assertEqual(new_item['captured_at'], stamp)
+            self.assertFalse(new_item['complete'])
+            self.assertEqual(new_item['file'], f"app-search-products-{'b' * 32}.json")
+            serialized = Path(report['report_file']).read_text(encoding='utf-8')
+            self.assertNotIn(first['display_price'], serialized)
+            self.assertNotIn(others[0]['title'], serialized)
+
+    def test_search_only_running_checkpoint_appears_in_local_coverage(self):
+        fixture = Path(__file__).parent / 'fixtures' / 'app-search-products-yungang.xml'
+        captured = parse_search_products(fixture.read_text('utf-8'), '云冈石窟')
+        captured.update(pages_read=1, pages=[{'screen': 1}], reason='running', captured_at='2026-19-05T09:30:00+00:00')
+        for product in captured['products']:
+            product['observations'] = [{'screen': 1, 'visible_order': product['visible_order']}]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / f"app-search-products-{'c' * 32}.json").write_text(json.dumps(captured), encoding='utf-8')
+            report = write_coverage_report(root, include_android=True)
+            self.assertEqual(report['scope'], 'local_network_and_android_artifacts')
+            item, = report['android']['search_product_snapshots']
+            self.assertEqual((item['screen_count'], item['observation_count'], item['stop_reason']), (1, 4, 'running'))
+            self.assertIsNone(item['captured_at'])
+
+    def test_hotel_coverage_counts_entry_and_promotion_labels_without_copying_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            old = {'source_method': 'android_hotel_detail_snapshot', 'name': '测试酒店'}
+            new = dict(old, hotel_promotion_labels=['连住礼遇'], facility_policy_entry_labels=['设施', '政策'])
+            for letter, record in (('a', old), ('b', new)):
+                (root / f"app-hotel-{'a' * 31}{letter}.json").write_text(json.dumps(record), encoding='utf-8')
+            report = write_coverage_report(root, include_android=True)
+            old_item, new_item = report['android']['hotel_details']
+            self.assertIsNone(old_item['promotion_label_count'])
+            self.assertIsNone(old_item['facility_policy_entry_count'])
+            self.assertEqual((new_item['promotion_label_count'], new_item['facility_policy_entry_count']), (1, 2))
+            self.assertNotIn('连住礼遇', Path(report['report_file']).read_text(encoding='utf-8'))
+
     def test_shopping_list_and_detail_without_database_or_offer_text(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

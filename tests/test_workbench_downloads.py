@@ -91,6 +91,19 @@ class DownloadEndpointTests(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 self.assertEqual(self.get(endpoint + suffix)[0], 404)
 
+    def test_search_checkpoint_is_downloadable_without_a_running_job(self):
+        name = f'app-search-products-{REPORT}.json'
+        data = b'{"source_method":"android_search_product_snapshot","pages_read":1}'
+        (self.root / name).write_bytes(data)
+        (self.root / f'app-hotel-{REPORT}.json').write_bytes(data)
+        endpoint = '/api/search-product-report?file='
+        status, received, headers = self.get(endpoint + name)
+        self.assertEqual(status, 200)
+        self.assertEqual(received, data)
+        self.assertEqual(headers['Content-Disposition'], f'attachment; filename="{name}"')
+        for invalid in ('../' + name, name + '&file=', f'app-hotel-{REPORT}.json'):
+            self.assertEqual(self.get(endpoint + invalid)[0], 404)
+
     def test_sight_gallery_zip_and_single_tile(self):
         # /* ===== 步骤2：景点晒图；数据源：真实任务快照；操作：1) 整包下载 2) 单张裁图 ===== */
         logger.info('开始景点晒图下载测试')

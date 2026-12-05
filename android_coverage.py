@@ -5,6 +5,7 @@ import re
 import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 AI_FILE = re.compile(r'hotel-(\d{1,20})-\d{8}T\d{12}Z\.json')
@@ -20,6 +21,8 @@ DISH_SCAN_REASONS = frozenset({'expected_count_reached', 'missing_carousel', 'no
                                'screen_limit', 'context_changed', 'unverified_transition',
                                'count_changed', 'device_error', 'cancelled'})
 DISH_SCAN_METHODS = frozenset({'menu', 'carousel'})
+SEARCH_PRODUCT_STOPS = frozenset({'running', 'page_budget_reached', 'repeated_screen', 'unscrollable',
+                                  'cancelled', 'partial_read_error'})
 
 
 def local_file(path):
@@ -46,6 +49,40 @@ def dish_scan_summary(value):
             'method': value.get('method') if value.get('method') in DISH_SCAN_METHODS else None,
             'screens': screens if type(screens) is int and 0 <= screens <= 10000 else None,
             'complete': value.get('reason') == 'expected_count_reached' and value.get('complete') is True}
+
+
+def search_product_summary(record):
+    query = record.get('query')
+    if not isinstance(query, str) or not query.strip() or len(query) > 40 or not query.isprintable():
+        raise ValueError('无效的 App 搜索词')
+    products = record.get('products')
+    if not isinstance(products, list) or not all(isinstance(product, dict) for product in products):
+        raise ValueError('无效的 App 搜索报价记录')
+    if 'pages' in record:
+        pages = list_field(record, 'pages')
+        screen_count = len(pages)
+        if (not 1 <= screen_count <= 20 or not all(isinstance(page, dict) for page in pages)
+                or type(record.get('pages_read')) is not int or record['pages_read'] != screen_count):
+            raise ValueError('无效的 App 搜索屏数')
+        observation_count = sum(len(list_field(product, 'observations')) for product in products)
+    else:
+        # v0.40 reported one screen and had no separate observation references.
+        screen_count = 1
+        observation_count = len(products)
+    reason = record.get('reason')
+    captured_at = record.get('captured_at')
+    if isinstance(captured_at, str) and len(captured_at) <= 40 and captured_at[10:11] == 'T':
+        try:
+            if datetime.fromisoformat(captured_at).utcoffset() is None:
+                captured_at = None
+        except ValueError:
+            captured_at = None
+    else:
+        captured_at = None
+    return {'query': query, 'source_method': record['source_method'], 'captured_at': captured_at,
+            'display_record_count': len(products), 'observation_count': observation_count,
+            'screen_count': screen_count,
+            'stop_reason': reason if isinstance(reason, str) and reason in SEARCH_PRODUCT_STOPS else None}
 
 
 def summarize_artifact(path, source, record, gallery_groups=None):
@@ -116,6 +153,8 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         if not isinstance(city, str) or not 1 <= len(city) <= 40:
             raise ValueError('无效的手机推荐城市')
         return {'city': city, 'candidate_count': len(list_field(record, 'objects'))}
+    if source == 'search_product_snapshots' and record.get('source_method') == 'android_search_product_snapshot':
+        return search_product_summary(record)
     if source == 'hotel_lists' and record.get('source_method') == 'android_hotel_list_snapshot':
         query = record.get('query')
         if not isinstance(query, dict) or not isinstance(query.get('location'), str) or not query['location'].strip():
@@ -166,6 +205,10 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         captured_at = time if isinstance(time, str) and re.fullmatch(
             r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?\+08:00', time) else None
         return {'name': name, 'room_card_count': len(list_field(record, 'room_cards')),
+                'promotion_label_count': (len(list_field(record, 'hotel_promotion_labels'))
+                                          if 'hotel_promotion_labels' in record else None),
+                'facility_policy_entry_count': (len(list_field(record, 'facility_policy_entry_labels'))
+                                                if 'facility_policy_entry_labels' in record else None),
                 'starting_price_visible': bool(record.get('hotel_starting_price')), 'captured_at': captured_at}
     if source == 'sight_details' and record.get('source_channel') == 'android_ui_snapshot':
         fields = ('opening_texts', 'price_texts', 'ticket_categories', 'booking_conditions_visible')
@@ -251,6 +294,7 @@ def inspect_android_coverage(folder):
               'sight_guides': (folder, re.compile(r'sight-guide-[a-f0-9]{32}\.json')),
               'sight_native_media': (folder, re.compile(r'sight-native-media-[a-f0-9]{32}\.json')),
               'city_recommendations': (folder, re.compile(r'app-city-[a-f0-9]{32}\.json')),
+              'search_product_snapshots': (folder, re.compile(r'app-search-products-[a-f0-9]{32}\.json')),
               'screenshot_ocr_runs': (folder, re.compile(r'app-screenshot-ocr-[a-f0-9]{32}\.json')),
               'page_field_runs': (folder, re.compile(r'app-page-fields-[a-f0-9]{32}\.json')),
               'hotel_lists': (folder, re.compile(r'app-hotel-list-[a-f0-9]{32}\.json')),

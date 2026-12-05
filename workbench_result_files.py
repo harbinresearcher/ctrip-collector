@@ -9,6 +9,7 @@ from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 
 logger = logging.getLogger(__name__)
 HOTEL_REPORT = re.compile(r'app-hotel-[a-f0-9]{32}\.json')
+SEARCH_PRODUCT_REPORT = re.compile(r'app-search-products-[a-f0-9]{32}\.json')
 
 
 def open_task_csv(output, snapshot, *, sample=False):
@@ -38,6 +39,13 @@ def open_task_csv(output, snapshot, *, sample=False):
 def open_hotel_report(output, name):
     if not isinstance(name, str) or not HOTEL_REPORT.fullmatch(name):
         raise ValueError('酒店房型报告文件名无效')
+    root = Path(output).resolve()
+    return open_output_file(root, root / name)
+
+
+def open_search_product_report(output, name):
+    if not isinstance(name, str) or not SEARCH_PRODUCT_REPORT.fullmatch(name):
+        raise ValueError('搜索报价报告文件名无效')
     root = Path(output).resolve()
     return open_output_file(root, root / name)
 

@@ -27,7 +27,7 @@ from mobile_review_recovery import open_saved_review_sample, saved_review_runs
 from mobile_review_research import open_mobile_review_research
 from workbench_result_files import (open_hotel_report, open_task_csv, open_review_thumbnails,
                                     open_restaurant_review_gallery, open_sight_gallery, open_sight_photo_gallery, open_sight_replay_csv,
-                                    open_app_replay_csv, open_output_file)
+                                    open_app_replay_csv, open_output_file, open_search_product_report)
 from hotel_review_bundle import open_hotel_review_bundle
 
 
@@ -443,13 +443,18 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.send_header('X-Content-Type-Options', 'nosniff')
                     self.end_headers()
                     shutil.copyfileobj(stream, self.wfile, length=65536)
-            elif urlsplit(self.path).path == '/api/hotel-report':
-                query = parse_qs(urlsplit(self.path).query)
-                name = query.get('file', [''])[0]
+            elif urlsplit(self.path).path in {'/api/hotel-report', '/api/search-product-report'}:
+                parsed = urlsplit(self.path)
+                search = parsed.path == '/api/search-product-report'
+                query = parse_qs(parsed.query, keep_blank_values=search)
+                files = query.get('file', [''])
+                name = files[0]
                 try:
-                    stream = open_hotel_report(output, name)
+                    if search and (set(query) != {'file'} or len(files) != 1):
+                        raise ValueError('请选择一个搜索报价报告')
+                    stream = (open_search_product_report if search else open_hotel_report)(output, name)
                 except (ValueError, OSError):
-                    self.reply(404, {'error': '这份酒店房型报告不可用'})
+                    self.reply(404, {'error': '这份搜索报价报告不可用' if search else '这份酒店房型报告不可用'})
                     return
                 with stream:
                     size = os.fstat(stream.fileno()).st_size

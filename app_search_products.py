@@ -4,6 +4,7 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import TimeoutExpired
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 
@@ -100,15 +101,17 @@ def read_product(row, listing, overlays, index):
             'unit': price['unit'], 'booking_label': booking, 'details': details, 'visible_order': index}
 
 
-def parse_search_products(xml, expected_query):
+def read_search_screen(xml, expected_query):
     root = ET.fromstring(xml)
     if any(node.get('package') == APP and text(node) in MANUAL_PROMPTS for node in root.iter('node')):
         raise ValueError('请先通过携程的登录或验证流程，再回到搜索输入页')
     listing, overlays = search_list(root, expected_query)
     products = [product for index, row in enumerate(listing, 1)
                 if (product := read_product(row, listing, overlays, index))]
-    if not products:
-        raise ValueError('当前搜索建议没有可核对的带价卡片')
+    return listing, overlays, products
+
+
+def search_product_report(xml, expected_query, products):
     return {'source_method': SOURCE, 'query': expected_query, 'products': products,
             'scope': 'current_search_suggestion_screen', 'complete': False,
             'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(),
@@ -116,24 +119,118 @@ def parse_search_products(xml, expected_query):
                             '展示价与可订提示以采集时为准。未核对商品详情、结算价或库存。']}
 
 
-def capture_search_products(device, output, expected_query, stop):
-    if stop.is_set():
-        raise InterruptedError('搜索建议读取已取消')
-    device.ensure_foreground()
-    captured_at = datetime.now(timezone.utc).isoformat()
-    xml = device.snapshot()
-    device.ensure_foreground()
-    result = parse_search_products(xml, expected_query)
-    folder = Path(output).resolve()
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f'app-search-products-{uuid4().hex}.json'
-    result.update(captured_at=captured_at, file=str(path))
+def parse_search_products(xml, expected_query):
+    _, _, products = read_search_screen(xml, expected_query)
+    if not products:
+        raise ValueError('当前搜索建议没有可核对的带价卡片')
+    return search_product_report(xml, expected_query, products)
+
+
+def scroll_path(listing, overlays):
+    left, top, right, bottom = bounds(listing)
+    height = bottom - top
+    if listing.get('scrollable') != 'true' or height < 350:
+        return None
+    upper, lower = top + height * 23 // 100, top + height * 72 // 100
+    open_ranges = []
+    cursor = left
+    for x1, y1, x2, y2 in sorted(overlays):
+        if y1 <= lower and y2 >= upper and x1 < right and x2 > cursor:
+            if x1 > cursor:
+                open_ranges.append((cursor, x1))
+            cursor = max(cursor, x2)
+    open_ranges.append((cursor, right))
+    x1, x2 = max(open_ranges, key=lambda interval: interval[1] - interval[0])
+    if x2 - x1 < 100:
+        return None
+    x = str((x1 + x2) // 2)
+    return x, str(lower), x, str(upper), '520'
+
+
+def quote_identity(product):
+    return tuple(tuple(value) if name == 'details' else value for name, value in product.items()
+                 if name != 'visible_order')
+
+
+def save_search_products(path, result):
     temporary = path.with_suffix('.part')
+    path.parent.mkdir(parents=True, exist_ok=True)
     try:
         temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
-        if stop.is_set():
-            raise InterruptedError('搜索建议读取已取消')
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def capture_search_products(device, output, expected_query, stop, *, max_pages=1):
+    if type(max_pages) is not int or not 1 <= max_pages <= 20:
+        raise ValueError('搜索建议读取屏数须为1至20')
+    path = Path(output).resolve() / f'app-search-products-{uuid4().hex}.json'
+    result = None
+    gesture = None
+    seen_screens = set()
+    seen_quotes = {}
+    reason = 'page_budget_reached'
+    for number in range(1, max_pages + 1):
+        try:
+            if stop.is_set():
+                raise InterruptedError('搜索建议读取已取消')
+            if number > 1:
+                if gesture is None:
+                    reason = 'unscrollable'
+                    break
+                device.ensure_foreground()
+                if stop.is_set():
+                    raise InterruptedError('搜索建议读取已取消')
+                device.run('shell', 'input', 'swipe', *gesture)
+                if stop.wait(0.65):
+                    raise InterruptedError('搜索建议读取已取消')
+            device.ensure_foreground()
+            captured_at = datetime.now(timezone.utc).isoformat()
+            xml = device.snapshot()
+            device.ensure_foreground()
+            if stop.is_set():
+                raise InterruptedError('搜索建议读取已取消')
+            listing, overlays, products = read_search_screen(xml, expected_query)
+        except (ValueError, ET.ParseError, OSError, RuntimeError, TimeoutExpired) as exc:
+            if result is None:
+                raise
+            if isinstance(exc, InterruptedError) and stop.is_set():
+                reason = 'cancelled'
+            else:
+                reason = 'partial_read_error'
+                result['error'] = ('后续屏幕无法核对，已保留先前读取的结果。'
+                                   + (str(exc) if isinstance(exc, ValueError) else ''))
+            break
+        if result is None:
+            if max_pages == 1 and not products:
+                raise ValueError('当前搜索建议没有可核对的带价卡片')
+            result = search_product_report(xml, expected_query, [])
+            if max_pages > 1:
+                result['scope'] = 'current_search_suggestion_screens'
+                result['limitations'][0] = '仅保存已读取屏幕上的清晰展示价。相同展示记录合并，未核对产品编号。'
+            result.update(captured_at=captured_at, file=str(path), max_pages=max_pages,
+                          pages=[], pages_read=0, reason='running')
+        visible_rows = tuple(tuple(text(node) for node in text_nodes(row, row))
+                             for row in listing if visible_in(row, listing))
+        screen = (visible_rows, tuple(quote_identity(product) for product in products))
+        if screen in seen_screens:
+            reason = 'repeated_screen'
+            break
+        seen_screens.add(screen)
+        for product in products:
+            key = quote_identity(product) if max_pages > 1 else product['visible_order']
+            if key not in seen_quotes:
+                row = {**product, 'observations': []}
+                seen_quotes[key] = row
+                result['products'].append(row)
+            seen_quotes[key]['observations'].append({'screen': number, 'visible_order': product['visible_order']})
+        result['pages'].append({'screen': number, 'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(),
+                                'captured_at': captured_at, 'product_cards': len(products)})
+        result['pages_read'] = len(result['pages'])
+        if number < max_pages:
+            save_search_products(path, result)
+            gesture = scroll_path(listing, overlays)
+    result['reason'] = reason
+    save_search_products(path, result)
     return result

@@ -112,6 +112,7 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
             raise ValueError('请填写手机页面显示的地区或酒店名称，并配置 Android 设备')
         screen_settings = {'app_hotel': ('hotel_max_pages', '酒店'),
                            'app_hotel_list': ('hotel_max_pages', '酒店'),
+                           'app_search_products': ('search_max_pages', '搜索建议'),
                            'app_restaurant_list': ('restaurant_max_pages', '餐厅'),
                            'app_shopping_list': ('shopping_max_pages', '购物列表')}
         max_pages = 1
@@ -142,7 +143,7 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                     if mode == 'app_city':
                         result = capture_city_recommendations(device, folder, name, stop)
                     elif mode == 'app_search_products':
-                        result = capture_search_products(device, folder, name, stop)
+                        result = capture_search_products(device, folder, name, stop, max_pages=max_pages)
                     elif mode == 'app_hotel_list':
                         result = capture_hotel_list(device, folder, name, stop, max_pages=max_pages, emit=emit)
                     elif mode == 'app_hotel':

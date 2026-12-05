@@ -19,6 +19,19 @@ QUERY = '云冈石窟'
 
 
 class SearchProductTests(unittest.TestCase):
+    def test_workbench_bounds_and_forwards_requested_search_pages(self):
+        request = {'mode': 'app_search_products', 'name': QUERY}
+        for invalid in (0, 21, True, '3'):
+            with self.subTest(pages=invalid), self.assertRaises(ValueError):
+                make_job({**request, 'search_max_pages': invalid}, '.', 'adb')
+        with TemporaryDirectory() as directory, patch('workbench_jobs.Adb') as adb, \
+                patch('workbench_jobs.capture_search_products', return_value={'pages_read': 2}) as capture:
+            stop = Event()
+            job = make_job({**request, 'search_max_pages': 3}, directory, 'adb')
+            self.assertEqual(job(stop, lambda _message: None), {'pages_read': 2})
+            capture.assert_called_once_with(adb.return_value.__enter__.return_value,
+                                            Path(directory).resolve(), QUERY, stop, max_pages=3)
+
     def test_real_search_suggestions_capture_four_unobstructed_priced_cards(self):
         result = parse_search_products(FIRST, QUERY)
         self.assertFalse(result['complete'])

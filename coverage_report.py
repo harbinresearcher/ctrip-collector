@@ -26,7 +26,7 @@ def write_coverage_report(folder, *, include_android=False):
                                                        'sight_policies', 'sight_guides', 'sight_native_media', 'city_recommendations',
                                                        'hotel_details', 'sight_ai_summaries', 'hotel_lists', 'page_field_runs',
                                                        'screenshot_ocr_runs', 'restaurant_lists', 'restaurant_details',
-                                                       'shopping_lists', 'shopping_details'))):
+                                                       'shopping_lists', 'shopping_details', 'search_product_snapshots'))):
         android = None
     if not network_available and not android:
         raise ValueError('输出目录没有网络评论数据库或已有手机采集结果')

@@ -15,7 +15,7 @@ ACTIVE = ('running', 'stopping')
 HISTORY_LIMIT = 30
 RUN_COLUMNS = 'run_id, mode, started_at, finished_at, status, settings'
 COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'pages', 'max_regions', 'max_objects',
-                'discovery_pages', 'hotel_max_pages', 'restaurant_max_pages', 'shopping_max_pages')
+                'discovery_pages', 'hotel_max_pages', 'restaurant_max_pages', 'shopping_max_pages', 'search_max_pages')
 FLAG_FIELDS = ('refresh', 'auto_open_sight', 'collect_discovered', 'save_ai_summary', 'gap_plan')
 
 
