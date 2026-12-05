@@ -15,6 +15,22 @@ NAME = '长白山西景区'
 
 
 class SightGuideTests(unittest.TestCase):
+    def test_weather_and_opening_controls_from_real_guide(self):
+        root = ET.parse(FIXTURES / 'sight-guide-weather.xml').getroot()
+        result = parse_sight_guide(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertEqual(result['weather_display'], [
+            {'day_label': '今天', 'temperature_text': '-10/-2℃'},
+            {'day_label': '明天', 'temperature_text': '-9/0℃'},
+            {'day_label': '后天', 'temperature_text': '-3/6℃'},
+        ])
+        self.assertEqual(result['opening_view_options'], ['列表', '日历'])
+        self.assertEqual(result['opening_feedback'], [
+            {'label': '时间正确', 'displayed_count': 3}, {'label': '时间有误', 'displayed_count': None}])
+        next(node for node in root.iter('node') if node.get('text') == '-9/0℃').set('visible-to-user', 'false')
+        result = parse_sight_guide(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertEqual([row['day_label'] for row in result['weather_display']], ['今天', '后天'])
+        self.assertFalse(result['complete'])
+
     def test_historical_guide_binds_opening_and_booking_fields(self):
         result = parse_sight_guide((FIXTURES / 'sight-guide-overview.xml').read_text('utf-8'), NAME)
         self.assertEqual(result['visit_duration_text'], '建议时长约0.5-1天')

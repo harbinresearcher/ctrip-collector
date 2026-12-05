@@ -39,6 +39,37 @@ class ShoppingDetailTests(unittest.TestCase):
             'claimed_count_display': '已领586',
         }])
 
+    def test_native_entries_and_review_module_label_remain_distinct_from_header_count(self):
+        result = parse_shopping_detail(XML, NAME)
+        self.assertEqual(result['album_entry_label'], '相册')
+        self.assertIs(result['brand_entry_marker_visible'], True)
+        self.assertEqual(result['review_module_status_display'], '暂无点评')
+        self.assertEqual(result['review_write_entry_label'], '写点评')
+        self.assertEqual(result['review_invitation_display'], '快来发表第一条评论～')
+        self.assertEqual(result['review_count_display'], '683条点评')
+        self.assertIs(result['review_entry_visible'], True)
+
+    def test_hides_unverified_entries_and_detached_review_status(self):
+        root = ET.fromstring(XML)
+        ids = {'shopPOI_headPictureModule_morePicExp', 'shopPOI_brandEnterExp', 'shopPOI_CommentWritingExp'}
+        for node in root.iter('node'):
+            if node.get('resource-id') in ids:
+                node.set('visible-to-user', 'false')
+            if node.get('text') == '暂无点评':
+                node.set('bounds', '[35,1538][243,1608]')
+
+        result = parse_shopping_detail(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertFalse({'album_entry_label', 'brand_entry_marker_visible', 'review_module_status_display',
+                          'review_write_entry_label', 'review_invitation_display'} & result.keys())
+        self.assertEqual(result['review_count_display'], '683条点评')
+
+    def test_review_invitation_and_status_require_a_known_review_module(self):
+        unknown = XML.replace('shopPOI_CommentModuleExp', 'unrelated_section')
+        result = parse_shopping_detail(unknown, NAME)
+        self.assertNotIn('review_module_status_display', result)
+        self.assertNotIn('review_invitation_display', result)
+        self.assertNotIn('review_write_entry_label', result)
+
     def test_coupon_cards_keep_their_own_qualifiers_and_ignore_hidden_actions(self):
         root = ET.fromstring(XML)
         parents = {child: node for node in root.iter() for child in node}

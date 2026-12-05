@@ -1,0 +1,402 @@
+<hierarchy>
+  <node resource-id="htl_hoteldetail_rootNode_DetailPage_lxlfsy" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,3140]">
+    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,3140]">
+      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,3140]">
+        <node class="android.widget.ScrollView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="true" selected="false" bounds="[0,0][1440,3140]">
+          <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,3140]">
+            <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,1017]">
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,1017]">
+                <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,801]">
+                  <node text="长白山万达锦华度假酒店￼￼&#10;￼￼￼￼￼" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,0][1396,128]" />
+                  <node resource-id="htl_hoteldetail_hotelInfoCard_HotelNameWithTags_vobqff" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,0][1393,128]" />
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[853,20][864,44]">
+                    <node class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[853,20][864,44]" />
+                  </node>
+                  <node resource-id="htl_x_dtl_htlinfo_htlNametype_star_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[863,4][1083,44]">
+                    <node class="com.horcrux.svg.SvgView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[863,4][1069,41]">
+                      <node class="com.horcrux.svg.GroupView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[865,5][1069,39]">
+                        <node class="com.horcrux.svg.GroupView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1033,5][1068,39]">
+                          <node class="com.horcrux.svg.PathView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1033,5][1068,39]" />
+                        </node>
+                        <node class="com.horcrux.svg.GroupView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[992,5][1027,39]">
+                          <node class="com.horcrux.svg.PathView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[992,5][1027,39]" />
+                        </node>
+                        <node class="com.horcrux.svg.GroupView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[949,5][984,39]">
+                          <node class="com.horcrux.svg.PathView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[949,5][984,39]" />
+                        </node>
+                        <node class="com.horcrux.svg.GroupView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[907,5][941,39]">
+                          <node class="com.horcrux.svg.PathView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[907,5][941,39]" />
+                        </node>
+                        <node class="com.horcrux.svg.GroupView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[865,5][900,39]">
+                          <node class="com.horcrux.svg.PathView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[865,5][900,39]" />
+                        </node>
+                      </node>
+                    </node>
+                  </node>
+                  <node resource-id="htl_x_dtl_htlinfo_htlNametype_awardicon_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1144,0][1397,52]">
+                    <node class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1144,0][1397,52]" />
+                  </node>
+                  <node resource-id="htl_x_dtl_htlinfo_htlHighlightfacility_primetag_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,73][199,136]">
+                    <node text="优享会" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[59,75][187,133]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[208,73][455,136]">
+                    <node text="2012年开业" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[220,75][443,133]" />
+                  </node>
+                  <node resource-id="htl_hoteldetail_hotelInfoCard_HotelNameWithTags_arqtcn" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[464,73][963,136]">
+                    <node text="2026·中国50滑雪酒店" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[475,75][911,133]" />
+                    <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[911,84][949,124]" />
+                  </node>
+                  <node resource-id="htl_x_dtl_htlinfo_htlHighlightfacility_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,128][1440,393]" />
+                  <node resource-id="htl_x_dtl_htlinfo_htlNametype_tags_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,181][1440,392]" />
+                  <node class="android.widget.HorizontalScrollView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="true" selected="false" bounds="[0,181][1201,392]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,181][1201,392]">
+                      <node resource-id="htl_hoteldetail_hotelInfoCard_FacilityRecommend_qrjsxf" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,181][293,392]">
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[101,181][240,315]" />
+                        <node text="󲏉" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[132,208][240,296]" />
+                        <node text="A级亲子酒店" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,341][293,392]" />
+                      </node>
+                      <node resource-id="htl_hoteldetail_hotelInfoCard_FacilityRecommend_qrjsxf" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[363,181][533,392]">
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[379,181][516,315]" />
+                        <node text="󱁭" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[409,208][519,296]" />
+                        <node text="儿童托管" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[363,341][533,392]" />
+                      </node>
+                      <node resource-id="htl_hoteldetail_hotelInfoCard_FacilityRecommend_qrjsxf" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[603,181][859,392]">
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[661,181][800,315]" />
+                        <node text="󰌆" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[692,208][801,296]" />
+                        <node text="免费拼车接机" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[603,341][859,392]" />
+                      </node>
+                      <node resource-id="htl_hoteldetail_hotelInfoCard_FacilityRecommend_qrjsxf" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[928,181][1184,392]">
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[987,181][1125,315]" />
+                        <node text="󱁽" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1017,208][1125,296]" />
+                        <node text="室内儿童乐园" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[928,341][1184,392]" />
+                      </node>
+                    </node>
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1179,165][1201,408]">
+                    <node class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1179,165][1201,408]" />
+                  </node>
+                  <node resource-id="htl_hoteldetail_hotelInfoCard_FacilityRecommend_nkzgvw" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1201,181][1440,392]">
+                    <node text="设施" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1251,224][1344,287]" />
+                    <node text="政策" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1251,287][1344,349]" />
+                    <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1355,263][1401,311]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,455][1440,740]" />
+                  <node resource-id="htl_hoteldetail_hotelInfoCard_CommentInfoWrapper_hzuphr" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,455][611,740]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,512][200,596]" />
+                    <node text="4.7" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[97,512][179,591]" />
+                    <node resource-id="image" class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[124,516][201,592]" />
+                    <node text="超棒" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[215,523][308,585]" />
+                    <node text="5722条" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[324,523][479,585]" />
+                    <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[479,529][525,577]" />
+                    <node text="“去温泉很方便”" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,619][581,681]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="true" enabled="true" scrollable="false" selected="false" bounds="[640,455][1393,740]">
+                    <node resource-id="image" class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[640,455][1393,740]" />
+                    <node resource-id="htl_hoteldetail_hotelInfoCard_AddressWrapper_pdhcrr" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[640,455][1393,740]">
+                      <node text="距县中心驾车21.2公里" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[679,492][1145,561]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[679,493][1225,701]" />
+                      <node text="抚松长白山国际度假区白云路455号" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[679,561][1227,700]" />
+                      <node class="com.horcrux.svg.SvgView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1272,520][1347,596]">
+                        <node class="com.horcrux.svg.GroupView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1273,521][1345,593]">
+                          <node class="com.horcrux.svg.CircleView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1273,521][1345,593]" />
+                          <node class="com.horcrux.svg.CircleView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1273,521][1345,593]" />
+                          <node class="com.horcrux.svg.PathView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1292,537][1325,577]" />
+                        </node>
+                      </node>
+                      <node text="地图" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1263,609][1356,672]" />
+                    </node>
+                  </node>
+                </node>
+                <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,832][1440,1016]">
+                  <node resource-id="htl_x_dtl_promotion_coupon_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,832][1440,1016]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,832][1440,1016]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[48,887][253,961]" />
+                    <node class="android.view.View" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[49,888][251,959]" />
+                    <node text="连住礼遇" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[64,897][235,952]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1264,875][1440,973]">
+                      <node class="android.view.View" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1264,875][1295,973]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1295,875][1340,973]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1341,875][1395,973]" />
+                      <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1341,895][1395,951]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1395,875][1440,973]" />
+                    </node>
+                  </node>
+                </node>
+                <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,1016][1393,1017]" />
+              </node>
+            </node>
+            <node resource-id="htl_c_app_dtl_filter_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1017][1440,1233]">
+              <node resource-id="htl_x_dtl_searchFilters_selectdate_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,1064][1393,1219]" />
+              <node resource-id="htl_hoteldetail_calendar_Calendar_wqcojr" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,1064][860,1219]">
+                <node text="今天" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,1064][364,1123]" />
+                <node text="明天" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[363,1064][860,1123]" />
+                <node text="10" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[47,1123][113,1219]" />
+                <node text="月" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[113,1133][172,1212]" />
+                <node text="18" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[172,1123][241,1219]" />
+                <node text="日" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[241,1133][300,1212]" />
+                <node class="android.view.View" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[587,1076][721,1135]" />
+                <node text=" " class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[300,1139][316,1211]" />
+                <node text="-" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[316,1125][347,1213]" />
+                <node text="10" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[363,1123][429,1219]" />
+                <node text="看低价" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[603,1081][707,1129]" />
+                <node text="月" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[429,1133][488,1212]" />
+                <node text="19" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[488,1123][556,1219]" />
+                <node text="日" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[556,1133][615,1212]" />
+                <node text=" " class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[829,1139][845,1211]" />
+              </node>
+              <node resource-id="htl_hoteldetail_calendar_NightCount_ffvubi" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[860,1076][979,1208]">
+                <node text="共1晚" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[860,1144][979,1207]" />
+              </node>
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1017,1072][1019,1211]" />
+              <node resource-id="htl_hoteldetail_calendar_Calendar_zieyjq" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1020,1065][1395,1217]">
+                <node text="间数人数" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1224,1065][1395,1124]" />
+                <node text="1" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1059,1132][1087,1217]" />
+                <node text="󱠲" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1089,1143][1152,1205]" />
+                <node text="1" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1175,1132][1203,1217]" />
+                <node text="󱠱" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1205,1143][1268,1205]" />
+                <node text="0" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1291,1132][1329,1217]" />
+                <node text="󱠰" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1332,1143][1395,1205]" />
+              </node>
+            </node>
+            <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1233][1440,1441]">
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1233][1440,1417]" />
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1244][1440,1383]" />
+              <node class="android.widget.HorizontalScrollView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="true" selected="false" bounds="[0,1244][1440,1383]">
+                <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1244][1440,1383]">
+                  <node resource-id="htl_x_comp_filter_list_card_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[45,1259][241,1369]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[76,1285][212,1343]" />
+                    <node text="双床房" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[76,1285][212,1343]" />
+                  </node>
+                  <node resource-id="htl_x_comp_filter_list_card_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[271,1259][467,1369]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[301,1285][437,1343]" />
+                    <node text="家庭房" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[301,1285][437,1343]" />
+                  </node>
+                  <node resource-id="htl_x_comp_filter_list_card_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[497,1259][693,1369]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[528,1285][664,1343]" />
+                    <node text="含早餐" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[528,1285][664,1343]" />
+                  </node>
+                  <node resource-id="htl_x_comp_filter_list_card_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[723,1259][919,1369]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[753,1285][889,1343]" />
+                    <node text="大床房" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[753,1285][889,1343]" />
+                  </node>
+                  <node resource-id="htl_x_comp_filter_list_card_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[949,1259][1191,1369]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[980,1285][1161,1343]" />
+                    <node text="免费取消" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[980,1285][1161,1343]" />
+                  </node>
+                  <node resource-id="htl_x_comp_filter_list_card_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1220,1259][1393,1369]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1261,1285][1352,1343]" />
+                    <node text="套房" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1261,1285][1352,1343]" />
+                  </node>
+                  <node resource-id="htl_x_comp_filter_list_card_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1423,1259][1440,1369]" />
+                </node>
+              </node>
+              <node class="android.view.View" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1179,1244][1193,1383]" />
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1193,1244][1440,1383]" />
+              <node resource-id="htl_x_comp_fastfilter_filterBt_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1193,1244][1395,1383]">
+                <node text="筛选" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1237,1283][1328,1343]" />
+                <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1332,1288][1377,1336]" />
+              </node>
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1395,1244][1440,1383]" />
+            </node>
+            <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1439][1440,1861]">
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1439][1440,1861]">
+                <node resource-id="htl_x_dtl_rmlist_mbRmCard_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[31,1439][1409,1837]">
+                  <node resource-id="htl_hoteldetail_roomList_RoomImage_qmgwge" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1485][384,1793]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1485][384,1793]">
+                      <node class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1485][384,1793]" />
+                    </node>
+                    <node resource-id="htl_x_dtl_rmlist_rmCard_videoPlayBt_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[261,1724][307,1769]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[276,1732][296,1763]" />
+                    <node text="4" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[315,1724][361,1772]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[315,1724][361,1769]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,1485][1363,1793]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,1485][1283,1563]">
+                      <node text="锦华高级房-双床" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,1485][1283,1563]" />
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1283,1485][1363,1563]">
+                      <node text="󱮔" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1301,1496][1363,1561]" />
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,1585][1231,1648]">
+                      <node text="2张1.2米单人床" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,1585][751,1648]" />
+                      <node text="36㎡" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[769,1585][876,1648]" />
+                      <node text="2人入住" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[896,1585][1067,1648]" />
+                      <node text="2-6层" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1085,1585][1212,1648]" />
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,1672][1363,1733]">
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,1672][527,1733]">
+                        <node text="浴缸" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[436,1675][513,1728]" />
+                      </node>
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[543,1672][725,1733]">
+                        <node text="部分禁烟" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[556,1675][711,1728]" />
+                      </node>
+                    </node>
+                  </node>
+                </node>
+                <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,1839][1440,1861]" />
+              </node>
+            </node>
+            <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[31,1817][1409,2737]">
+              <node resource-id="htl_hoteldetail_roomList_SaleRoomList_item_kwfgls" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[31,1840][1409,2599]">
+                <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1840][1363,2599]">
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1871][1363,1932]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1871][507,1932]">
+                      <node class="android.view.View" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1871][507,1932]" />
+                      <node text="连住2晚 享接送服务" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[100,1871][484,1932]" />
+                    </node>
+                  </node>
+                  <node resource-id="htl_hoteldetail_roomList_SaleRoomList_item_cupjrz" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1967][1363,2029]" />
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1967][340,2029]">
+                    <node text="2份早餐" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,1967][277,2029]" />
+                    <node class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[308,1975][312,2023]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[341,1967][624,2029]">
+                    <node text="温泉门票" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[341,1967][560,2029]" />
+                    <node class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[591,1975][593,2023]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[623,1967][1356,2029]">
+                    <node text="订单确认后1小时内免费取消" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[623,1967][1309,2029]" />
+                    <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1309,1973][1356,2021]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2029][1363,2193]">
+                    <node resource-id="image" class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2056][131,2109]" />
+                    <node text="每日儿童早餐 1份+迷你吧 1份+每日12周岁以下儿童自助早餐 1份" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[145,2052][1211,2115]" />
+                    <node text="共4项" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1236,2052][1363,2115]" />
+                    <node resource-id="image" class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2135][131,2189]" />
+                    <node text="观光缆车（2大1小权益，入住期间仅含一次，使用当日不限次数） 1份+汉拿山温泉门票（2大1小权益，入住期间仅含一次） 1份+度假区至长白山西景区（池西区交通集散中心）定点往返巴士（2大1小权益，入住期间仅一次往返班车） 1份+长白山机场定点穿梭巴士接送服务（2大1小权益，入住期间仅包含一次往返班车） 1份+度假区至长白山西站（高铁站）接送巴士服务（2大1小权益，入住期间仅包含一次往返班车） 1份" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[145,2131][1211,2193]" />
+                    <node text="共5项" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1236,2131][1363,2193]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2224][1363,2285]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2224][220,2285]">
+                      <node text="在线付" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[91,2227][207,2280]" />
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[236,2224][417,2285]">
+                      <node text="立即确认" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[249,2227][404,2280]" />
+                    </node>
+                  </node>
+                  <node resource-id="htl_x_dtl_rmlist_rmCard_promotionBt_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[961,2228][1363,2383]">
+                    <node text="¥526" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1079,2256][1179,2303]" />
+                    <node class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1079,2275][1179,2277]" />
+                    <node text="¥489" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1193,2228][1363,2309]" />
+                    <node class="android.view.View" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[961,2321][1179,2383]" />
+                    <node text="特惠一口价" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[961,2325][1155,2379]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1167,2321][1169,2331]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1167,2339][1169,2348]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1167,2356][1169,2365]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1167,2373][1169,2383]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1180,2321][1320,2383]" />
+                    <node text="优惠37" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1191,2325][1313,2379]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1320,2321][1363,2383]" />
+                    <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1320,2333][1355,2369]" />
+                  </node>
+                  <node resource-id="htl_hoteldetail_roomList_RoomQuantityPreselect_chcomp" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[719,2412][1029,2549]">
+                    <node text="1间" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[751,2444][837,2517]" />
+                    <node text="󲀳" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[957,2456][1004,2504]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1053,2412][1363,2549]" />
+                  <node resource-id="htl_hoteldetail_roomList_BookButtonNewStyle_dkvnqh" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1053,2412][1363,2549]" />
+                  <node text="订" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1057,2441][1361,2520]" />
+                </node>
+                <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1104,1848][1363,1892]">
+                  <node class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1104,1848][1363,1892]" />
+                </node>
+              </node>
+              <node resource-id="htl_hoteldetail_roomList_SaleRoomList_lqqjio" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[31,2599][1409,2737]">
+                <node text="查看其他1个价格" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[504,2635][887,2700]" />
+                <node text="󰠾" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[885,2640][937,2693]" />
+              </node>
+            </node>
+            <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,2759][1440,3140]">
+              <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,2759][1440,3140]">
+                <node resource-id="htl_x_dtl_rmlist_mbRmCard_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[31,2759][1409,3140]">
+                  <node resource-id="htl_hoteldetail_roomList_RoomImage_qmgwge" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2805][384,3140]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2805][384,3140]">
+                      <node class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[77,2805][384,3140]" />
+                    </node>
+                    <node resource-id="htl_x_dtl_rmlist_rmCard_videoPlayBt_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[261,3080][307,3127]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[276,3088][296,3119]" />
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[315,3080][361,3127]" />
+                    <node text="4" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[315,3080][361,3127]" />
+                  </node>
+                  <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,2805][1363,3140]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,2805][1283,2883]">
+                      <node text="锦华高级房-大床" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,2805][1283,2883]" />
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1283,2805][1363,2883]">
+                      <node text="󱮕" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1301,2816][1363,2881]" />
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,2905][1177,2968]">
+                      <node text="1张1.8米大床" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,2905][697,2968]" />
+                      <node text="36㎡" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[716,2905][823,2968]" />
+                      <node text="2人入住" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[843,2905][1013,2968]" />
+                      <node text="2-6层" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1032,2905][1159,2968]" />
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,2992][1363,3053]">
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,2992][527,3053]">
+                        <node text="浴缸" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[436,2995][513,3048]" />
+                      </node>
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[543,2992][725,3053]">
+                        <node text="部分禁烟" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[556,2995][711,3048]" />
+                      </node>
+                    </node>
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[423,3076][1363,3140]" />
+                    <node resource-id="htl_x_dtl_rmlist_rmCard_promotionBt_exposure" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1005,2996][1363,3140]">
+                      <node text="¥526" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1040,3024][1140,3071]" />
+                      <node class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1040,3043][1140,3047]" />
+                      <node text="¥489起" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1155,2996][1363,3077]" />
+                      <node class="android.view.View" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1005,3089][1223,3140]" />
+                      <node text="特惠一口价" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1005,3093][1199,3140]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1211,3089][1213,3099]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1211,3107][1213,3116]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1211,3124][1213,3133]" />
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1224,3089][1363,3140]" />
+                      <node text="优惠37" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1229,3093][1352,3140]" />
+                    </node>
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+        </node>
+      </node>
+    </node>
+    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,327]">
+      <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[0,0][1440,327]">
+        <node resource-id="htl_hoteldetail_navBar_NavBar_tpsafv" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[39,183][161,305]">
+          <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[72,216][127,272]" />
+        </node>
+        <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[161,167][787,321]">
+          <node text="长白山万达锦华度假酒店" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[161,167][787,305]" />
+        </node>
+        <node resource-id="htl_hoteldetail_navBar_FeatButton_guxcqb" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[817,183][941,305]">
+          <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[844,183][913,253]" />
+          <node text="收藏" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[840,253][917,305]" />
+        </node>
+        <node resource-id="htl_hoteldetail_navBar_FeatButton_guxcqb" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[972,183][1095,305]">
+          <node text="" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[999,183][1068,253]" />
+          <node text="分享" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[995,253][1072,305]" />
+        </node>
+        <node resource-id="htl_hoteldetail_navBar_FeatButton_guxcqb" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1125,183][1248,305]">
+          <node text="󱅊" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1152,183][1221,253]" />
+          <node text="购物车" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1128,253][1244,305]" />
+        </node>
+        <node class="android.widget.FrameLayout" package="ctrip.android.view" checked="false" clickable="true" enabled="true" scrollable="false" selected="false" bounds="[1257,161][1423,327]">
+          <node class="android.widget.FrameLayout" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1257,161][1423,327]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1303,181][1377,307]">
+              <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1303,181][1377,256]" />
+              <node text="更多" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[1303,256][1377,307]" />
+            </node>
+          </node>
+        </node>
+      </node>
+    </node>
+    <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[61,2728][215,2932]">
+      <node resource-id="htl_hoteldetail_bottomBar_BottomBar_brkfgv" class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[61,2728][215,2932]">
+        <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[61,2728][215,2883]" />
+        <node class="android.widget.ImageView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[92,2759][184,2852]" />
+        <node class="android.view.ViewGroup" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[65,2863][212,2932]" />
+        <node text="问酒店" class="android.widget.TextView" package="ctrip.android.view" checked="false" clickable="false" enabled="true" scrollable="false" selected="false" bounds="[85,2873][189,2920]" />
+      </node>
+    </node>
+  </node>
+</hierarchy>

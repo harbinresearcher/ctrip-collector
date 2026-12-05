@@ -14,9 +14,13 @@ from sight_snapshot import APP, unique_value, visible_words
 
 SOURCE = 'android_shopping_detail_snapshot'
 HERO = 'shopPOI_headPictureModule_exp'
+ALBUM = 'shopPOI_headPictureModule_morePicExp'
+BRAND = 'shopPOI_brandEnterExp'
 RATING = 'shopPOI_moreReviewsExp'
 BASIC = 'shopPOI_moreBasicInfoExp'
 MAP = 'shopPOI_mapExp'
+REVIEW_MODULE = 'shopPOI_CommentModuleExp'
+REVIEW_WRITING = 'shopPOI_CommentWritingExp'
 COUPONS = 'C_GO_POI_module_exposure'
 COUPON_ACTIONS = {'免费领取', '立即购买', '立即抢购', '立即领取'}
 COUPON_CLAIMS = re.compile(r'已领(?:[0-9]{1,9}(?:\.[0-9]{1,2})?|[0-9]{1,3}(?:,[0-9]{3}){1,3})[万千wW]?\+?')
@@ -28,7 +32,7 @@ def marked_child(parent, marker):
     return unique_value(node for node in parent if node.get('package') == APP and node.get('resource-id') == marker)
 
 
-def coupon_node_visible(node, container):
+def visible_within(node, container):
     left, top, right, bottom = bounds(node)
     x1, y1, x2, y2 = bounds(container)
     return (node.get('package') == APP and node.get('visible-to-user') != 'false'
@@ -36,12 +40,12 @@ def coupon_node_visible(node, container):
 
 
 def coupon_preview(section, row, actions, title):
-    if not coupon_node_visible(row, section) or not coupon_node_visible(actions, row):
+    if not visible_within(row, section) or not visible_within(actions, row):
         return None
-    action_words = [text(node) for node in actions if coupon_node_visible(node, actions)]
+    action_words = [text(node) for node in actions if visible_within(node, actions)]
     controls = [word for word in action_words if word in COUPON_ACTIONS]
-    descriptions = [[text(node) for node in branch if coupon_node_visible(node, branch)]
-                    for branch in row if branch is not actions and coupon_node_visible(branch, row)]
+    descriptions = [[text(node) for node in branch if visible_within(node, branch)]
+                    for branch in row if branch is not actions and visible_within(branch, row)]
     title_columns = [words for words in descriptions if words.count(title) == 1]
     if len(controls) != 1 or len(title_columns) != 1:
         return None
@@ -63,18 +67,18 @@ def coupon_fields(content):
         return result
     section = sections[0]
     header = None
-    if coupon_node_visible(section, content):
+    if visible_within(section, content):
         header = unique_value(node for node in section
-                              if coupon_node_visible(node, section) and text(node) == '优惠卡券')
+                              if visible_within(node, section) and text(node) == '优惠卡券')
     if header is not None:
         _, top, _, bottom = bounds(header)
-        same_line = [node for node in section if coupon_node_visible(node, section)
+        same_line = [node for node in section if visible_within(node, section)
                      and (area := bounds(node))[1] < bottom and top < area[3]]
         if count := unique_value(match[1] for node in same_line
                                  if (match := re.fullmatch(r'[（(]([0-9]{1,9})[）)]', text(node)))):
             result['coupon_count_display'] = int(count)
         result['more_coupons_visible'] = any(
-            text(node) == '更多优惠券' and coupon_node_visible(node, branch)
+            text(node) == '更多优惠券' and visible_within(node, branch)
             for branch in same_line for node in app_nodes(branch)
         )
     parents = {child: parent for parent in app_nodes(section) for child in parent}
@@ -93,11 +97,44 @@ def coupon_fields(content):
         title = labels[0]
         titles.append(title)
         if (header is not None and parents.get(row) is section and row not in preview_rows
-                and coupon_node_visible(control, actions) and (preview := coupon_preview(section, row, actions, title))):
+                and visible_within(control, actions) and (preview := coupon_preview(section, row, actions, title))):
             result['coupon_previews'].append(preview)
             preview_rows.add(row)
     result['offers'] = list(dict.fromkeys(titles))
     return result
+
+
+def entry_labels(result, field, expected, parent, container):
+    label = unique_value(text(node) for node in parent if node.get('class') == 'android.widget.TextView'
+                         and text(node) == expected and visible_within(node, container))
+    if label is not None:
+        result[field] = label
+
+
+def shopping_entry_fields(content, header, hero):
+    fields = {}
+    album = marked_child(content, ALBUM)
+    if album is not None and visible_within(album, hero):
+        entry_labels(fields, 'album_entry_label', '相册', album, album)
+
+    brand = marked_child(header, BRAND)
+    if brand is not None and visible_within(brand, header) and any(
+            node.get('class') == 'android.widget.ImageView' and visible_within(node, branch)
+            for branch in brand if visible_within(branch, brand) for node in branch):
+        fields['brand_entry_marker_visible'] = True
+
+    sections = [(section, marker) for section in content if visible_within(section, content)
+                and (marker := marked_child(section, REVIEW_MODULE)) is not None
+                and visible_within(marker, section)]
+    # The App's review module label is separate from the review-entry count in the header.
+    if len(sections) == 1:
+        section, marker = sections[0]
+        entry_labels(fields, 'review_module_status_display', '暂无点评', section, marker)
+        writing = marked_child(section, REVIEW_WRITING)
+        if writing is not None and visible_within(writing, marker):
+            entry_labels(fields, 'review_write_entry_label', '写点评', writing, writing)
+            entry_labels(fields, 'review_invitation_display', '快来发表第一条评论～', writing, writing)
+    return fields
 
 
 def parse_shopping_detail(xml, expected_name):
@@ -121,10 +158,10 @@ def parse_shopping_detail(xml, expected_name):
         headers = [node for node in app_nodes(content) if marked_child(node, BASIC) is not None
                    and (marked_child(node, RATING) is not None or marked_child(node, MAP) is not None)]
         if len(headers) == 1 and parents.get(headers[0]) is not None:
-            candidates.append((content, headers[0]))
+            candidates.append((content, headers[0], markers[0]))
     if len(candidates) != 1:
         raise ValueError('请打开购物对象的详情顶部')
-    content, header = candidates[0]
+    content, header, hero = candidates[0]
     direct = [text(node) for node in header if node.get('package') == APP and text(node)
               and any(char.isalnum() for char in text(node))]
     if not expected_name or not direct or direct[0] != expected_name:
@@ -136,6 +173,7 @@ def parse_shopping_detail(xml, expected_name):
               'status': 'partial', 'complete': False, 'category_labels': [],
               'badges': []}
     result.update(coupon_fields(content))
+    result.update(shopping_entry_fields(content, header, hero))
     if english := unique_value(s for s in direct[1:] if re.fullmatch(r'[A-Za-z][A-Za-z0-9 .&()/+’\x27-]{2,100}', s)):
         result['english_name'] = english
     if tagline := unique_value(s.lstrip('·• ').strip() for s in direct[1:] if s.startswith(('· ', '• '))):

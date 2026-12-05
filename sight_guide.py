@@ -7,12 +7,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from sight_snapshot import APP, unique_value
+from core import bounds
+from sight_snapshot import APP, inside_detail, unique_value
 
 
 SECTION = 'gs_sightmoredetail_view_'
 PERIOD = re.compile(r'全年|[0-9]{1,2}月[0-9]{1,2}日.*[0-9]{1,2}月[0-9]{1,2}日')
 HOURS = re.compile(r'\d{1,2}:\d{2}\s*[-–—~至]\s*\d{1,2}:\d{2}')
+TEMPERATURE = re.compile(r'[-−]?\d{1,2}\s*/\s*[-−]?\d{1,2}\s*℃')
 
 
 def app_nodes(branch):
@@ -41,6 +43,46 @@ def section_nodes(guide, parents, name):
     return nodes
 
 
+def weather_before_opening(parents, navigation, anchor):
+    if anchor is None or not any(
+            text(node) == '天气' and inside_detail(node, branch)
+            for branch in parents[navigation] if bounds(branch) == bounds(navigation)
+            for node in app_nodes(branch)):
+        return []
+    content = parents[anchor]
+    if parents.get(content) is None or parents[content].get('class') != 'android.widget.ScrollView':
+        return []
+    panels = []
+    for branch in list(content)[:list(content).index(anchor)]:
+        if not inside_detail(branch, content):
+            continue
+        rows = []
+        for day, icon, amount in zip(branch, list(branch)[1:], list(branch)[2:]):
+            if (text(day) in {'今天', '明天', '后天'} and icon.get('class') == 'android.widget.ImageView'
+                    and TEMPERATURE.fullmatch(text(amount))
+                    and all(inside_detail(node, branch) for node in (day, icon, amount))):
+                rows.append({'day_label': text(day), 'temperature_text': text(amount)})
+        if rows and len(rows) == len({row['day_label'] for row in rows}):
+            panels.append(rows)
+    return panels[0] if len(panels) == 1 else []
+
+
+def opening_controls(opening, anchor):
+    if anchor is None:
+        return [], []
+    options = [text(node) for node in opening if text(node) in {'列表', '日历'} and inside_detail(node, anchor)]
+    feedback = []
+    for marker, label in (('gs_spotdetail_view_timecorrect', '时间正确'),
+                          ('gs_spotdetail_view_timeincorrect', '时间有误')):
+        labels = [text(child) for node in opening if node.get('resource-id') == marker
+                  and inside_detail(node, anchor) for child in node if inside_detail(child, node)
+                  and re.fullmatch(rf'{label}(?:[（(]\d{{1,8}}人[）)])?', text(child))]
+        if len(labels) == 1:
+            count = re.search(r'\d+', labels[0])
+            feedback.append({'label': label, 'displayed_count': int(count[0]) if count else None})
+    return options if len(options) == 2 and len(set(options)) == 2 else [], feedback
+
+
 def parse_sight_guide(xml, expected_name):
     root = ET.fromstring(xml)
     parents = {child: node for node in root.iter() for child in node}
@@ -63,6 +105,9 @@ def parse_sight_guide(xml, expected_name):
 
     guide = parents[navigation[0]]
     opening = section_nodes(guide, parents, 'opentime')
+    opening_anchor = opening[0] if opening else None
+    weather = weather_before_opening(parents, navigation[0], opening_anchor)
+    view_options, opening_feedback = opening_controls(opening, opening_anchor)
     ticket = section_nodes(guide, parents, 'ticket')
     open_words = list(dict.fromkeys(text(node) for node in opening if text(node)))
     ticket_words = list(dict.fromkeys(text(node) for node in ticket if text(node)))
@@ -81,7 +126,7 @@ def parse_sight_guide(xml, expected_name):
     notes = [word for word in open_words if '公示' in word or '当地时间' in word]
     prices = [word for word in ticket_words if re.fullmatch(r'门票\s*[¥￥]\s*[0-9]+(?:\.[0-9]{1,2})?\s*起?', word)]
     booking_notes = [word for word in ticket_words if word.startswith(('补充说明：', '补充说明:'))]
-    if not any((duration, status, periods, other_hours, notes, prices, booking_notes)):
+    if not any((duration, status, periods, other_hours, notes, prices, booking_notes, weather)):
         raise ValueError('当前屏未读到开放时间或门票信息，请滚到「必看指南」上方再试')
     return {
         'name': expected_name, 'source_method': 'android_sight_guide_snapshot',
@@ -89,6 +134,7 @@ def parse_sight_guide(xml, expected_name):
         'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(),
         'visit_duration_text': duration, 'opening_status_text': status, 'opening_periods': periods,
         'other_opening_hours_texts': other_hours, 'opening_notes': notes,
+        'weather_display': weather, 'opening_view_options': view_options, 'opening_feedback': opening_feedback,
         'ticket_price_texts': prices, 'booking_notes': booking_notes,
         'limitations': ['仅记录当前屏的 App 展示；未读预约库存和其他日期详情。',
                         '今日、明日等保留原文；票价与开放状态以采集时的页面展示为准。'],

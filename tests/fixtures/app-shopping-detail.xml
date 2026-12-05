@@ -106,6 +106,7 @@
         </node>
       </node>
       <node class="android.view.ViewGroup" package="ctrip.android.view" bounds="[0,1615][1080,1913]">
+        <node resource-id="shopPOI_CommentModuleExp" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="shopPOI_CommentModuleExp" bounds="[0,1638][1080,1913]" />
         <node text="暂无点评" class="android.widget.TextView" package="ctrip.android.view" bounds="[35,1675][243,1745]" />
         <node resource-id="shopPOI_CommentWritingExp" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="shopPOI_CommentWritingExp" bounds="[35,1783][1045,1875]">
           <node text="快来发表第一条评论～" class="android.widget.TextView" package="ctrip.android.view" bounds="[35,1803][415,1855]" />

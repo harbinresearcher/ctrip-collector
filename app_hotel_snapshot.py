@@ -16,6 +16,8 @@ SOURCE = 'android_hotel_detail_snapshot'
 DETAIL_PREFIX = 'htl_hoteldetail_rootNode_DetailPage_'
 ROOM_PREFIX = 'htl_x_dtl_rmlist_mbRmCard_exposure'
 OFFER_PREFIX = 'htl_x_dtl_rmlist_rmCard_promotionBt_exposure'
+SALE_CARD = 'htl_hoteldetail_roomList_SaleRoomList_item_kwfgls'
+SALE_TERMS = 'htl_hoteldetail_roomList_SaleRoomList_item_cupjrz'
 ROOM_KEYS = ('title', 'bed_text', 'area_text', 'occupancy_text', 'floor_text')
 
 
@@ -108,7 +110,73 @@ def room_filters(detail, parents):
     return rows
 
 
-def room_cards(root):
+def room_sale_package(card, root, parents):
+    row = parents.get(parents.get(card))
+    rows = parents.get(row)
+    viewport = parents.get(rows)
+    if viewport is None or viewport.get('class') != 'android.widget.ScrollView':
+        return None
+    siblings = list(rows)
+    following = siblings[siblings.index(row) + 1:]
+    if not following or not visible_child(card, row):
+        return None
+    wrapper = following[0]
+    sale = one(node for node in wrapper if node.get('resource-id') == SALE_CARD and visible_child(node, wrapper))
+    if sale is None or not visible_child(sale, viewport):
+        return None
+    left, top, right, bottom = bounds(sale)
+    room_left, room_top, room_right, room_bottom = bounds(card)
+    if (left, right) != (room_left, room_right) or not 0 <= top - room_bottom <= (room_bottom - room_top) // 10:
+        return None
+    if bottom >= bounds(viewport)[3] or any(
+            max(left, x1) < min(right, x2) and max(room_top, y1) < min(bottom, y2)
+            for branch in root if viewport not in branch.iter() and branch.get('visible-to-user') != 'false'
+            for x1, y1, x2, y2 in (bounds(branch),)):
+        return None
+    body = one(node for node in sale if visible_child(node, sale)
+               and any(child.get('resource-id') == SALE_TERMS for child in node))
+    if body is None or not len(body) or not visible_child(body[0], body):
+        return None
+    title = one(label for branch in body[0] if visible_child(branch, body[0])
+                for label in visible_entry_labels(branch))
+    terms_anchor = one(node for node in body if node.get('resource-id') == SALE_TERMS and visible_child(node, body))
+    if not title or terms_anchor is None:
+        return None
+    terms = [label for branch in body if visible_child(branch, terms_anchor)
+             for label in visible_entry_labels(branch) if re.search(r'早餐|门票|取消|退改', label)]
+    benefits = []
+    for branch in body:
+        if not visible_child(branch, body):
+            continue
+        children = list(branch)
+        for icon, description, count in zip(children, children[1:], children[2:]):
+            if (icon.get('class') == 'android.widget.ImageView'
+                    and all(visible_child(node, branch) for node in (icon, description, count))
+                    and (description_label := description.get('text', '').strip())
+                    and re.fullmatch(r'共\d{1,3}项', (count_label := count.get('text', '').strip()))):
+                benefits.append({'text': description_label, 'count_label': count_label})
+    payment = list(dict.fromkeys(label for branch in body if visible_child(branch, body) for group in branch
+                                if visible_child(group, branch) for label in visible_entry_labels(group)
+                                if label in {'在线付', '立即确认'}))
+    package = {'title': title, 'terms': terms, 'benefits': benefits, 'payment_labels': payment}
+    price_box = one(node for node in body if node.get('resource-id', '').startswith(OFFER_PREFIX)
+                    and visible_child(node, body))
+    if price_box is not None:
+        price_labels = visible_entry_labels(price_box)
+        amounts = [label for label in price_labels if re.fullmatch(r'[¥￥][0-9]+(?:\.[0-9]{1,2})?', label)]
+        if len(amounts) == 2 and comparison_price(price_box, amounts[1]) == amounts[0]:
+            package['comparison_price_display'] = amounts[0]
+            package['price_display'] = amounts[1]
+        elif len(amounts) == 1:
+            package['price_display'] = amounts[0]
+        if label := one(value for value in price_labels if value == '特惠一口价'):
+            package['offer_label_display'] = label
+        if discount := one(value for value in price_labels if re.fullmatch(r'优惠[0-9]+(?:\.[0-9]{1,2})?', value)):
+            package['discount_display'] = discount
+    return package
+
+
+def room_cards(root, parents):
     cards = []
     for card in nodes(root, ROOM_PREFIX):
         image = one(child for child in card if child.get('package') == APP
@@ -150,6 +218,8 @@ def room_cards(root):
             if discount := one(value for value in labels if re.fullmatch(r'优惠[0-9]+(?:\.[0-9]{1,2})?', value)):
                 display['discount_display'] = discount
             record_room_offer(row.setdefault('offer_displays', []), display)
+        if package := room_sale_package(card, root, parents):
+            row['sale_packages'] = [package]
         cards.append(row)
     return cards
 
@@ -236,7 +306,7 @@ def parse_hotel_snapshot(xml, expected_name):
                 if count:
                     report['stay_nights_visible'] = int(count[1])
     report['room_filter_options'] = room_filters(detail, parents)
-    report['room_cards'] = room_cards(detail)
+    report['room_cards'] = room_cards(detail, parents)
     logger.info('手机酒店详情读取完成：%s张房型卡', len(report['room_cards']))
     return report
 
@@ -357,6 +427,10 @@ def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lamb
                     changed = True
             for offer in room.get('offer_displays', []):
                 if record_room_offer(previous.setdefault('offer_displays', []), offer):
+                    changed = True
+            for package in room.get('sale_packages', []):
+                if package not in previous.setdefault('sale_packages', []):
+                    previous['sale_packages'].append(package)
                     changed = True
         report['pages'].append({'captured_at': timestamp, 'raw_hash': digest,
                                 'observed_room_count': len(current_rooms), 'new_room_count': new_count})

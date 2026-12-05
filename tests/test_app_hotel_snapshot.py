@@ -23,6 +23,28 @@ def add_historical_room(xml):
 
 
 class AppHotelSnapshotTests(unittest.TestCase):
+    def test_visible_sale_package_stays_with_the_adjacent_room(self):
+        from app_hotel_snapshot import parse_hotel_snapshot
+
+        root = ET.parse(FIXTURE.with_name('hotel-sale-package.xml')).getroot()
+        result = parse_hotel_snapshot(ET.tostring(root, encoding='unicode'), NAME)
+        twin, king = result['room_cards']
+        self.assertEqual(twin['title'], '锦华高级房-双床')
+        package, = twin['sale_packages']
+        self.assertEqual(package['title'], '连住2晚 享接送服务')
+        self.assertEqual(package['terms'], ['2份早餐', '温泉门票', '订单确认后1小时内免费取消'])
+        self.assertEqual(package['payment_labels'], ['在线付', '立即确认'])
+        self.assertEqual(package['price_display'], '¥489')
+        self.assertEqual(package['comparison_price_display'], '¥526')
+        self.assertEqual([benefit['count_label'] for benefit in package['benefits']], ['共4项', '共5项'])
+        self.assertNotIn('sale_packages', king)
+        self.assertEqual(king['offer_displays'][0]['starting_price_display'], '¥489起')
+
+        sale = next(node for node in root.iter('node')
+                    if node.get('resource-id') == 'htl_hoteldetail_roomList_SaleRoomList_item_kwfgls')
+        sale.set('visible-to-user', 'false')
+        self.assertNotIn('sale_packages', parse_hotel_snapshot(ET.tostring(root, encoding='unicode'), NAME)['room_cards'][0])
+
     def test_reads_historical_hotel_and_room_without_borrowing_starting_price(self):
         with TemporaryDirectory() as folder, patch('workbench_jobs.Adb') as adb:
             device = adb.return_value.__enter__.return_value

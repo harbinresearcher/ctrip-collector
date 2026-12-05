@@ -1072,7 +1072,13 @@ function renderSightGuide(box,result){
   const list=document.createElement('ul');list.className='graph-list';
   const opening=[result.opening_status_text,result.visit_duration_text,...result.opening_periods.map(row=>row.period_text+' · '+row.hours_text),...result.other_opening_hours_texts,...result.opening_notes];
   const booking=[...result.ticket_price_texts,...result.booking_notes];
-  for(const [label,fields] of [['开放时间与游玩建议',opening],['门票与预约信息',booking]]){
+  if(result.opening_view_options?.length)opening.push('查看方式 · '+result.opening_view_options.join('、'));
+  for(const entry of result.opening_feedback||[])opening.push(entry.label+(Number.isInteger(entry.displayed_count)?' '+entry.displayed_count+' 人':''));
+  const sections=[['开放时间与游玩建议',opening],['门票与预约信息',booking]];
+  if(result.weather_display?.length){
+    sections.unshift(['采集时的天气展示',result.weather_display.map(day=>day.day_label+' '+day.temperature_text)]);
+  }
+  for(const [label,fields] of sections){
     const item=document.createElement('li'),heading=document.createElement('strong');heading.textContent=label;item.append(heading);
     const values=fields.filter(Boolean);
     for(const value of (values.length?values:['当前屏未读取到'])){const line=document.createElement('small');line.textContent=value;item.append(line)}
@@ -1294,6 +1300,9 @@ function renderShoppingDetail(box,result){
   line([result.opening_status_display,...[].concat(result.opening_hours_display||[])]);
   line([result.address_display,result.nearby_display]);
   line([result.tagline_display,...(result.badges||[])]);
+  line([result.album_entry_label&&result.album_entry_label+'入口',result.brand_entry_marker_visible&&'品牌入口']);
+  line([result.review_module_status_display&&'点评模块显示「'+result.review_module_status_display+'」',
+        result.review_write_entry_label,result.review_invitation_display]);
   const coupons=result.coupon_previews||[],offers=result.offers||[];
   if(coupons.length||offers.length||Number.isInteger(result.coupon_count_display)||result.more_coupons_visible){
     const heading=document.createElement('h4');
@@ -1341,6 +1350,15 @@ function renderAppHotel(box,result){
     name.textContent=room.title;details.textContent=[room.bed_text,room.area_text,room.occupancy_text,room.floor_text,...(room.features||[])].filter(Boolean).join(' · ');
     row.append(name,details);
     for(const offer of room.offer_displays||[]){const price=document.createElement('small');price.textContent=['房型起价 '+offer.starting_price_display,offer.comparison_price_display&&'展示对照价 '+offer.comparison_price_display,offer.offer_label_display,offer.discount_display].filter(Boolean).join(' · ');row.append(price)}
+    for(const offer of room.sale_packages||[]){
+      const terms=document.createElement('details'),heading=document.createElement('summary');
+      heading.textContent=[offer.title,offer.price_display].filter(Boolean).join(' · ');
+      terms.append(heading);
+      const labels=[...offer.terms,...offer.payment_labels,offer.comparison_price_display&&'展示对照价 '+offer.comparison_price_display,
+                    offer.offer_label_display,offer.discount_display,...offer.benefits.map(item=>item.text+' · '+item.count_label)];
+      for(const label of labels.filter(Boolean)){const line=document.createElement('small');line.textContent=label;terms.append(line)}
+      row.append(terms);
+    }
     list.append(row);
   }
   panel.append(list);box.append(panel);
