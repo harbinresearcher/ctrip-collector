@@ -104,6 +104,29 @@ class MobileReviewContextTests(unittest.TestCase):
                       result['visible_filters'])
         self.assertIsNone(result['selected_filter'])
 
+    def test_latest_seen_after_earlier_reviews_does_not_describe_the_whole_sample(self):
+        base = FIXTURE.read_text('utf-8')
+        root = ET.fromstring(base)
+        control = next(node for node in root.iter('node')
+                       if node.get('resource-id') == 'htl_x_htlcmtlist_tab_tag_exposure'
+                       and any(child.get('text') == '最新' for child in node))
+        control.set('selected', 'true')
+        latest = ET.tostring(root, encoding='unicode')
+        parent = next(node for node in root.iter() if control in node)
+        parent.remove(control)
+        toolbar_out_of_view = ET.tostring(root, encoding='unicode')
+        for frames, expected in (([base, latest], None), ([latest, base], None),
+                                 ([latest, latest], '最新'), ([latest, toolbar_out_of_view], '最新')):
+            with self.subTest(first_confirmed=frames[0] == latest, expected=expected), tempfile.TemporaryDirectory() as folder:
+                device = Mock(**{'snapshot.side_effect': frames})
+                stop = Mock(is_set=lambda: False, wait=lambda _: False)
+                report = collect(device, 'hotel', '测试酒店', folder, max_swipes=1,
+                                 object_id='123', stop=stop)
+                context = report['sampling_context']
+                self.assertEqual(report['sample_csv_count'], 1)
+                self.assertEqual(context['sort_order'], expected)
+                self.assertIn('最新', [observation['sort_order'] for observation in context['observations']])
+
     def test_sight_report_uses_the_original_rounded_filter_label(self):
         path = FIXTURE.parent / 'ctrip-comments2.xml'
         root = ET.parse(path).getroot()

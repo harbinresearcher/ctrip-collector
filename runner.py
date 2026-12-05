@@ -567,6 +567,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     contexts = []
     seen_contexts = set()
     selected_filter = sort_order = rejected_context = None
+    sampled_review_screen = False
     selection_confirmed = True
     visible_counts = set()
     first_screen_xml = None
@@ -656,7 +657,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 error = '检测到点评筛选发生切换，已停止，避免将不同筛选结果混入同一次采集。'
                 rejected_context = context
                 break
-            selected_filter, sort_order = new_filter or selected_filter, new_sort or sort_order
+            selected_filter = new_filter or selected_filter
             if context['visible_filters'] or context['latest_control_visible'] or context.get('shopping_review_overview'):
                 signature_context = json.dumps(context, ensure_ascii=False, sort_keys=True)
                 if signature_context not in seen_contexts and len(contexts) < 30:
@@ -665,6 +666,13 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             rows = parse_reviews(review_xml, kind, **({'locate_expansion': True} if expand_reviews else {}),
                                  **({'locate_media': True} if thumbnails else {}),
                                  **({'locate_date': True} if track_review_motion else {}))
+            if rows:
+                if not sampled_review_screen:
+                    sort_order = new_sort
+                elif context['latest_control_visible'] and new_sort != sort_order:
+                    # A later visible control cannot establish the order of earlier reviews.
+                    sort_order = None
+                sampled_review_screen = True
             moved_forward = False
             if track_review_motion:
                 viewport = tuple(bounds(next(root.iter('node'))))
