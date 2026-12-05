@@ -11,7 +11,7 @@ from sight_snapshot import capture_sight_snapshot
 from sight_guide import capture_sight_guide
 from sight_ai import capture_sight_ai
 from sight_photo_gallery import capture_sight_photo_gallery
-from sight_review_replay import replay_sight_reviews
+from sight_review_replay import APP_REPLAY_KINDS, replay_app_reviews, replay_sight_reviews
 from app_city_discovery import capture_city_recommendations
 from app_hotel_snapshot import capture_hotel_snapshot
 from app_hotel_list import capture_hotel_list
@@ -79,6 +79,14 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
         return page_fields_job
     if mode == 'sight_review_replay':
         return lambda stop, emit: replay_sight_reviews(output, stop, emit)
+    if mode == 'app_review_replay':
+        kinds = request.get('review_kinds', list(APP_REPLAY_KINDS))
+        if (not isinstance(kinds, list) or not 1 <= len(kinds) <= len(APP_REPLAY_KINDS)
+                or any(not isinstance(kind, str) or kind not in APP_REPLAY_KINDS for kind in kinds)
+                or len(set(kinds)) != len(kinds)):
+            raise ValueError('请选择要重读的点评类型，每种类型只选一次')
+        selected = tuple(kind for kind in APP_REPLAY_KINDS if kind in kinds)
+        return lambda stop, emit: replay_app_reviews(output, stop, emit, kinds=selected)
     if mode == 'ai_replay':
         folder = Path(output).resolve()
 

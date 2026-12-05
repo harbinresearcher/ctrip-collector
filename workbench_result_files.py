@@ -106,14 +106,24 @@ def open_sight_photo_gallery(output, snapshot, run_id):
 
 
 def open_sight_replay_csv(output, snapshot, replay_id):
+    return _open_review_replay_csv(output, snapshot, replay_id, 'sight-review-replay',
+                                   'android_sight_review_evidence_replay')
+
+
+def open_app_replay_csv(output, snapshot, replay_id):
+    return _open_review_replay_csv(output, snapshot, replay_id, 'app-review-replay',
+                                   'android_review_evidence_replay')
+
+
+def _open_review_replay_csv(output, snapshot, replay_id, stem, source_method):
     result = snapshot.get('result')
     if (snapshot.get('status') not in {'finished', 'cancelled'} or not isinstance(result, dict)
-            or result.get('source_method') != 'android_sight_review_evidence_replay'
+            or result.get('source_method') != source_method
             or not isinstance(replay_id, str) or not re.fullmatch(r'[a-f0-9]{32}', replay_id)
             or result.get('replay_id') != replay_id):
         raise LookupError('这份离线重读结果不可用')
     root = Path(output).resolve()
-    path = root / f'sight-review-replay-{replay_id}.csv'
+    path = root / f'{stem}-{replay_id}.csv'
     if result.get('csv') != str(path):
         raise LookupError('这份离线重读 CSV 不可用')
     return open_output_file(root, path)

@@ -26,7 +26,7 @@ from mobile_observations import read_observations
 from mobile_review_recovery import open_saved_review_sample, saved_review_runs
 from workbench_result_files import (open_hotel_report, open_task_csv, open_review_thumbnails,
                                     open_restaurant_review_gallery, open_sight_gallery, open_sight_photo_gallery, open_sight_replay_csv,
-                                    open_output_file)
+                                    open_app_replay_csv, open_output_file)
 from hotel_review_bundle import open_hotel_review_bundle
 
 
@@ -269,13 +269,23 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.reply(200, {'runs': saved_review_runs(output)})
                 except sqlite3.Error:
                     self.reply(500, {'error': '无法读取本地点评任务'})
-            elif urlsplit(self.path).path in {'/api/saved-review-sample', '/api/sight-review-replay'}:
+            elif urlsplit(self.path).path in {'/api/saved-review-sample', '/api/sight-review-replay',
+                                             '/api/app-review-replay'}:
                 parsed = urlsplit(self.path)
-                run_id = parse_qs(parsed.query).get('run', [''])[0]
-                replay = parsed.path == '/api/sight-review-replay'
+                query = parse_qs(parsed.query, keep_blank_values=parsed.path == '/api/app-review-replay')
+                runs = query.get('run', [''])
+                run_id = runs[0]
+                replay = parsed.path != '/api/saved-review-sample'
+                stem = parsed.path.rsplit('/', 1)[1] if replay else 'review-sample'
                 try:
-                    stream = (open_sight_replay_csv(output, manager.snapshot(), run_id) if replay
-                              else open_saved_review_sample(output, run_id))
+                    if parsed.path == '/api/app-review-replay':
+                        if set(query) != {'run'} or len(runs) != 1:
+                            raise ValueError('请选择一份离线重读结果')
+                        stream = open_app_replay_csv(output, manager.snapshot(), run_id)
+                    elif replay:
+                        stream = open_sight_replay_csv(output, manager.snapshot(), run_id)
+                    else:
+                        stream = open_saved_review_sample(output, run_id)
                 except (ValueError, LookupError, FileNotFoundError) as exc:
                     self.reply(404, {'error': str(exc)})
                     return
@@ -287,7 +297,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     stream.seek(0)
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/octet-stream')
-                    name = f'sight-review-replay-{run_id}.csv' if replay else f'review-sample-{run_id}.csv'
+                    name = f'{stem}-{run_id}.csv'
                     self.send_header('Content-Disposition', f'attachment; filename="{name}"')
                     self.send_header('Content-Length', str(size))
                     self.send_header('Cache-Control', 'no-store')
