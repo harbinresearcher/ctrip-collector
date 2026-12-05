@@ -8,10 +8,16 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
+from core import bounds
+
 logger = logging.getLogger(__name__)
 APP = 'ctrip.android.view'
 BOOKING = {'可订今日', '可订明日', '有条件退', '不可退', '随时退', '无需取票'}
 TICKET_BADGES = {'好评最多', '销量最高'}
+MODERN_TABS = {'预订', '点评/笔记', '周边'}
+TOUR_MARKERS = {'ctrip_dsthome_tktgs_card_card_expo', 'pkg_list_pkgexpos'}
+TOUR_TYPE = re.compile(r'[一二三四五六七八九十两多0-9]+日游')
+TOUR_BADGES = {'上门接送', '无购物', '无自费'}
 
 
 def visible_words(node):
@@ -24,7 +30,30 @@ def unique_value(values):
     return unique[0] if len(unique) == 1 else None
 
 
-def ticket_cards(nodes, parents):
+def ticket_title(card, parents, *, modern):
+    arrows = [node for node in card.iter('node') if node.get('package') == APP
+              and node.get('resource-id', '').endswith('-标题箭头')]
+    if len(arrows) == 1:
+        row = parents[arrows[0]]
+        if modern:
+            return unique_value(text for node, text in bounded_labels(row) if node in row)
+        return unique_value(child.get('text', '').strip() for child in row
+                            if child.get('package') == APP and child.get('text', '').strip()
+                            and any(char.isalnum() for char in child.get('text', '')))
+    if not modern or arrows:
+        return None
+    # Modern ticket titles are text siblings aligned with the ticket-content marker.
+    titles = []
+    for marker in card.iter('node'):
+        if marker.get('resource-id') == 'ctrip_ticketcardcontent_expo' and inside_detail(marker, card):
+            row = parents[marker]
+            titles.extend(text for node, text in bounded_labels(row)
+                          if node in row and node.get('class') == 'android.widget.TextView'
+                          and bounds(node) == bounds(marker))
+    return unique_value(titles)
+
+
+def ticket_cards(nodes, parents, *, modern=False):
     logger.info('开始提取景点页面可见票品卡片')
     cards = []
     seen = set()
@@ -33,19 +62,19 @@ def ticket_cards(nodes, parents):
             continue
         button = parents.get(action)
         card = parents.get(button)
-        if card is None or button.get('package') != APP or card.get('package') != APP or card in seen:
+        if card is None or button.get('package') != APP or card.get('package') != APP:
+            continue
+        # The title and action belong to the smallest card. Never borrow a price from its neighbours.
+        title = ticket_title(card, parents, modern=modern)
+        if modern and not title:
+            # This layout groups the price and action inside a separate child of the ticket.
+            body = parents.get(card)
+            if visible_detail_node(body):
+                card = body
+                title = ticket_title(card, parents, modern=True)
+        if not title or card in seen or (modern and not inside_detail(action, card)):
             continue
         seen.add(card)
-        # The title and action belong to the smallest card. Never borrow a price from its neighbours.
-        arrows = [node for node in card.iter('node') if node.get('package') == APP
-                  and node.get('resource-id', '').endswith('-标题箭头')]
-        if len(arrows) != 1:
-            continue
-        title = unique_value(child.get('text', '').strip() for child in parents[arrows[0]]
-                             if child.get('package') == APP and (child.get('text', '').strip())
-                             and any(char.isalnum() for char in child.get('text', '')))
-        if not title:
-            continue
         prices = []
         for price in card.iter('node'):
             price_id = price.get('resource-id', '')
@@ -53,17 +82,18 @@ def ticket_cards(nodes, parents):
             if price.get('package') != APP or not price_id.endswith('-price') or not re.fullmatch(r'[0-9]+(?:\.[0-9]{1,2})?', value):
                 continue
             container = parents.get(price)
-            if container is None or container.get('package') != APP:
+            if container is None or container.get('package') != APP or (modern and not inside_detail(price, card)):
                 continue
             parts = {child.get('resource-id', ''): child.get('text', '').strip()
-                     for child in container if child.get('package') == APP}
+                     for child in container if child.get('package') == APP
+                     and (not modern or inside_detail(child, card))}
             if 'shelf_card_price_container' not in parts:
                 continue
             base = price_id.removesuffix('-price')
             currency, suffix = parts.get(base + '-currency'), parts.get(base + '-price-suffix', '')
             if currency in ('¥', '￥') and suffix in ('', '起'):
                 prices.append(currency + value + suffix)
-        words = visible_words(card)
+        words = [text for _, text in bounded_labels(card)] if modern else visible_words(card)
         cards.append({'title': title, 'display_price': unique_value(prices),
                       'booking_conditions': list(dict.fromkeys(text for text in words if text in BOOKING)),
                       'badges': list(dict.fromkeys(text for text in words if text in TICKET_BADGES)),
@@ -124,6 +154,95 @@ def visible_detail_node(node):
             and node.get('visible-to-user') != 'false' and node.get('enabled') != 'false')
 
 
+def inside_detail(node, container):
+    if not visible_detail_node(node) or container is None:
+        return False
+    left, top, right, bottom = bounds(container)
+    x1, y1, x2, y2 = bounds(node)
+    return left <= x1 < x2 <= right and top <= y1 < y2 <= bottom
+
+
+def bounded_labels(container):
+    return [(node, text) for node in container.iter('node') if inside_detail(node, container)
+            and (text := node.get('text', '').strip()) and any(char.isalnum() for char in text)]
+
+
+def has_modern_detail_tabs(nodes, parents, title_node, window):
+    if not inside_detail(title_node, window):
+        return False
+    for reviews_tab in nodes:
+        if reviews_tab.get('content-desc') != '点评/笔记' or not inside_detail(reviews_tab, window):
+            continue
+        group = parents.get(reviews_tab)
+        if not inside_detail(group, window):
+            continue
+        tabs = [label for child in group if child.get('clickable') == 'true'
+                and inside_detail(child, group) and (label := child.get('content-desc')) in MODERN_TABS
+                and [text for _, text in bounded_labels(child)] == [label]]
+        if len(tabs) == len(MODERN_TABS) and set(tabs) == MODERN_TABS:
+            return True
+    return False
+
+
+def modern_tour_cards(nodes, window):
+    cards = []
+    for card in nodes:
+        if card.get('resource-id') not in TOUR_MARKERS or not inside_detail(card, window):
+            continue
+        labels = bounded_labels(card)
+        title = unique_value(text for node, text in labels if node in card
+                             and node.get('class') == 'android.widget.TextView'
+                             and not re.match(r'^(?:月销|已售)\s*\d', text))
+        if not title:
+            continue
+        # The generic shelf marker is reused by hotel cards. Require a visible tour type.
+        category = unique_value(text for _, text in labels if TOUR_TYPE.fullmatch(text))
+        if category is None and card.get('resource-id') == 'pkg_list_pkgexpos':
+            match = TOUR_TYPE.search(title)
+            category = match.group() if match else None
+        if category is None:
+            continue
+        # When the bottom of the card cuts through a label, leave that value unknown.
+        fully_above_edge = [text for node, text in labels if bounds(node)[3] < bounds(card)[3]]
+        cards.append({
+            'title': title,
+            'category': category,
+            'booking_conditions': list(dict.fromkeys(text for _, text in labels
+                                                     if text in BOOKING or text == '立即确认')),
+            'badges': list(dict.fromkeys(text for _, text in labels
+                                        if text in TOUR_BADGES or re.fullmatch(r'\d+份起订', text))),
+            'display_price': unique_value(text for text in fully_above_edge
+                                          if re.fullmatch(r'[¥￥]\d+(?:\.\d{1,2})?\s*起', text)),
+            'sold_label': unique_value(text for text in fully_above_edge
+                                       if re.fullmatch(r'(?:月销|已售)\s*\d+(?:\.\d+)?[万千]?\+?', text)),
+        })
+    return cards
+
+
+def modern_booking_fields(nodes, parents, title_node, window):
+    header = parents[title_node]
+    header_labels = {}
+    for resource, field in (('c_spotdetail_openstatus_view', 'opening_texts'),
+                            ('c_spotdetail_price_view', 'admission_texts')):
+        sections = [node for node in header.iter('node')
+                    if node.get('resource-id') == resource and inside_detail(node, header)]
+        header_labels[field] = [text for _, text in bounded_labels(sections[0])] if len(sections) == 1 else []
+    filters = []
+    for marker in nodes:
+        if marker.get('resource-id') != 'tkt_sightdetail_quick_fl_view_sight_detail':
+            continue
+        row = parents.get(marker)
+        if inside_detail(row, window) and inside_detail(marker, row):
+            filters.extend(text for node, text in bounded_labels(row) if bounds(node) == bounds(marker))
+    return {
+        'layout': 'booking_review_nearby',
+        **header_labels,
+        'price_texts': [text for text in header_labels['admission_texts'] if re.match(r'^门票[¥￥]\d', text)],
+        'booking_filters': list(dict.fromkeys(filters)),
+        'shelf_tour_cards': modern_tour_cards(nodes, window),
+    }
+
+
 def sight_detail_without_reviews(xml, expected_name):
     if not isinstance(expected_name, str) or not (name := expected_name.strip()):
         return None
@@ -182,7 +301,11 @@ def parse_sight_snapshot(xml, expected_name):
     names = [node.get('text', '').strip() for node in title_node
              if node.get('package') == APP and node.get('text', '').strip()] if title_node is not None else []
     valid_name = names == [expected_name] if titles else expected_name in texts
-    if not expected_name or not valid_name or not {'点评/笔记', '须知', '预订'}.issubset(texts):
+    window = root.find('node')
+    modern = has_modern_detail_tabs(nodes, parents, title_node, window)
+    if modern:
+        valid_name = [text for node, text in bounded_labels(title_node) if node in title_node] == [expected_name]
+    if not expected_name or not valid_name or (not modern and not {'点评/笔记', '须知', '预订'}.issubset(texts)):
         raise ValueError('景点名称或详情页标识不匹配')
     logger.info('景点详情核对完成')
     # /* ===== 步骤2：提取展示字段；数据源：当前一屏；操作：1) 保留相对日期原文 2) 明示入口未展开 ===== */
@@ -200,7 +323,9 @@ def parse_sight_snapshot(xml, expected_name):
               'limitations': ['仅当前屏幕；不代表所有票种、日期或库存。', '明日等相对日期依赖原始采集时间，不自动换算。']}
     if title_node is not None:
         result.update(sight_header(nodes, parents, title_node))
-    result['ticket_cards'] = ticket_cards(nodes, parents)
+    result['ticket_cards'] = ticket_cards(nodes, parents, modern=modern)
+    if modern:
+        result.update(modern_booking_fields(nodes, parents, title_node, window))
     logger.info('景点展示字段提取完成')
     return result
 

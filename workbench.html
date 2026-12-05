@@ -1075,14 +1075,21 @@ function renderSightSnapshot(box,result){
   const title=document.createElement('h3');title.textContent=result.name;card.append(title);
   const rating=result.review_display;
   const details=[rating&&rating.score_text+rating.scale_text+' · '+rating.count_text,result.address_text,
-                 result.parent_sight_name&&'所属景区：'+result.parent_sight_name,...(result.ranking_labels||[])].filter(Boolean);
-  for(const text of details){const line=document.createElement('p');line.className='hint';line.textContent=text;card.append(line)}
-  const notice=document.createElement('p');notice.className='hint';notice.textContent='当前屏幕 · '+result.ticket_cards.length+' 个可辨认票品。价格和可订日期是采集时页面展示。';card.append(notice);
+                 result.parent_sight_name&&'所属景区：'+result.parent_sight_name,...(result.ranking_labels||[]),
+                 ...(result.opening_texts||[]),...(result.price_texts||[]),...(result.admission_texts||[])].filter(Boolean);
+  for(const text of new Set(details)){const line=document.createElement('p');line.className='hint';line.textContent=text;card.append(line)}
+  if(result.booking_filters?.length){
+    const filters=document.createElement('p');filters.className='hint';
+    filters.textContent='可见预订筛选 · '+result.booking_filters.join(' · ');card.append(filters);
+  }
+  const tours=result.shelf_tour_cards||[];
+  const notice=document.createElement('p');notice.className='hint';
+  notice.textContent='当前屏 · '+result.ticket_cards.length+' 个可辨认票品'+(tours.length?' · '+tours.length+' 个游览产品':'')+'。价格和可订日期是页面当时的展示。';card.append(notice);
   const list=document.createElement('ul');list.className='graph-list';
-  for(const ticket of result.ticket_cards){
+  for(const ticket of [...result.ticket_cards,...tours]){
     const row=document.createElement('li'),name=document.createElement('strong'),metadata=document.createElement('small');
     name.textContent=ticket.title+' · '+(ticket.display_price||'卡片未识别出价格');
-    metadata.textContent=[...(ticket.booking_conditions||[]),...(ticket.badges||[]),ticket.sold_label].filter(Boolean).join(' · ');
+    metadata.textContent=[ticket.category,...(ticket.booking_conditions||[]),...(ticket.badges||[]),ticket.sold_label].filter(Boolean).join(' · ');
     row.append(name,metadata);list.append(row);
   }
   card.append(list);box.append(card);

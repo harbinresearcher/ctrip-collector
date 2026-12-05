@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from sight_review_navigation import detail_review_entry, review_notes_tab, text
+from sight_review_navigation import DetailAddressMismatch, detail_review_entry, review_notes_tab, text
 
 logger = logging.getLogger(__name__)
 FIXTURE = Path(__file__).parent / 'fixtures' / 'sight-detail-notes-street-only.xml'
@@ -29,6 +29,25 @@ class NotesNoAddressTests(unittest.TestCase):
         logger.info('开始名称唯一性测试')
         self.assertIsNone(review_notes_tab(self.root, '长白山景区', '抚松'))
         logger.info('名称唯一性测试完成')
+
+    def test_street_only_detail_cannot_override_a_required_exact_address(self):
+        with self.assertRaises(DetailAddressMismatch):
+            detail_review_entry(self.root, '松桦恋', '抚松', allow_address_granularity=False)
+        with self.assertRaises(DetailAddressMismatch):
+            detail_review_entry(self.root, '松桦恋', '松天线')
+
+    def test_explicit_other_district_cannot_override_the_search_result_address(self):
+        street = next(node for node in self.root.iter('node')
+                      if node.get('text') == '长白山西坡北锦江谷地锦江大峡谷内')
+        street.set('text', '吉林省延边州安图县松江镇')
+        with self.assertRaises(DetailAddressMismatch):
+            detail_review_entry(self.root, '松桦恋', '抚松')
+
+    def test_street_only_fallback_requires_an_unambiguous_review_count(self):
+        review = next(node for node in self.root.iter('node') if node.get('text') == '23条点评')
+        review.set('text', '暂无评分')
+        with self.assertRaises(DetailAddressMismatch):
+            detail_review_entry(self.root, '松桦恋', '抚松')
 
 
 if __name__ == '__main__':

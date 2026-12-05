@@ -13,9 +13,10 @@ DETAIL_STATUS = {'saved', 'not_observed', 'unverified', 'snapshot_too_large'}
 DETAIL_IDENTITY = 'screen_title_and_exact_address'
 MAX_DETAIL_BYTES = 64 * 1024
 DETAIL_LIST_FIELDS = {'opening_texts', 'price_texts', 'ticket_categories', 'booking_conditions_visible',
-                      'limitations', 'ranking_labels'}
-DETAIL_TEXT_FIELDS = {'address_text', 'parent_sight_name', 'policy_status'}
-DETAIL_FIELDS = DETAIL_LIST_FIELDS | DETAIL_TEXT_FIELDS | {'review_display', 'ticket_cards', 'complete'}
+                      'limitations', 'ranking_labels', 'admission_texts', 'booking_filters'}
+DETAIL_TEXT_FIELDS = {'address_text', 'parent_sight_name', 'policy_status', 'layout'}
+DETAIL_FIELDS = DETAIL_LIST_FIELDS | DETAIL_TEXT_FIELDS | {'review_display', 'ticket_cards', 'shelf_tour_cards',
+                                                         'complete'}
 TICKET_FIELDS = {'title', 'display_price', 'booking_conditions', 'badges', 'sold_label'}
 
 
@@ -65,9 +66,11 @@ def text_list(value):
     return isinstance(value, list) and all(isinstance(word, str) for word in value)
 
 
-def valid_ticket(card):
-    return (isinstance(card, dict) and card.keys() == TICKET_FIELDS
+def valid_ticket(card, *, categorized=False):
+    required = TICKET_FIELDS | {'category'} if categorized else TICKET_FIELDS
+    return (isinstance(card, dict) and card.keys() == required
             and isinstance(card['title'], str)
+            and (not categorized or isinstance(card['category'], str))
             and all(card[key] is None or isinstance(card[key], str) for key in ('display_price', 'sold_label'))
             and text_list(card['booking_conditions']) and text_list(card['badges']))
 
@@ -103,7 +106,9 @@ def validate_queue_detail(detail, queue_id, item):
             or not all(isinstance(word, str) for word in review.values())):
         raise ValueError('景点详情的点评展示字段无效')
     tickets = snapshot.get('ticket_cards')
+    tours = snapshot.get('shelf_tour_cards', [])
     if (not isinstance(tickets, list) or not all(valid_ticket(card) for card in tickets)
+            or not isinstance(tours, list) or not all(valid_ticket(card, categorized=True) for card in tours)
             or not all(text_list(snapshot[key]) for key in DETAIL_LIST_FIELDS if key in snapshot)
             or not all(isinstance(snapshot[key], str) for key in DETAIL_TEXT_FIELDS if key in snapshot)):
         raise ValueError('景点详情的可见字段无效')

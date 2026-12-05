@@ -17,8 +17,8 @@ NAME = '长白山西景区'
 ADDRESS = '白山市抚松县松江河镇松天线'
 
 
-def queue_setup(folder, address=ADDRESS):
-    entry = {'object_ref': 'sight-136039', 'object_id': '136039', 'name': NAME,
+def queue_setup(folder, address=ADDRESS, name=NAME):
+    entry = {'object_ref': 'sight-136039', 'object_id': '136039', 'name': name,
              'address': address, 'identity_evidence': 'sight-136039-object.json'}
     return create_sight_queue(folder, [entry], limit=5, max_swipes=4)
 
@@ -29,6 +29,25 @@ def run_queue(folder, queue):
 
 
 class SightQueueDetailCaptureTests(unittest.TestCase):
+    def test_verified_modern_detail_preserves_visible_tours_and_filters_on_queue_reload(self):
+        from sight_queue_detail import capture_queue_detail
+
+        xml = FIXTURE.with_name('sight-detail-review-notes-tab.xml').read_text('utf-8')
+        with TemporaryDirectory() as folder:
+            queue = queue_setup(folder, '吉林省白山市抚松县松天线', '长白山雾凇漂流风景区')
+            item = queue['items'][0]
+            item['detail_snapshot'] = capture_queue_detail(xml, queue['queue_id'], item)
+            self.assertEqual(item['detail_snapshot']['status'], 'saved')
+            save_sight_queue(folder, queue)
+            saved = load_sight_queue(folder, queue['queue_id'])['items'][0]['detail_snapshot']['snapshot']
+            self.assertEqual(saved['admission_texts'], ['需购票', '门票¥228起'])
+            self.assertIn('更多日期', saved['booking_filters'])
+            self.assertEqual(saved['shelf_tour_cards'][0]['title'], '长白山冬季雾凇漂流')
+            self.assertIsNone(saved['shelf_tour_cards'][0]['display_price'])
+            item['detail_snapshot']['snapshot']['shelf_tour_cards'][0]['category'] = 6
+            with self.assertRaises(ValueError):
+                save_sight_queue(folder, queue)
+
     def test_real_detail_kept_when_reviews_fail_and_retry_preserves_first_observation(self):
         xml = FIXTURE.read_text(encoding='utf-8')
         with TemporaryDirectory() as folder, patch('app_sight_queue_jobs.Adb'), \

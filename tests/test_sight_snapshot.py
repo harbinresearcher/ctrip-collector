@@ -7,9 +7,88 @@ from sight_snapshot import parse_sight_snapshot
 
 logger = logging.getLogger(__name__)
 TICKET_FIXTURE = Path(__file__).parent / 'fixtures' / 'sight-detail-ticket.xml'
+MODERN_FIXTURE = TICKET_FIXTURE.with_name('sight-detail-review-notes-tab.xml')
+FREE_FIXTURE = TICKET_FIXTURE.with_name('sight-detail-notes-street-only.xml')
+NEARBY_HOTEL_FIXTURE = TICKET_FIXTURE.with_name('sight-detail-no-rating-new-layout.xml')
 
 
 class SightSnapshotTests(unittest.TestCase):
+    def test_modern_detail_keeps_preview_tour_separate_from_tickets(self):
+        snapshot = parse_sight_snapshot(MODERN_FIXTURE.read_text('utf-8'), '长白山雾凇漂流风景区')
+        self.assertEqual(snapshot['layout'], 'booking_review_nearby')
+        self.assertEqual(snapshot['review_display']['count_text'], '101条点评')
+        self.assertEqual(snapshot['address_text'], '吉林省白山市抚松县松天线')
+        self.assertEqual(snapshot['opening_texts'], ['今日已闭园', '明天08:00-15:30开放（15:30停止入园）'])
+        self.assertEqual(snapshot['admission_texts'], ['需购票', '门票¥228起'])
+        self.assertEqual(snapshot['price_texts'], ['门票¥228起'])
+        self.assertEqual(snapshot['booking_filters'], ['订今日', '订明日', '更多日期', '积分当钱花'])
+        self.assertEqual(snapshot['ticket_categories'], ['超值精选', '景点门票', '热门活动'])
+        self.assertEqual(snapshot['ticket_cards'], [])
+        self.assertEqual(snapshot['shelf_tour_cards'], [{
+            'title': '长白山冬季雾凇漂流',
+            'category': '一日游',
+            'booking_conditions': ['可订明日', '有条件退', '立即确认'],
+            'badges': ['上门接送', '无购物', '无自费', '2份起订'],
+            'display_price': None,
+            'sold_label': None,
+        }])
+        self.assertFalse(snapshot['complete'])
+
+    def test_free_admission_is_anchored_to_header_and_not_the_nearby_tour(self):
+        root = ET.parse(FREE_FIXTURE).getroot()
+        promo = next(node for node in root.iter('node') if node.get('text') == '登录解锁更低价')
+        promo.set('text', '门票¥1起')
+        xml = ET.tostring(root, encoding='unicode')
+        snapshot = parse_sight_snapshot(xml, '松桦恋')
+        self.assertEqual(snapshot['opening_texts'], ['开园中', '07:00-18:00开放'])
+        self.assertEqual(snapshot['admission_texts'], ['免费开放', '无需购票'])
+        self.assertEqual(snapshot['price_texts'], [])
+        self.assertEqual(len(snapshot['shelf_tour_cards']), 1)
+        tour = snapshot['shelf_tour_cards'][0]
+        self.assertIn('长白山西坡天池一日游', tour['title'])
+        self.assertEqual(tour['category'], '一日游')
+        self.assertEqual(tour['booking_conditions'], [])
+        self.assertIsNone(tour['display_price'])
+        with self.assertRaises(ValueError):
+            parse_sight_snapshot(xml, '长白山西坡天池一日游')
+
+    def test_modern_header_ignores_hotel_shelves_with_a_shared_card_marker(self):
+        xml = NEARBY_HOTEL_FIXTURE.read_text('utf-8')
+        snapshot = parse_sight_snapshot(xml, '长白山人参文化博物馆')
+        self.assertEqual(snapshot['opening_texts'], ['开放时间', '全年全天开放'])
+        self.assertEqual(snapshot['admission_texts'], ['门票信息', '具体收费状况需咨询景区官方'])
+        self.assertEqual(snapshot['shelf_tour_cards'], [])
+
+    def test_modern_ticket_marker_binds_title_and_offered_price(self):
+        root = ET.parse(TICKET_FIXTURE.with_name('sight-detail-no-reviews.xml')).getroot()
+        xml = ET.tostring(root, encoding='unicode')
+        snapshot = parse_sight_snapshot(xml, '长白山大峡谷漂流')
+        self.assertEqual(snapshot['price_texts'], ['门票¥98起'])
+        self.assertEqual(snapshot['ticket_cards'], [{
+            'title': '长白山大峡谷漂流票(不限人群)',
+            'display_price': '¥98',
+            'booking_conditions': ['可订明日', '随时退', '无需取票'],
+            'badges': ['销量最高'],
+            'sold_label': '已售3',
+        }])
+        self.assertEqual(snapshot['shelf_tour_cards'], [])
+
+        marker = next(node for node in root.iter('node') if node.get('resource-id') == 'ctrip_ticketcardcontent_expo')
+        marker.set('bounds', '[0,0][0,0]')
+        snapshot = parse_sight_snapshot(ET.tostring(root, encoding='unicode'), '长白山大峡谷漂流')
+        self.assertEqual(snapshot['ticket_cards'], [])
+
+    def test_modern_detail_requires_the_actual_tab_group_and_visible_title(self):
+        root = ET.parse(MODERN_FIXTURE).getroot()
+        title_group = next(node for node in root.iter('node')
+                           if node.get('resource-id') == 'gs_spotdetail_view_name')
+        nearby_tab = next(node for node in root.iter('node') if node.get('content-desc') == '周边')
+        for target in (title_group, nearby_tab):
+            target.set('visible-to-user', 'false')
+            with self.assertRaises(ValueError):
+                parse_sight_snapshot(ET.tostring(root, encoding='unicode'), '长白山雾凇漂流风景区')
+            target.set('visible-to-user', 'true')
+
     def test_historical_detail_binds_ticket_fields_to_the_visible_product(self):
         logger.info('开始历史票品卡片核对')
         xml = TICKET_FIXTURE.read_text('utf-8')

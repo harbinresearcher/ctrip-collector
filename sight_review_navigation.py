@@ -23,9 +23,10 @@ class SearchLostError(RuntimeError):
 
 
 class DetailAddressMismatch(ValueError):
-    def __init__(self, shown_address):
+    def __init__(self, shown_address, *, modern_notes=False):
         super().__init__('景点详情地址与目录不符，请核对后重试。')
         self.shown_address = shown_address
+        self.modern_notes = modern_notes
 
 
 REVIEW_NOT_CONFIRMED = '未确认已进入目标景点的用户点评，请核对后重试。'
@@ -262,17 +263,25 @@ def detail_review_entry(root, name, address, *, allow_address_granularity=True):
     try:
         entry = detail_review_entry_by_title_id(root, name, address)
     except DetailAddressMismatch as error:
-        # Some directory entries specify a district while the detail shows its full street.
+        if not allow_address_granularity:
+            raise
         expected = compact_address(address) if isinstance(address, str) else ''
         location = compact_address(error.shown_address)
         area_suffixes = ('省', '市', '州', '区', '县', '旗', '镇', '乡', '街道')
         declared_area = expected.endswith(area_suffixes) or any(
             expected + suffix in location for suffix in area_suffixes)
-        if (not allow_address_granularity or len(expected) < 2
-                or expected not in location or not declared_area):
+        same_area = len(expected) >= 2 and expected in location and declared_area
+        # Existing directory results can give a short area name, while this detail layout
+        # displays only a street or a local place description with no area to compare.
+        short_area = re.fullmatch(r'[\u3400-\u9fff]{2,3}', expected) and not re.search(r'[路街巷道弄线号村屯]', expected)
+        declared_detail_area = re.search(r'[省市州县旗镇乡]|(?<!景)区|街道', location)
+        street_only = (error.modern_notes and (short_area or (2 <= len(expected) <= 6 and declared_area))
+                       and not declared_detail_area)
+        if not (same_area or street_only):
             raise
         entry = review_notes_tab(root, name, address)
-        if entry is None:
+        if entry is None or (street_only and not same_area and not (
+                re.fullmatch(r'\d+条点评', text(entry)) and visible_in(entry, root.find('node')))):
             raise
     return entry if entry is not None else review_notes_tab(root, name, address)
 
@@ -313,7 +322,7 @@ def detail_review_entry_by_title_id(root, name, address):
         return None
     location = detail.get('address_text')
     if location and compact_address(location) != address:
-        raise DetailAddressMismatch(location)
+        raise DetailAddressMismatch(location, modern_notes=detail.get('layout') == 'booking_review_nearby')
     review = detail.get('review_display')
     if not review:
         return None
