@@ -10,7 +10,8 @@ from itertools import islice
 from pathlib import Path
 
 from mobile_review_fields import (
-    CARD_FIELDS, RESTAURANT_CARD_FIELDS, SCOPED_COUNT_FIELDS, SHOPPING_CARD_FIELDS, resolve_card_fields,
+    CARD_FIELDS, MEDIA_TILE_KINDS, RESTAURANT_CARD_FIELDS, SCOPED_COUNT_FIELDS, SHOPPING_CARD_FIELDS,
+    resolve_card_fields,
 )
 
 logger = logging.getLogger(__name__)
@@ -155,7 +156,7 @@ class MobileScopedStore:
 
     def _save_media_tiles(self, key, row, source):
         count = row.get('card_fields', {}).get('media_tiles_visible')
-        if self.kind in ('hotel', 'restaurant') and type(count) is int and count > 0:
+        if self.kind in MEDIA_TILE_KINDS and type(count) is int and count > 0:
             self.db.execute('''INSERT INTO reviews_scoped_media VALUES (?,?,?)
                 ON CONFLICT(review_key) DO UPDATE SET visible_tiles=excluded.visible_tiles, source=excluded.source
                 WHERE excluded.visible_tiles > reviews_scoped_media.visible_tiles''', (key, count, source))
@@ -238,7 +239,7 @@ def write_review_csv(db, kind, scope, output, observed_keys):
     else:
         rows = sample_rows(db, query, params, observed_keys)
         extra_cols = ['run_order', 'run_first_seen_source']
-    media_available = kind in ('hotel', 'restaurant') and db.execute(
+    media_available = kind in MEDIA_TILE_KINDS and db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_media'").fetchone()
     sight_counts_available = kind in SCOPED_COUNT_FIELDS and db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_sight_counts'").fetchone()

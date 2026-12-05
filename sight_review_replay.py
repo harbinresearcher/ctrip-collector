@@ -27,7 +27,7 @@ APP_FIELDS = {
     'sight': FIELDS,
     'restaurant': (*RESTAURANT_CARD_FIELDS, 'helpful_count_display', 'photo_count_display',
                    'media_tiles_visible', 'full_text_entry_observed'),
-    'shopping': ('verified_purchase_visible', *SHOPPING_CARD_FIELDS),
+    'shopping': ('verified_purchase_visible', *SHOPPING_CARD_FIELDS, 'media_tiles_visible'),
 }
 APP_REPLAY_KINDS = tuple(APP_FIELDS)
 ALL_APP_FIELDS = tuple(dict.fromkeys(field for fields in APP_FIELDS.values() for field in fields))
@@ -201,10 +201,16 @@ def replay_reviews(output, stop, emit, kinds, *, legacy_sight):
                         break
                     key, place, object_id, _, date, rating, content, source, kind, _ = row
                     sources = [source]
-                    if table == 'reviews_scoped' and 'reviews_scoped_observations' in existing:
-                        observed = db.execute('''SELECT source FROM reviews_scoped_observations
-                                                 WHERE review_key=? ORDER BY observation_id DESC''', (key,))
-                        sources = [item[0] for item in observed] + sources
+                    if table == 'reviews_scoped':
+                        if 'media_tiles_visible' in APP_FIELDS[kind] and 'reviews_scoped_media' in existing:
+                            media = db.execute('SELECT source FROM reviews_scoped_media WHERE review_key=?',
+                                               (key,)).fetchone()
+                            if media is not None:
+                                sources.append(media[0])
+                        if 'reviews_scoped_observations' in existing:
+                            observed = db.execute('''SELECT source FROM reviews_scoped_observations
+                                                     WHERE review_key=? ORDER BY observation_id DESC''', (key,))
+                            sources = [item[0] for item in observed] + sources
                     binding = None
                     if kind == 'hotel':
                         binding = lambda source: hotel_archive_binding(db, existing, source_kind, row, source,

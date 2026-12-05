@@ -179,14 +179,15 @@ def shopping_review_rows(root):
         if (scroll.get('package') != APP or scroll.get('class') != 'android.widget.ScrollView'
                 or len(scroll) != 1 or scroll[0].get('package') != APP):
             continue
-        left, _, right, _ = bounds(scroll)
+        viewport = bounds(scroll)
+        left, _, right, _ = viewport
         nodes = [node for node in scroll[0] if node.get('package') == APP]
         # The app exposes each card's background and its content as siblings.
         markers = [index for index, node in enumerate(nodes) if node.get('class') == 'android.view.ViewGroup'
                    and len(node) == 0 and not (node.get('text') or node.get('content-desc'))
                    and bounds(node)[::2] == [left, right]]
         for start, end in zip(markers, markers[1:] + [len(nodes)]):
-            if row := shopping_review_row(nodes[start:end], right - left):
+            if row := shopping_review_row(nodes[start:end], viewport):
                 rows.append(row)
     return rows
 
@@ -215,9 +216,44 @@ def shopping_full_text_visible(group, body, card_bottom):
     return len(controls) == 1
 
 
-def shopping_review_row(nodes, width):
+def count_shopping_media_tiles(nodes, viewport, card, body, date):
+    left, top, right, bottom = viewport
+    media_top = max(top, card[1], bounds(body)[3])
+    media_bottom = min(bottom, card[3], bounds(date)[1])
+
+    def visible(node, class_name):
+        return (node.get('package') == APP and node.get('class') == class_name
+                and node.get('visible-to-user') == 'true' and node.get('enabled') == 'true')
+
+    # The review's carousel is a sibling of its body and date. Ignore adjacent cards' carousels.
+    carousels = [node for node in nodes if visible(node, 'android.widget.HorizontalScrollView')
+                 and node.get('scrollable') == 'true' and len(node) == 1
+                 and (box := bounds(node))[::2] == [left, right]
+                 and media_top <= box[1] < box[3] <= media_bottom]
+    if len(carousels) != 1 or not visible(carousels[0][0], 'android.view.ViewGroup'):
+        return 0
+    carousel = carousels[0]
+    _, carousel_top, _, carousel_bottom = bounds(carousel)
+    tiles = set()
+    for cell in carousel[0]:
+        if (not visible(cell, 'android.view.ViewGroup') or cell.get('clickable') != 'true'
+                or len(cell) != 1 or not visible(cell[0], 'android.widget.ImageView')):
+            continue
+        cx, cy, cr, cb = bounds(cell)
+        x, y, r, b = bounds(cell[0])
+        width = r - x
+        # Only complete square images count. The narrow next tile is often partly visible at an edge.
+        if (left <= cx <= x < r <= cr <= right and carousel_top <= cy <= y < b <= cb <= carousel_bottom
+                and .28 * (right - left) <= width <= .35 * (right - left)
+                and abs(width - (b - y)) <= max(2, width * .015)):
+            tiles.add((x, y, r, b))
+    return len(tiles)
+
+
+def shopping_review_row(nodes, viewport):
     bounds_region = bounds(nodes[0])
     _, top, _, bottom = bounds_region
+    width = viewport[2] - viewport[0]
     if width <= 0 or top >= bottom:
         return None
     entries = [(index, node, node.get('text', '').strip()) for index, node in enumerate(nodes)
@@ -251,9 +287,13 @@ def shopping_review_row(nodes, width):
              if branch.get('package') == APP and branch.get('text', '').strip()]
     has_expand = (any(word.strip() in ('展开', '展开全文') for word in texts)
                   or shopping_full_text_visible(group, body, bottom))
+    fields = extract_card_fields('shopping', texts, content, rating)
+    if tile_count := count_shopping_media_tiles(nodes[nodes.index(group) + 1:date_index], viewport,
+                                                bounds_region, body, nodes[date_index]):
+        fields['media_tiles_visible'] = tile_count
     return {'author': nodes[avatars[0] + 1].get('text', '').strip(), 'date': date, 'date_kind': 'review_date',
             'rating': rating, 'content': content, 'has_expand': has_expand,
-            'raw_texts': texts, 'card_fields': extract_card_fields('shopping', texts, content, rating)}
+            'raw_texts': texts, 'card_fields': fields}
 
 
 def restaurant_leaf_visible(node, card, parents):

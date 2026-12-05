@@ -6,6 +6,7 @@ import re
 logger = logging.getLogger(__name__)
 SIGHT_COUNT_FIELDS = ('photo_count_display', 'helpful_count_display', 'thread_comment_count_display')
 SCOPED_COUNT_FIELDS = {'sight': SIGHT_COUNT_FIELDS, 'restaurant': ('photo_count_display',)}
+MEDIA_TILE_KINDS = ('hotel', 'restaurant', 'shopping')
 CARD_FIELDS = ('room_type', 'travel_type', 'visit_duration', 'verified_purchase_visible', 'hotel_reply',
                'helpful_count_display', 'media_tiles_visible', 'photo_count_display', 'thread_comment_count_display',
                'media_layout_unrecognized')
@@ -167,7 +168,7 @@ def resolve_card_fields(db, kind, key, content, raw_texts, rating, observed, *, 
             if expected.issubset(available):
                 break
         fields.update(available)
-    if media_available and kind in ('hotel', 'restaurant') and key:
+    if media_available and kind in MEDIA_TILE_KINDS and key:
         row = db.execute('SELECT visible_tiles FROM reviews_scoped_media WHERE review_key=?', (key,)).fetchone()
         if row:
             fields['media_tiles_visible'] = row[0]

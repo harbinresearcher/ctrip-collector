@@ -1600,8 +1600,9 @@ function renderReviewReplay(box,result){
     shopping_environment_score:'环境评分',shopping_service_score:'服务评分',
     shopping_reaction_count_display:'购物点评互动数',full_text_entry_observed:'全文入口'
   };
-  fields.textContent=Object.entries(fieldLabels).filter(([key])=>key in counts)
+  const fieldCounts=Object.entries(fieldLabels).filter(([key])=>app?counts[key]>0:key in counts)
     .map(([key,label])=>label+' '+counts[key]+' 条').join(' · ');
+  fields.textContent=app?(fieldCounts?'补提字段（按点评数） · '+fieldCounts:'本次没有补提出字段。'):fieldCounts;
   panel.append(fields);
   if(app){
     const kindLabels={hotel:'酒店',sight:'景点',restaurant:'餐饮',shopping:'购物'};
