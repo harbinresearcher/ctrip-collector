@@ -14,7 +14,7 @@ DETAIL_IDENTITY = 'screen_title_and_exact_address'
 MAX_DETAIL_BYTES = 64 * 1024
 DETAIL_LIST_FIELDS = {'opening_texts', 'price_texts', 'ticket_categories', 'booking_conditions_visible',
                       'limitations', 'ranking_labels', 'admission_texts', 'booking_filters'}
-DETAIL_TEXT_FIELDS = {'address_text', 'parent_sight_name', 'policy_status', 'layout'}
+DETAIL_TEXT_FIELDS = {'address_text', 'parent_sight_name', 'policy_status', 'layout', 'notice_display'}
 DETAIL_FIELDS = DETAIL_LIST_FIELDS | DETAIL_TEXT_FIELDS | {'review_display', 'ticket_cards', 'shelf_tour_cards',
                                                          'complete'}
 TICKET_FIELDS = {'title', 'display_price', 'booking_conditions', 'badges', 'sold_label'}
@@ -55,6 +55,8 @@ def capture_queue_detail(xml, queue_id, item):
     if not address:
         return {'status': 'unverified'}
     snapshot = {key: value for key, value in parsed.items() if key in DETAIL_FIELDS}
+    if snapshot.get('notice_display') is None:
+        snapshot.pop('notice_display', None)
     snapshot.update(detail_identity(queue_id, item), address_text=address, captured_at=captured_at,
                     serialized_tree_sha256=parsed['raw_hash'])
     if detail_size(snapshot) > MAX_DETAIL_BYTES:

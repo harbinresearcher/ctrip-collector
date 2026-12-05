@@ -45,6 +45,7 @@ class QueueDetailExportTests(unittest.TestCase):
             queue = ai_queue(folder, 4, 9, 2, 8, 6)
             saved, pending, unverified, oversized, legacy = queue['items']
             snapshot = set_detail(queue, saved)
+            snapshot['notice_display'] = '公告：闭馆公告'
             pending['detail_snapshot'] = {'status': 'not_observed'}
             unverified['detail_snapshot'] = {'status': 'unverified'}
             oversized['detail_snapshot'] = {'status': 'snapshot_too_large'}

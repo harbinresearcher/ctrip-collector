@@ -83,6 +83,43 @@ def opening_controls(opening, anchor):
     return options if len(options) == 2 and len(set(options)) == 2 else [], feedback
 
 
+def visible_descendants(container):
+    for node in container:
+        if inside_detail(node, container):
+            yield node
+            yield from visible_descendants(node)
+
+
+def ticket_display(guide, parents, page):
+    sections = [node for node in app_nodes(guide) if node.get('resource-id') == SECTION + 'ticket']
+    words, booking_entry = [], None
+    if len(sections) == 1:
+        section = sections[0]
+        content = parents[section]
+        scroll = parents.get(content)
+        if (scroll is not None and scroll.get('class') == 'android.widget.ScrollView'
+                and inside_detail(scroll, guide) and inside_detail(content, scroll)
+                and inside_detail(section, content)):
+            # The App can expose text above the scroll viewport even when marked visible.
+            words = list(dict.fromkeys(text(node) for node in visible_descendants(section) if text(node)))
+            rows = [row for row in section if inside_detail(row, section) and any(
+                text(node) == '门票信息' and inside_detail(node, row) for node in row)]
+            if len(rows) == 1:
+                entries = [text(node) for node in visible_descendants(rows[0]) if text(node) == '去购票']
+                booking_entry = entries[0] if len(entries) == 1 else None
+
+    footer_entries = [text(node) for band in page if inside_detail(band, page) and bounds(band)[1] >= bounds(guide)[3]
+                      for button in band if button.get('resource-id') == SECTION + 'book'
+                      and button.get('clickable') == 'true' and inside_detail(button, band)
+                      for node in button if text(node) == '查看门票' and inside_detail(node, button)]
+    return {
+        'ticket_price_texts': [word for word in words if re.fullmatch(r'门票\s*[¥￥]\s*[0-9]+(?:\.[0-9]{1,2})?\s*起?', word)],
+        'booking_notes': [word for word in words if word.startswith(('补充说明：', '补充说明:'))],
+        'ticket_booking_entry_label': booking_entry,
+        'ticket_footer_entry_label': footer_entries[0] if len(footer_entries) == 1 else None,
+    }
+
+
 def parse_sight_guide(xml, expected_name):
     root = ET.fromstring(xml)
     parents = {child: node for node in root.iter() for child in node}
@@ -108,9 +145,8 @@ def parse_sight_guide(xml, expected_name):
     opening_anchor = opening[0] if opening else None
     weather = weather_before_opening(parents, navigation[0], opening_anchor)
     view_options, opening_feedback = opening_controls(opening, opening_anchor)
-    ticket = section_nodes(guide, parents, 'ticket')
+    tickets = ticket_display(guide, parents, tabs_parent)
     open_words = list(dict.fromkeys(text(node) for node in opening if text(node)))
-    ticket_words = list(dict.fromkeys(text(node) for node in ticket if text(node)))
     periods = []
     for container in opening:
         words = [text(node) for node in container if node.get('package') == APP and text(node)]
@@ -124,9 +160,7 @@ def parse_sight_guide(xml, expected_name):
                           if re.match(r'^(今日|今天|明日|明天).*(开放|闭园|关闭|休园)', word))
     other_hours = [word for word in open_words if word not in paired_hours and word != status and HOURS.search(word)]
     notes = [word for word in open_words if '公示' in word or '当地时间' in word]
-    prices = [word for word in ticket_words if re.fullmatch(r'门票\s*[¥￥]\s*[0-9]+(?:\.[0-9]{1,2})?\s*起?', word)]
-    booking_notes = [word for word in ticket_words if word.startswith(('补充说明：', '补充说明:'))]
-    if not any((duration, status, periods, other_hours, notes, prices, booking_notes, weather)):
+    if not any((duration, status, periods, other_hours, notes, weather, *tickets.values())):
         raise ValueError('当前屏未读到开放时间或门票信息，请滚到「必看指南」上方再试')
     return {
         'name': expected_name, 'source_method': 'android_sight_guide_snapshot',
@@ -135,7 +169,7 @@ def parse_sight_guide(xml, expected_name):
         'visit_duration_text': duration, 'opening_status_text': status, 'opening_periods': periods,
         'other_opening_hours_texts': other_hours, 'opening_notes': notes,
         'weather_display': weather, 'opening_view_options': view_options, 'opening_feedback': opening_feedback,
-        'ticket_price_texts': prices, 'booking_notes': booking_notes,
+        **tickets,
         'limitations': ['仅记录当前屏的 App 展示；未读预约库存和其他日期详情。',
                         '今日、明日等保留原文；票价与开放状态以采集时的页面展示为准。'],
     }

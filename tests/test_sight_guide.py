@@ -26,6 +26,10 @@ class SightGuideTests(unittest.TestCase):
         self.assertEqual(result['opening_view_options'], ['列表', '日历'])
         self.assertEqual(result['opening_feedback'], [
             {'label': '时间正确', 'displayed_count': 3}, {'label': '时间有误', 'displayed_count': None}])
+        self.assertEqual(result['ticket_booking_entry_label'], '去购票')
+        self.assertEqual(result['ticket_footer_entry_label'], '查看门票')
+        self.assertEqual(result['ticket_price_texts'], ['门票¥190起'])
+        self.assertEqual(result['booking_notes'], ['补充说明：景区交通车另收费，详情以景区现场公示为准'])
         next(node for node in root.iter('node') if node.get('text') == '-9/0℃').set('visible-to-user', 'false')
         result = parse_sight_guide(ET.tostring(root, encoding='unicode'), NAME)
         self.assertEqual([row['day_label'] for row in result['weather_display']], ['今天', '后天'])
@@ -42,15 +46,31 @@ class SightGuideTests(unittest.TestCase):
         self.assertEqual(result['booking_notes'], ['补充说明：景区交通车另收费，详情以景区现场公示为准'])
         self.assertFalse(result['complete'])
 
-    def test_scrolled_guide_does_not_borrow_opening_info_from_any_other_group(self):
-        root = ET.parse(FIXTURES / 'sight-guide-scrolled.xml').getroot()
-        price = next(node for node in root.iter('node') if node.get('text') == '门票¥190起')
-        price.set('package', 'other.app')
+    def test_scrolled_guide_does_not_report_ticket_labels_from_collapsed_section(self):
+        root = ET.parse(FIXTURES / 'sight-policy.xml').getroot()
         result = parse_sight_guide(ET.tostring(root, encoding='unicode'), NAME)
         self.assertIsNone(result['visit_duration_text'])
         self.assertEqual(result['opening_periods'], [])
         self.assertEqual(result['ticket_price_texts'], [])
-        self.assertEqual(len(result['booking_notes']), 1)
+        self.assertEqual(result['booking_notes'], [])
+        self.assertIsNone(result['ticket_booking_entry_label'])
+        self.assertEqual(result['ticket_footer_entry_label'], '查看门票')
+
+    def test_booking_entry_requires_one_visible_matching_label_in_the_ticket_row(self):
+        root = ET.parse(FIXTURES / 'sight-guide-weather.xml').getroot()
+        parents = {child: parent for parent in root.iter('node') for child in parent}
+        entry = next(node for node in root.iter('node') if node.get('text') == '去购票')
+        footer = next(node for node in root.iter('node') if node.get('text') == '查看门票')
+        footer.set('visible-to-user', 'false')
+        duplicate = ET.SubElement(parents[entry], 'node', dict(entry.attrib))
+        result = parse_sight_guide(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertIsNone(result['ticket_booking_entry_label'])
+        self.assertIsNone(result['ticket_footer_entry_label'])
+
+        duplicate.set('package', 'other.app')
+        parents[entry].set('visible-to-user', 'false')
+        result = parse_sight_guide(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertIsNone(result['ticket_booking_entry_label'])
 
     def test_lower_body_cannot_replace_the_toolbar_title(self):
         root = ET.parse(FIXTURES / 'sight-guide-overview.xml').getroot()

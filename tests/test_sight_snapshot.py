@@ -10,9 +10,30 @@ TICKET_FIXTURE = Path(__file__).parent / 'fixtures' / 'sight-detail-ticket.xml'
 MODERN_FIXTURE = TICKET_FIXTURE.with_name('sight-detail-review-notes-tab.xml')
 FREE_FIXTURE = TICKET_FIXTURE.with_name('sight-detail-notes-street-only.xml')
 NEARBY_HOTEL_FIXTURE = TICKET_FIXTURE.with_name('sight-detail-no-rating-new-layout.xml')
+YUNGANG_NOTICE_FIXTURE = TICKET_FIXTURE.with_name('sight-yungang-notice-detail.xml')
 
 
 class SightSnapshotTests(unittest.TestCase):
+    def test_modern_detail_keeps_visible_notice_separate_from_clipped_restriction_and_ticket(self):
+        snapshot = parse_sight_snapshot(YUNGANG_NOTICE_FIXTURE.read_text('utf-8'), '云冈石窟')
+        self.assertEqual(snapshot['notice_display'], '公告：闭馆公告')
+        self.assertEqual(snapshot['admission_texts'], ['需提前1天购票', '门票¥100起'])
+        self.assertEqual(snapshot['price_texts'], ['门票¥100起'])
+        self.assertNotIn('admission_restriction_entry_label', snapshot)
+        self.assertFalse(snapshot['complete'])
+
+    def test_modern_notice_omits_marker_without_visible_text_and_rejects_ambiguity(self):
+        root = ET.parse(YUNGANG_NOTICE_FIXTURE).getroot()
+        marker = next(node for node in root.iter('node') if node.get('resource-id') == 'c_spotdetail_notice_view')
+        group = next(node for node in marker if any(child.get('text') == '公告：闭馆公告' for child in node))
+        label = next(node for node in group if node.get('text') == '公告：闭馆公告')
+        label.set('visible-to-user', 'false')
+        self.assertIsNone(parse_sight_snapshot(ET.tostring(root, encoding='unicode'), '云冈石窟')['notice_display'])
+
+        label.set('visible-to-user', 'true')
+        ET.SubElement(group, 'node', dict(label.attrib, text='公告：临时调整'))
+        self.assertIsNone(parse_sight_snapshot(ET.tostring(root, encoding='unicode'), '云冈石窟')['notice_display'])
+
     def test_modern_detail_keeps_preview_tour_separate_from_tickets(self):
         snapshot = parse_sight_snapshot(MODERN_FIXTURE.read_text('utf-8'), '长白山雾凇漂流风景区')
         self.assertEqual(snapshot['layout'], 'booking_review_nearby')

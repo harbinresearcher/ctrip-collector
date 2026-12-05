@@ -1,0 +1,83 @@
+<hierarchy>
+  <!--From the Android public scenic detail frame 1795870404497951200. Only the title, tabs, operating cards and announcement are retained.-->
+  <node class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+      <node resource-id="android:id/content" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+        <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+          <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+                  <node class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+                        <node class="android.widget.ScrollView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+                          <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,0][1080,2337]">
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[0,851][1080,1482]">
+                              <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[32,883][1049,1341]">
+                                <node resource-id="gs_spotdetail_view_name" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="gs_spotdetail_view_name" clickable="false" enabled="true" visible-to-user="true" bounds="[32,883][899,960]">
+                                  <node text="云冈石窟 " class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[32,883][278,960]" />
+                                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[278,898][342,945]">
+                                    <node text="5A" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[288,901][331,942]" />
+                                  </node>
+                                  <node resource-id="c_spotdetail_view_hot" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="c_spotdetail_view_hot" clickable="false" enabled="true" visible-to-user="true" bounds="[358,898][452,945]" />
+                                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[358,898][452,945]">
+                                    <node class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[358,898][452,945]" />
+                                    <node text=".." class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[363,905][395,937]" />
+                                    <node text="9.0" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[395,901][444,942]" />
+                                  </node>
+                                </node>
+                                <node class="android.widget.HorizontalScrollView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[32,1052][975,1191]">
+                                  <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[32,1052][975,1191]">
+                                    <node resource-id="c_spotdetail_openstatus_view" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="c_spotdetail_openstatus_view" clickable="false" enabled="true" visible-to-user="true" bounds="[32,1064][595,1179]">
+                                      <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[58,1077][99,1117]" />
+                                      <node text="今日已闭园" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[102,1073][277,1121]" />
+                                      <node text="明天08:30-16:30开放（16:30停止入园）" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[58,1126][569,1171]" />
+                                    </node>
+                                    <node resource-id="c_spotdetail_price_view" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="c_spotdetail_price_view" clickable="false" enabled="true" visible-to-user="true" bounds="[617,1064][944,1179]">
+                                      <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[643,1077][683,1117]" />
+                                      <node text="需提前1天购票" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[687,1073][917,1121]" />
+                                      <node text="门票¥100起" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[643,1126][793,1171]" />
+                                    </node>
+                                    <node resource-id="gs_spotdetail_view_admission_restriction" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="gs_spotdetail_view_admission_restriction" clickable="false" enabled="true" visible-to-user="true" bounds="[965,1064][975,1179]">
+                                      <node text=".." class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[991,1077][975,1117]" />
+                                      <node text="入园限制" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[1035,1073][975,1121]" />
+                                    </node>
+                                  </node>
+                                </node>
+                              </node>
+                              <node resource-id="c_spotdetail_notice_view" class="android.view.ViewGroup" package="ctrip.android.view" content-desc="c_spotdetail_notice_view" clickable="true" enabled="true" visible-to-user="true" bounds="[32,1372][1049,1461]">
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[53,1372][980,1461]">
+                                  <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[53,1398][91,1436]" />
+                                  <node text="公告：闭馆公告" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[100,1372][980,1461]" />
+                                </node>
+                                <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[991,1398][1029,1436]" />
+                              </node>
+                            </node>
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc="预订" clickable="true" enabled="true" visible-to-user="true" bounds="[35,1482][177,1597]">
+                              <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[35,1482][35,1597]" />
+                              <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[35,1482][177,1597]" />
+                              <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[35,1517][82,1564]" />
+                              <node text="预订" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[87,1514][177,1567]" />
+                              <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[178,1482][177,1597]" />
+                            </node>
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc="点评/笔记" clickable="true" enabled="true" visible-to-user="true" bounds="[332,1482][517,1597]">
+                              <node text="点评/笔记" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[332,1515][517,1564]" />
+                            </node>
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc="周边" clickable="true" enabled="true" visible-to-user="true" bounds="[910,1482][994,1597]">
+                              <node text="周边" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" visible-to-user="true" bounds="[910,1515][994,1564]" />
+                            </node>
+                          </node>
+                        </node>
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+        </node>
+      </node>
+    </node>
+  </node>
+</hierarchy>

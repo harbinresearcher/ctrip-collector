@@ -227,6 +227,18 @@ def modern_booking_fields(nodes, parents, title_node, window):
         sections = [node for node in header.iter('node')
                     if node.get('resource-id') == resource and inside_detail(node, header)]
         header_labels[field] = [text for _, text in bounded_labels(sections[0])] if len(sections) == 1 else []
+    surrounding = parents.get(header)
+    siblings = list(surrounding) if surrounding is not None else []
+    notices = [node for node in siblings if node.get('resource-id') == 'c_spotdetail_notice_view'
+               and inside_detail(node, surrounding) and inside_detail(node, window)]
+    notice_display = None
+    if len(notices) == 1:
+        notice = notices[0]
+        notice_display = unique_value(
+            label for group in notice if inside_detail(group, notice)
+            for node in group if node.get('class') == 'android.widget.TextView' and inside_detail(node, group)
+            and re.match(r'公告[：:]\s*\S', label := node.get('text', '').strip())
+        )
     filters = []
     for marker in nodes:
         if marker.get('resource-id') != 'tkt_sightdetail_quick_fl_view_sight_detail':
@@ -237,6 +249,7 @@ def modern_booking_fields(nodes, parents, title_node, window):
     return {
         'layout': 'booking_review_nearby',
         **header_labels,
+        'notice_display': notice_display,
         'price_texts': [text for text in header_labels['admission_texts'] if re.match(r'^门票[¥￥]\d', text)],
         'booking_filters': list(dict.fromkeys(filters)),
         'shelf_tour_cards': modern_tour_cards(nodes, window),
