@@ -41,6 +41,12 @@ def visible_child(node, parent):
             and left <= x1 < x2 <= right and top <= y1 < y2 <= bottom)
 
 
+def visible_entry_labels(panel):
+    return [text for node in panel if node.get('class') == 'android.widget.TextView'
+            and visible_child(node, panel) and (text := node.get('text', '').strip())
+            and any(char.isalnum() for char in text)]
+
+
 def comparison_price(offer, current):
     children = list(offer)
     matches = []
@@ -191,6 +197,17 @@ def parse_hotel_snapshot(xml, expected_name):
     facilities = nodes(header, 'htl_hoteldetail_hotelInfoCard_FacilityRecommend_qrjsxf')
     report['facility_highlights'] = list(dict.fromkeys(
         text for facility in facilities for text in texts(nodes(facility)) if any(char.isalnum() for char in text)))
+    report['facility_policy_entry_labels'] = list(dict.fromkeys(
+        label for panel in header
+        if panel.get('resource-id', '').startswith('htl_hoteldetail_hotelInfoCard_FacilityRecommend_')
+        and visible_child(panel, header)
+        for label in visible_entry_labels(panel) if label in {'设施', '政策'}))
+    # The promotion banner is in a sibling block of the verified hotel header, above the rooms.
+    summary = parents.get(header)
+    promotion = one(panel for wrapper in summary if wrapper is not header and visible_child(wrapper, summary)
+                    for panel in wrapper if panel.get('resource-id') == 'htl_x_dtl_promotion_coupon_exposure'
+                    and visible_child(panel, wrapper)) if summary is not None else None
+    report['hotel_promotion_labels'] = visible_entry_labels(promotion) if promotion is not None else []
     report['opening_labels'] = [text for text in texts(nodes(header)) if re.fullmatch(r'[0-9]{4}年(?:开业|装修)', text)]
     tags = [node for node in header if node.get('resource-id', '').startswith('htl_hoteldetail_hotelInfoCard_HotelNameWithTags_')
             and visible_child(node, header)]

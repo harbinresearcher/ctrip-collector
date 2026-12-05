@@ -40,6 +40,8 @@ class AppHotelSnapshotTests(unittest.TestCase):
             self.assertEqual(report['hotel_starting_price'], '¥489起')
             self.assertEqual(report['facility_highlights'], ['A级亲子酒店', '儿童托管', '免费拼车接机', '室内儿童乐园'])
             self.assertEqual(report['hotel_name_tags'], ['2026·中国50滑雪酒店'])
+            self.assertEqual(report['hotel_promotion_labels'], ['连住礼遇'])
+            self.assertEqual(report['facility_policy_entry_labels'], ['设施', '政策'])
             self.assertEqual(report['room_cards'], [{'title': '锦华高级房-双床', 'bed_text': '2张1.2米单人床',
                 'area_text': '36㎡', 'occupancy_text': '2人入住', 'floor_text': '2-6层',
                 'features': ['浴缸', '部分禁烟']}])
@@ -49,6 +51,19 @@ class AppHotelSnapshotTests(unittest.TestCase):
             coverage = make_job({'mode': 'coverage'}, folder)(Event(), lambda _: None)
             self.assertEqual(coverage['android']['hotel_details'][0]['room_card_count'], 1)
             device.run.assert_not_called()
+
+    def test_hotel_entries_exclude_detached_promotion_and_hidden_policy_label(self):
+        from app_hotel_snapshot import parse_hotel_snapshot
+
+        root = ET.parse(FIXTURE).getroot()
+        promotion = next(node for node in root.iter('node')
+                         if node.get('resource-id') == 'htl_x_dtl_promotion_coupon_exposure')
+        promotion.set('resource-id', 'unrecognized_promotion')
+        policy = next(node for node in root.iter('node') if node.get('text') == '政策')
+        policy.set('visible-to-user', 'false')
+        report = parse_hotel_snapshot(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertEqual(report['hotel_promotion_labels'], [])
+        self.assertEqual(report['facility_policy_entry_labels'], ['设施'])
 
     def test_room_filter_selection_requires_an_explicit_state_on_the_option(self):
         from app_hotel_snapshot import parse_hotel_snapshot

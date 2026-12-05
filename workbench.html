@@ -1301,6 +1301,8 @@ function renderAppHotel(box,result){
   line([result.address_text,result.distance_display].filter(Boolean).join(' · '));
   line([...(result.opening_labels||[]),...(result.facility_highlights||[])].join(' · '));
   line((result.hotel_name_tags||[]).join(' · '));
+  if(result.hotel_promotion_labels?.length)line('酒店优惠 · '+result.hotel_promotion_labels.join(' · '));
+  if(result.facility_policy_entry_labels?.length)line('可见入口 · '+result.facility_policy_entry_labels.join(' · '));
   line([result.stay_dates_visible&&'页面入住日期 '+result.stay_dates_visible,result.stay_nights_visible&&'共 '+result.stay_nights_visible+' 晚'].filter(Boolean).join(' · '));
   if(result.room_filter_options?.length){
     line('房型筛选：'+result.room_filter_options.map(option=>option.label+(option.selected?'（已选）':'')).join(' · '));
