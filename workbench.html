@@ -881,6 +881,12 @@ function renderGalleryCoverage(groups){
   note.textContent='按填写的酒店编号和页面显示总数分组。即使总数相同，图集顺序也可能变化。'+(groups.length>20?'其余分组见保存的报告。':'');
   details.append(note,list);return details;
 }
+function reviewResearchLink(run){
+  const link=document.createElement('a');
+  link.href='/api/mobile-review-research?'+new URLSearchParams({run});
+  link.download='';link.textContent='下载本次点评研究包（ZIP）';
+  return link;
+}
 function renderCoverage(box,result){
   logger.info('开始展示本地覆盖概览');
   const index=document.createElement('section');index.className='graph-index';index.setAttribute('aria-label','本地数据覆盖');
@@ -938,7 +944,7 @@ function renderCoverage(box,result){
   if(result.android?.gallery_page_coverage?.length)index.append(renderGalleryCoverage(result.android.gallery_page_coverage));
   const note=document.createElement('p');note.className='hint';note.textContent='来自当前目录。网页与手机点评未跨来源去重。对象级结果见报告。';index.append(note);
   const records=document.createElement('details'),summary=document.createElement('summary'),saved=document.createElement('ul');
-  records.className='graph-index';summary.textContent='找回手机点评任务的样本';
+  records.className='graph-index';summary.textContent='已保存的 App 点评任务';
   saved.className='graph-list';records.append(summary,saved);index.append(records);
   records.ontoggle=async()=>{
     if(!records.open||records.dataset.loaded)return;
@@ -953,7 +959,8 @@ function renderCoverage(box,result){
         link.href='/api/saved-review-sample?'+new URLSearchParams({run:run.run_id});link.download='';
         link.textContent=run.name+' · 下载 '+run.sample_count+' 条本次点评';
         note.textContent=(run.status==='unfinalized'?'没有结束记录':'已有结束记录')+' · '+new Date(run.started_at).toLocaleString('zh-CN');
-        row.append(link,note);saved.append(row);
+        const actions=document.createElement('div');actions.className='graph-actions';
+        actions.append(link,reviewResearchLink(run.run_id));row.append(actions,note);saved.append(row);
       }
     }catch(error){delete records.dataset.loaded;item.textContent='读取失败：'+error.message}
   };
@@ -1450,6 +1457,10 @@ function renderMobileSampling(box,result){
     download.href='/api/task-sample-csv';download.download='';
     download.textContent='下载本次点评 CSV（'+result.sample_csv_count+' 条）';
     download.style.color='var(--accent)';panel.append(download);
+    if(result.run_id&&result.sample_csv_count>0){
+      const research=document.createElement('p');research.className='hint';
+      research.append(reviewResearchLink(result.run_id));panel.append(research);
+    }
     if(['restaurant','shopping'].includes(result.kind)){
       const actions=document.createElement('div'),preview=document.createElement('button');
       actions.className='graph-actions';preview.type='button';preview.textContent='查看本地 App 点评';

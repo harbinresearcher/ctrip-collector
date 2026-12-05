@@ -1,5 +1,6 @@
 """端到端下载接口：用真实任务快照和真实文件验证 200 与 404 分支。"""
 import http.client
+from io import BytesIO
 import json
 import logging
 import tempfile
@@ -9,6 +10,8 @@ from threading import Thread
 from time import monotonic, sleep
 from zipfile import ZipFile
 
+from core import parse_reviews
+from mobile_scoped_store import MobileScopedStore
 from workbench_server import create_server
 
 logger = logging.getLogger(__name__)
@@ -62,6 +65,31 @@ class DownloadEndpointTests(unittest.TestCase):
         # 1.1 换成别的任务编号或酒店类型时不能拿到这份文件。
         self.assertEqual(self.get('/api/review-thumbnails?run=20261126T101010-000000')[0], 404)
         logger.info('餐厅点评裁图下载测试完成')
+
+    def test_saved_shopping_run_has_a_research_download_without_an_active_task(self):
+        xml = (Path(__file__).parent / 'fixtures' / 'shopping-review-full-text-archived.xml').read_text('utf-8')
+        name = '比斯特上海购物村'
+        reviews = parse_reviews(xml, 'shopping')
+        store = MobileScopedStore(self.root, 'shopping', '8')
+        try:
+            store.start_run(RUN, name)
+            store.save(name, reviews[:1], f'raw/{RUN}/00000.xml', observed_keys={}, run_id=RUN)
+            store.finish_run(RUN, 'target_reached')
+        finally:
+            store.close()
+
+        endpoint = '/api/mobile-review-research?run='
+        status, body, headers = self.get(endpoint + RUN)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(headers['Content-Disposition'], f'attachment; filename="app-review-research-{RUN}.zip"')
+        self.assertEqual(headers['Content-Type'], 'application/zip')
+        with ZipFile(BytesIO(body)) as package:
+            self.assertIn('manifest.json', package.namelist())
+            self.assertEqual(len([entry for entry in package.namelist() if entry.endswith('.csv')]), 1)
+        self.assertEqual(self.get(endpoint + RUN)[1], body)
+        for suffix in ('', RUN + '&run=', RUN + '&file=report.json', '20261126T101010-000000'):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.get(endpoint + suffix)[0], 404)
 
     def test_sight_gallery_zip_and_single_tile(self):
         # /* ===== 步骤2：景点晒图；数据源：真实任务快照；操作：1) 整包下载 2) 单张裁图 ===== */

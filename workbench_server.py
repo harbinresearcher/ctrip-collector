@@ -24,6 +24,7 @@ from workbench_tasks import TaskManager
 from workbench_preview import read_preview, read_mobile_preview, read_scoped_mobile_preview, open_network_observations
 from mobile_observations import read_observations
 from mobile_review_recovery import open_saved_review_sample, saved_review_runs
+from mobile_review_research import open_mobile_review_research
 from workbench_result_files import (open_hotel_report, open_task_csv, open_review_thumbnails,
                                     open_restaurant_review_gallery, open_sight_gallery, open_sight_photo_gallery, open_sight_replay_csv,
                                     open_app_replay_csv, open_output_file)
@@ -259,6 +260,30 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.send_header('Content-Type', 'application/zip')
                     name = f'sight-queue-research-{queues[0]}.zip'
                     self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+                    self.send_header('Content-Length', str(size))
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.end_headers()
+                    shutil.copyfileobj(stream, self.wfile, length=65536)
+            elif urlsplit(self.path).path == '/api/mobile-review-research':
+                params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                runs = params.get('run', [])
+                try:
+                    if params.keys() != {'run'} or len(runs) != 1:
+                        raise ValueError('请选择一个 App 点评任务')
+                    stream = open_mobile_review_research(output, runs[0])
+                except (ValueError, LookupError, FileNotFoundError) as exc:
+                    self.reply(404, {'error': str(exc)})
+                    return
+                except (OSError, sqlite3.Error):
+                    self.reply(500, {'error': '无法读取本地 App 点评研究包'})
+                    return
+                with stream:
+                    size = stream.seek(0, os.SEEK_END)
+                    stream.seek(0)
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/zip')
+                    self.send_header('Content-Disposition', f'attachment; filename="app-review-research-{runs[0]}.zip"')
                     self.send_header('Content-Length', str(size))
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('X-Content-Type-Options', 'nosniff')

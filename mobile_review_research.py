@@ -1,0 +1,218 @@
+"""Build a research ZIP for one committed App review run."""
+
+import csv
+import io
+import json
+from pathlib import Path
+from tempfile import SpooledTemporaryFile
+from zipfile import ZipFile
+
+from mobile_review_context import COUNT
+from mobile_review_recovery import has_run_tables, review_database
+from mobile_scoped_store import MOBILE_REVIEW_RUN_ID, write_review_csv
+from object_identity import OBJECT_KINDS, positive_identity
+from sight_queue_research import (SAMPLE_COLUMNS, artifact_info, display_coverage,
+                                  json_bytes, unknown_coverage)
+from workbench_result_files import open_output_file
+
+
+MAX_REVIEW_CSV_BYTES = 64 * 1024 * 1024
+MAX_REPORT_BYTES = 8 * 1024 * 1024
+MAX_RUN_ITEMS = 100000
+SPOOL_BYTES = 4 * 1024 * 1024
+
+
+class ReviewCsvTooLarge(ValueError):
+    pass
+
+
+class ReviewCsvWriter:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, text):
+        data = text.encode('utf-8')
+        if self.stream.tell() + len(data) > MAX_REVIEW_CSV_BYTES:
+            raise ReviewCsvTooLarge
+        self.stream.write(data)
+        return len(text)
+
+
+def open_mobile_review_research(output, run_id):
+    if not isinstance(run_id, str) or not MOBILE_REVIEW_RUN_ID.fullmatch(run_id):
+        raise ValueError('无效的点评任务编号')
+    output = Path(output).resolve()
+    try:
+        database = review_database(output)
+    except FileNotFoundError as exc:
+        raise LookupError('没有已保存的 App 点评任务') from exc
+
+    with SpooledTemporaryFile(max_size=SPOOL_BYTES) as sample:
+        with database as db:
+            db.execute('BEGIN')
+            if not has_run_tables(db):
+                raise LookupError('没有已保存的 App 点评任务')
+            run = db.execute('''SELECT kind,scope,object_id,place,started_at,final_reason
+                                FROM mobile_review_runs WHERE run_id=?''', (run_id,)).fetchone()
+            if not run:
+                raise LookupError('找不到这次点评任务')
+            kind, scope, object_id, place, started_at, stop_reason = run
+            if (kind not in OBJECT_KINDS or positive_identity(object_id) != object_id
+                    or scope != f'declared:ctrip:{kind}:{object_id}'):
+                raise ValueError('点评任务对象信息无效')
+            members, available = _run_members(db, run_id, kind, scope, object_id)
+            manifest = {'schema_version': 1, 'scope': 'saved_app_review_run', 'source': 'ctrip_android_ui',
+                        'run_id': run_id, 'kind': kind, 'object_id': object_id, 'place': place,
+                        'started_at': started_at, 'stop_reason': stop_reason,
+                        'status': 'finalized' if stop_reason else 'unfinalized', 'complete': False,
+                        'reviews': {'rows_observed': len(members), 'rows_in_storage': len(available),
+                                    'rows_in_csv': 0}}
+            _add_report_context(output, manifest)
+            _stage_sample(output, db, manifest, scope, sample, members, available)
+        return _review_archive(manifest, sample)
+
+
+def _review_archive(manifest, sample):
+    stream = SpooledTemporaryFile(max_size=SPOOL_BYTES)
+    try:
+        with ZipFile(stream, 'w') as archive:
+            if manifest['reviews']['rows_in_csv']:
+                # The sample is staged independently before the database snapshot closes.
+                sample.seek(0)
+                manifest['reviews'].update(artifact_info('reviews.csv', sample, archive))
+            with io.BytesIO(json_bytes(manifest)) as metadata:
+                artifact_info('manifest.json', metadata, archive)
+        stream.seek(0)
+        return stream
+    except BaseException:
+        stream.close()
+        raise
+
+
+def _run_members(db, run_id, kind, scope, object_id):
+    members, available = {}, {}
+    rows = db.execute('''SELECT item.review_key,item.first_source,review.key IS NOT NULL
+                         FROM mobile_review_run_items item
+                         LEFT JOIN reviews_scoped review ON review.key=item.review_key AND review.kind=?
+                           AND review.scope=? AND review.object_id=?
+                         WHERE item.run_id=? ORDER BY item.item_id LIMIT ?''',
+                      (kind, scope, object_id, run_id, MAX_RUN_ITEMS + 1))
+    for key, source, present in rows:
+        if len(members) == MAX_RUN_ITEMS:
+            raise ValueError('本次点评任务超出可导出的记录数')
+        members[key] = source
+        if present:
+            available[key] = source
+    return members, available
+
+
+def _add_report_context(output, manifest):
+    manifest['sampling_context'] = {}
+    manifest['visible_all_count_labels'] = []
+    manifest['report_status'] = 'unavailable'
+    manifest['coverage'] = unknown_coverage('run_report_unavailable')
+    if manifest['status'] == 'unfinalized':
+        manifest['coverage'] = unknown_coverage('run_unfinalized')
+        return
+    try:
+        with open_output_file(output, output / f"report-{manifest['run_id']}.json") as stream:
+            evidence = stream.read(MAX_REPORT_BYTES + 1)
+        if len(evidence) > MAX_REPORT_BYTES:
+            return
+        report = json.loads(evidence)
+    except (OSError, ValueError, RecursionError):
+        return
+    keys = ('run_id', 'kind', 'object_id', 'place')
+    if (not isinstance(report, dict) or any(report.get(key) != manifest[key] for key in keys)
+            or report.get('reason') != manifest['stop_reason']):
+        manifest['report_status'] = 'mismatch'
+        manifest['coverage'] = unknown_coverage('run_report_mismatch')
+        return
+    manifest['report_status'] = 'matched'
+    context = report.get('sampling_context')
+    if isinstance(context, dict):
+        manifest['sampling_context'] = {key: context[key] for key in ('selected_filter', 'sort_order')
+                                        if isinstance(context.get(key), str)}
+        manifest['visible_all_count_labels'] = _visible_all_count_labels(context.get('observations'))
+    for key in ('target', 'screens'):
+        if type(report.get(key)) is int and report[key] >= 0:
+            manifest[key] = report[key]
+    if isinstance(report.get('identity_verification'), str):
+        manifest['identity_verification'] = report['identity_verification']
+    if type(report.get('identity_id_verified')) is bool:
+        manifest['identity_id_verified'] = report['identity_id_verified']
+    manifest['coverage'] = display_coverage(report, {**manifest['reviews'], 'stop_reason': manifest['stop_reason']},
+                                            manifest['sampling_context'].get('selected_filter'))
+
+
+def _visible_all_count_labels(observations):
+    labels = {}
+    if isinstance(observations, list):
+        for observation in observations:
+            filters = observation.get('visible_filters') if isinstance(observation, dict) else None
+            if not isinstance(filters, list):
+                continue
+            for entry in filters:
+                if isinstance(entry, dict) and entry.get('label') == '全部':
+                    count = entry.get('display_count_text', entry.get('display_count'))
+                    if isinstance(count, str) and COUNT.fullmatch(count) or type(count) is int and count >= 0:
+                        labels[str(count)] = None
+    return list(labels)
+
+
+def _stage_sample(output, db, manifest, scope, sample, members, available):
+    info = manifest['reviews']
+    info['status'] = 'no_saved_reviews'
+    if not members:
+        return
+    kind, object_id, run_id = (manifest[key] for key in ('kind', 'object_id', 'run_id'))
+    original = 'run_unfinalized'
+    if manifest['status'] == 'finalized':
+        original = _read_original_sample(output, f'{kind}-sample-{run_id}.csv', sample,
+                                         kind, scope, object_id, members)
+    info['original_sample_status'] = original
+    if original == 'matched_membership':
+        info.update(status='included', source='original_sample_csv', rows_in_csv=len(members))
+        return
+    if not available:
+        return
+    sample.seek(0)
+    sample.truncate()
+    sample.write(b'\xef\xbb\xbf')
+    try:
+        write_review_csv(db, kind, scope, ReviewCsvWriter(sample), available)
+    except ReviewCsvTooLarge:
+        info['status'] = 'bundle_size_limit'
+        return
+    info.update(status='included', source='recovered_committed_rows', rows_in_csv=len(available))
+
+
+def _read_original_sample(output, name, sample, kind, scope, object_id, members):
+    try:
+        with open_output_file(output, output / name) as original:
+            while data := original.read(min(65536, MAX_REVIEW_CSV_BYTES - sample.tell() + 1)):
+                if sample.tell() + len(data) > MAX_REVIEW_CSV_BYTES:
+                    return 'bundle_size_limit'
+                sample.write(data)
+    except FileNotFoundError:
+        return 'missing'
+    except (OSError, ValueError):
+        return 'unavailable'
+    sample.seek(0)
+    text = io.TextIOWrapper(sample, encoding='utf-8-sig', newline='')
+    try:
+        rows = csv.DictReader(text, strict=True)
+        columns = rows.fieldnames or []
+        if not SAMPLE_COLUMNS.issubset(columns) or len(columns) != len(set(columns)):
+            return 'mismatch'
+        for number, (row, (key, source)) in enumerate(zip(rows, members.items(), strict=True), 1):
+            if (None in row or None in row.values()
+                    or (row['key'], row['kind'], row['scope'], row['object_id'],
+                        row['run_order'], row['run_first_seen_source'])
+                    != (key, kind, scope, object_id, str(number), source)):
+                return 'mismatch'
+        return 'matched_membership'
+    except (csv.Error, ValueError):
+        return 'mismatch'
+    finally:
+        text.detach()
