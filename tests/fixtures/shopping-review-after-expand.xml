@@ -1,0 +1,115 @@
+<?xml version='1.0' encoding='utf-8'?>
+<hierarchy>
+  <node class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,0][1080,2337]">
+      <node resource-id="android:id/content" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+        <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+          <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+              <node class="android.widget.LinearLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+                  <node class="android.widget.FrameLayout" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+                    <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+                      <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]" />
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,128][1080,259]">
+                          <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc="" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,136][116,251]">
+                            <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[26,163][89,224]" />
+                          </node>
+                          <node text="点评" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[495,142][585,203]" />
+                          <node text="比斯特上海购物村" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[412,203][668,246]" />
+                          <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc="" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[965,163][1080,224]">
+                            <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[965,163][1080,224]" />
+                          </node>
+                        </node>
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,259][1080,2208]" />
+                        <node class="android.widget.ScrollView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="true" selected="false" visible-to-user="true" bounds="[0,259][1080,2208]">
+                          <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,259][1080,2208]">
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,259][1080,671]" />
+                            <node class="android.widget.HorizontalScrollView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="true" selected="false" visible-to-user="true" bounds="[0,259][1080,531]">
+                              <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,259][1080,531]">
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[37,259][372,531]">
+                                  <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,259][367,526]" />
+                                </node>
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[373,259][709,531]">
+                                  <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[378,259][703,526]" />
+                                </node>
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[708,259][1043,531]">
+                                  <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[713,259][1038,526]" />
+                                </node>
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[1044,259][1080,531]">
+                                  <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[1049,259][1080,526]" />
+                                </node>
+                              </node>
+                            </node>
+                            <node text="2024-01-01" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,578][225,621]" />
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc=" , 10" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[753,563][915,636]">
+                              <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[753,563][894,636]" />
+                              <node text=" " class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[775,564][827,636]" />
+                              <node class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[827,564][836,636]" />
+                              <node text="10" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[836,564][872,636]" />
+                            </node>
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc="" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[915,563][1017,636]">
+                              <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[945,571][987,628]" />
+                            </node>
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,671][1080,1899]" />
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,703][137,806]">
+                              <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,703][137,797]" />
+                            </node>
+                            <node text="脱敏点评人" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[158,703][345,756]" />
+                            <node class="android.view.View" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[366,711][475,748]" />
+                            <node text="钻石贵宾" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[372,711][468,746]" />
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[158,761][341,806]" />
+                            <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[158,761][202,806]" />
+                            <node text="5分" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[213,761][258,806]" />
+                            <node text="超棒" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[263,761][321,806]" />
+                            <node text="商品5" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[363,769][437,798]" />
+                            <node text="环境5" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[458,769][532,798]" />
+                            <node text="服务5" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[553,769][627,798]" />
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,805][1080,1364]">
+                              <node text="这是一条脱敏的购物点评，用于核对展开前后正文一致。这是一条脱敏的购物点评，用于核对展开前后正文一致。这是一条脱敏的购物点评，用于核对展开前后正文一致。这是一条脱敏的购物点评，用于核对展开前后正文一致。这是一条脱敏的购物点评，用于核对展开前后正文一致。这是一条脱敏的购物点评，用于核对展开前后正文一致。这是一条脱敏的购物点评，用于核对展开" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,837][1038,1264]" />
+                              <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,1264][173,1364]">
+                                <node text="收起" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,1274][173,1355]" />
+                              </node>
+                            </node>
+                            <node class="android.widget.HorizontalScrollView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="true" selected="false" visible-to-user="true" bounds="[0,1391][1080,1758]">
+                              <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,1423][1080,1758]">
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[37,1423][372,1758]">
+                                  <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,1428][367,1753]" />
+                                </node>
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[373,1423][709,1758]">
+                                  <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[378,1428][703,1753]" />
+                                </node>
+                                <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[708,1423][1043,1758]">
+                                  <node class="android.widget.ImageView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[713,1428][1038,1753]" />
+                                </node>
+                              </node>
+                            </node>
+                            <node text="2024-01-02" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[42,1805][225,1848]" />
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[771,1790][915,1863]">
+                              <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[771,1790][894,1863]" />
+                              <node text=" " class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[793,1791][845,1863]" />
+                              <node class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[845,1791][854,1863]" />
+                              <node text="2" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[854,1791][872,1863]" />
+                            </node>
+                            <node class="android.view.ViewGroup" package="ctrip.android.view" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[915,1790][1017,1863]">
+                              <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[945,1798][987,1855]" />
+                            </node>
+                          </node>
+                        </node>
+                        <node class="android.view.ViewGroup" package="ctrip.android.view" content-desc=", 写点评" clickable="true" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[0,2208][1080,2337]">
+                          <node text="" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[448,2249][501,2301]" />
+                          <node text="写点评" class="android.widget.TextView" package="ctrip.android.view" clickable="false" enabled="true" scrollable="false" selected="false" visible-to-user="true" bounds="[511,2245][631,2299]" />
+                        </node>
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+        </node>
+      </node>
+    </node>
+  </node>
+</hierarchy>

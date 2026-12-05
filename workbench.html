@@ -208,7 +208,7 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <div id="galleryFallbackWrap" hidden><label for="galleryFallback"><input id="galleryFallback" type="checkbox" style="width:auto">缓存无法匹配时，补录稳定的图集画面</label><p class="hint">补录图片带有独立标记，只保留查看区裁图，画质取决于手机显示。</p></div>
 <div id="galleryStartWrap" hidden><label for="galleryStart">从哪一页开始</label><input id="galleryStart" type="number" min="1" max="1000000" placeholder="留空则从网格顶部开始"><p class="hint" id="galleryStartHint">如果已在大图查看页，填写手机显示的当前页码。</p></div>
 <div id="sightGalleryResumeWrap" hidden><label for="sightGalleryResume">图集起点</label><select id="sightGalleryResume" disabled><option value="">从图集第一页开始</option></select></div>
-<div id="reviewExpandWrap" hidden><label for="reviewExpand"><input id="reviewExpand" type="checkbox" style="width:auto">尝试展开酒店长评</label><p class="hint">每屏尝试一条；核对同一卡片后单独保存新增正文，采集会多一次页面检查。</p></div>
+<div id="reviewExpandWrap" hidden><label for="reviewExpand"><input id="reviewExpand" type="checkbox" style="width:auto">尝试展开长评</label><p class="hint">每屏尝试一条。核对同一卡片后单独保存展开正文，包含展开后文字一致的购物点评。补采已有点评时，请勾选重新读取。</p></div>
 <div id="reviewAiWrap" hidden><label for="reviewAi"><input id="reviewAi" type="checkbox" style="width:auto">同时保存首屏 AI 总结</label><p class="hint">请从酒店点评顶部开始。保存首屏可读总结，并按本次读到的不同点评计数。若只看到折叠版，结果会标为部分。</p></div>
 <div id="sightGalleryWrap" hidden><label for="sightGallery"><input id="sightGallery" type="checkbox" style="width:auto">同时保存景点晒图缩略图</label><p class="hint">把当前屏完整可见的晒图方格裁成 PNG，可预览并下载 ZIP。</p></div>
 <div id="reviewThumbnailsWrap" hidden><label for="reviewThumbnails"><input id="reviewThumbnails" type="checkbox" style="width:auto" aria-describedby="reviewThumbnailsHint" disabled><span id="reviewThumbnailsLabel">保存点评缩略图</span></label><p id="reviewThumbnailsHint" class="hint">只裁剪卡片上完整可见的格子，最多保存 300 张。此选项按本次读到的不同点评计数，采集会增加页面核对。</p></div>
@@ -270,7 +270,8 @@ $('sightGalleryResume').onchange=()=>{
 function showReviewOptions(){
   const reviews=$('mode').value==='app_reviews',kind=$('appKind').value;
   const verifiedTitle=reviews&&({restaurant:'餐厅',shopping:'购物地点'})[kind];
-  $('reviewExpandWrap').hidden=$('reviewAiWrap').hidden=!reviews||kind!=='hotel';
+  $('reviewExpandWrap').hidden=!reviews||!['hotel','shopping'].includes(kind);
+  $('reviewAiWrap').hidden=!reviews||kind!=='hotel';
   $('reviewThumbnailsWrap').hidden=$('reviewThumbnails').disabled=!reviews||!['hotel','restaurant'].includes(kind);
   $('reviewThumbnailsLabel').textContent=kind==='restaurant'?'保存点评图片':'保存点评缩略图';
   $('reviewThumbnailsHint').textContent=kind==='restaurant'
@@ -795,7 +796,7 @@ $('task').onsubmit=async event=>{
       save_sight_gallery_thumbnails:mode==='sight_ai'&&$('sightGallery').checked,
       save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant'].includes(kind)&&$('reviewThumbnails').checked,
       save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
-      expand_reviews:mode==='app_reviews'&&kind==='hotel'&&$('reviewExpand').checked,
+      expand_reviews:mode==='app_reviews'&&['hotel','shopping'].includes(kind)&&$('reviewExpand').checked,
       gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
       gallery_display_fallback:mode==='app_gallery'&&$('galleryFallback').checked,
       resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',
@@ -1072,6 +1073,8 @@ function renderSightGuide(box,result){
   const list=document.createElement('ul');list.className='graph-list';
   const opening=[result.opening_status_text,result.visit_duration_text,...result.opening_periods.map(row=>row.period_text+' · '+row.hours_text),...result.other_opening_hours_texts,...result.opening_notes];
   const booking=[...result.ticket_price_texts,...result.booking_notes];
+  if(result.ticket_booking_entry_label)booking.push('门票信息入口 · '+result.ticket_booking_entry_label);
+  if(result.ticket_footer_entry_label)booking.push('底部入口 · '+result.ticket_footer_entry_label);
   if(result.opening_view_options?.length)opening.push('查看方式 · '+result.opening_view_options.join('、'));
   for(const entry of result.opening_feedback||[])opening.push(entry.label+(Number.isInteger(entry.displayed_count)?' '+entry.displayed_count+' 人':''));
   const sections=[['开放时间与游玩建议',opening],['门票与预约信息',booking]];
@@ -1110,7 +1113,7 @@ function renderSightSnapshot(box,result){
   const rating=result.review_display;
   const details=[rating&&rating.score_text+rating.scale_text+' · '+rating.count_text,result.address_text,
                  result.parent_sight_name&&'所属景区：'+result.parent_sight_name,...(result.ranking_labels||[]),
-                 ...(result.opening_texts||[]),...(result.price_texts||[]),...(result.admission_texts||[])].filter(Boolean);
+                 ...(result.opening_texts||[]),...(result.price_texts||[]),...(result.admission_texts||[]),result.notice_display].filter(Boolean);
   for(const text of new Set(details)){const line=document.createElement('p');line.className='hint';line.textContent=text;card.append(line)}
   if(result.booking_filters?.length){
     const filters=document.createElement('p');filters.className='hint';
@@ -1495,6 +1498,8 @@ function renderMobileSampling(box,result){
     }
   }
   line('显示数量不是本次已采数量。不同点评按本地内容去重。');
+  const expansion=result.review_expansion;
+  if(expansion)line('展开核对 '+expansion.accepted+' 条 · 尝试 '+expansion.attempted+' 条');
   const firstAi=result.first_screen_ai;
   const thumbnails=result.review_thumbnails;
   if(thumbnails){

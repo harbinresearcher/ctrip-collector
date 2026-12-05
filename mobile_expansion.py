@@ -1,17 +1,18 @@
-"""Optional single-card expansion in the observed hotel Android review layout."""
+"""Optional single-card expansion in the supported Android review layouts."""
 import logging
 import re
 import xml.etree.ElementTree as ET
 
-from core import bounds, parse_reviews
+from core import bounds, parse_reviews, review_ancestry_available
 
 logger = logging.getLogger(__name__)
+EXPANSION_LABELS = {'hotel': '展开', 'shopping': '全文'}
 
 
-def expansion_target(rows, screen):
+def expansion_target(rows, screen, kind='hotel'):
     for row in rows:
         control = row.get('body_control')
-        if not control or control[0] != '展开':
+        if not control or control[0] != EXPANSION_LABELS[kind]:
             continue
         left, top, right, bottom = control[1]
         if screen[0] <= left < right <= screen[2] and screen[1] <= top < bottom <= screen[3]:
@@ -23,17 +24,30 @@ def card_identity(row):
     return tuple(row[key] for key in ('author', 'date', 'rating', 'date_kind'))
 
 
-def expand_card(adb, target, stop):
-    logger.info('开始核对待展开的酒店评论')
+def verified_review_xml(xml, root, place, scope_reader):
+    texts = {node.get('text', '') for node in root.iter('node') if node.get('package') == 'ctrip.android.view'}
+    if not texts & {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}:
+        if scope_reader is not None:
+            title, scroll, _ = scope_reader(root)
+            if title == place and scroll is not None:
+                parents = {child: parent for parent in root.iter() for child in parent}
+                if review_ancestry_available(scroll, parents):
+                    return ET.tostring(scroll, encoding='unicode')
+        elif '全部' in texts and texts & {'好评', '差评', '有图·视频'}:
+            return xml
+    raise ValueError('展开时已离开目标点评页，停止采集')
+
+
+def expand_card(adb, target, stop, *, kind='hotel', place=None, scope_reader=None):
+    logger.info('开始核对待展开的%s点评', kind)
     adb.ensure_foreground()
     before = adb.snapshot()
     root = ET.fromstring(before)
     screen_node = next((node for node in root.iter('node') if node.get('package') == 'ctrip.android.view'), None)
-    if screen_node is None or not is_review_page(root):
-        raise ValueError('展开前已离开酒店评论页')
-    matches = [row for row in parse_reviews(before, 'hotel', locate_expansion=True)
+    before_review = verified_review_xml(before, root, place, scope_reader)
+    matches = [row for row in parse_reviews(before_review, kind, locate_expansion=True)
                if card_identity(row) == card_identity(target) and row['content'] == target['content']]
-    current = expansion_target(matches, bounds(screen_node)) if len(matches) == 1 else None
+    current = expansion_target(matches, bounds(screen_node), kind) if screen_node is not None and len(matches) == 1 else None
     if current is None:
         return 'unverified', None, None
     # Coordinates are taken from the fresh snapshot, not reused after scrolling.
@@ -46,9 +60,8 @@ def expand_card(adb, target, stop):
         raise InterruptedError('已停止评论展开')
     adb.ensure_foreground()
     after = adb.snapshot()
-    if not is_review_page(ET.fromstring(after)):
-        raise ValueError('展开后已离开酒店评论页，停止采集')
-    rows = parse_reviews(after, 'hotel', locate_expansion=True)
+    after_review = verified_review_xml(after, ET.fromstring(after), place, scope_reader)
+    rows = parse_reviews(after_review, kind, locate_expansion=True)
     if stop.is_set():
         raise InterruptedError('已停止评论展开')
     candidates = [row for row in rows if card_identity(row) == card_identity(target)]
@@ -58,13 +71,9 @@ def expand_card(adb, target, stop):
     if row.get('body_control', ('',))[0] != '收起':
         return 'unverified', after, None
     prefix = re.sub(r'(?:…+|\.{3,})$', '', target['content'].rstrip())
-    if len(prefix) < 20 or len(row['content']) <= len(target['content']) or not row['content'].startswith(prefix):
+    unchanged = kind == 'shopping' and row['content'] == target['content']
+    longer = len(prefix) >= 20 and len(row['content']) > len(target['content']) and row['content'].startswith(prefix)
+    if not (unchanged or longer):
         return 'unverified', after, None
-    logger.info('已从同一酒店评论卡片补采到更长正文')
+    logger.info('已核对同一点评展开后的正文')
     return 'accepted', after, row
-
-
-def is_review_page(root):
-    texts = {node.get('text', '') for node in root.iter('node') if node.get('package') == 'ctrip.android.view'}
-    return ('全部' in texts and bool(texts & {'好评', '差评', '有图·视频'})
-            and not texts & {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'})

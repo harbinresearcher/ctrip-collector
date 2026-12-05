@@ -11,7 +11,7 @@ from pathlib import Path
 
 from core import Store, bounds, parse_reviews
 from mobile_scoped_store import IDENTITY_SOURCES, MOBILE_REVIEW_RUN_ID, OPERATOR_DECLARED, MobileScopedStore
-from mobile_expansion import expand_card, expansion_target
+from mobile_expansion import EXPANSION_LABELS, expand_card, expansion_target
 from mobile_review_context import read_review_context, summarize_review_count
 from mobile_review_fields import SHOPPING_DIMENSION, SHOPPING_RATING_FIELDS
 from ai_capture import parse_ai, persist_app_ai_summary
@@ -549,7 +549,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     # 3.0 新任务按声明的对象 ID 隔离，旧入口继续使用旧表。
     scoped = object_id is not None
     first_screen_ai = {'status': 'not_read'} if save_visible_ai else None
-    expand_reviews = expand_reviews and scoped and kind == 'hotel'
+    expand_reviews = expand_reviews and scoped and kind in EXPANSION_LABELS
     expansion_stats = {'attempted': 0, 'accepted': 0, 'unverified': 0}
     attempted_cards = set()
     observed_keys = {} if scoped else None
@@ -714,12 +714,13 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             if expand_reviews:
                 screen_node = next((node for node in root.iter('node') if node.get('package') == 'ctrip.android.view'), None)
                 untried = [row for row in rows if 'body_control' in row and store.review_key(row) not in attempted_cards]
-                target = expansion_target(untried, bounds(screen_node)) if screen_node is not None else None
+                target = expansion_target(untried, bounds(screen_node), kind) if screen_node is not None else None
                 if target is not None:
                     expansion_attempted = True
                     attempted_cards.add(store.review_key(target))
                     expansion_stats['attempted'] += 1
-                    status, post_xml, expanded = expand_card(adb, target, stop)
+                    status, post_xml, expanded = expand_card(adb, target, stop, kind=kind, place=place.strip(),
+                                                             scope_reader=review_scope_reader)
                     if post_xml is not None:
                         evidence = raw / f'{index:05d}-expanded.xml'
                         evidence.write_text(post_xml, encoding='utf-8')

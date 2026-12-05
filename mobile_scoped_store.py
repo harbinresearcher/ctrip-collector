@@ -179,8 +179,10 @@ class MobileScopedStore:
         with self.db:
             if not self.db.execute('SELECT 1 FROM reviews_scoped WHERE key=?', (key,)).fetchone():
                 return False
-            # A separately stored matching row is ambiguous; do not merge existing comments.
-            if self.db.execute('SELECT 1 FROM reviews_scoped WHERE key=?', (self.review_key(expanded),)).fetchone():
+            # A separately stored matching row is ambiguous. The same key can confirm an unchanged body.
+            expanded_key = self.review_key(expanded)
+            if (expanded_key != key
+                    and self.db.execute('SELECT 1 FROM reviews_scoped WHERE key=?', (expanded_key,)).fetchone()):
                 return False
             changed = self.db.execute('''INSERT INTO reviews_scoped_expansions VALUES (?,?,?,?,?,?,?,?)
                 ON CONFLICT(review_key) DO UPDATE SET expanded_content=excluded.expanded_content,
@@ -190,7 +192,11 @@ class MobileScopedStore:
                       =reviews_scoped_expansions.expanded_content''',
                 (key, self.kind, self.scope, row['author'], row['date'], expanded['content'], source,
                  datetime.now(timezone.utc).isoformat())).rowcount
-        return changed == 1
+            if changed == 1:
+                return True
+            existing = self.db.execute('SELECT expanded_content FROM reviews_scoped_expansions WHERE review_key=?',
+                                       (key,)).fetchone()
+            return existing is not None and existing[0] == expanded['content']
 
     def count(self):
         # /* ===== 步骤1：统计作用域；数据源：新评论表；操作：1) 限定类型和ID 2) 返回累计数 ===== */

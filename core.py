@@ -173,8 +173,17 @@ def visible_restaurant_review_tiles(card, body, parents):
     return None, None, unrecognized
 
 
-def shopping_review_rows(root):
+def review_ancestry_available(node, parents):
+    while node is not None:
+        if node.get('visible-to-user') == 'false' or node.get('enabled') == 'false':
+            return False
+        node = parents.get(node)
+    return True
+
+
+def shopping_review_rows(root, *, locate_expansion=False):
     rows = []
+    parents = {child: parent for parent in root.iter() for child in parent} if locate_expansion else {}
     for scroll in root.iter('node'):
         if (scroll.get('package') != APP or scroll.get('class') != 'android.widget.ScrollView'
                 or len(scroll) != 1 or scroll[0].get('package') != APP):
@@ -186,15 +195,16 @@ def shopping_review_rows(root):
         markers = [index for index, node in enumerate(nodes) if node.get('class') == 'android.view.ViewGroup'
                    and len(node) == 0 and not (node.get('text') or node.get('content-desc'))
                    and bounds(node)[::2] == [left, right]]
+        can_locate = locate_expansion and review_ancestry_available(scroll[0], parents)
         for start, end in zip(markers, markers[1:] + [len(nodes)]):
-            if row := shopping_review_row(nodes[start:end], viewport):
+            if row := shopping_review_row(nodes[start:end], viewport, locate_expansion=can_locate):
                 rows.append(row)
     return rows
 
 
-def shopping_full_text_visible(group, body, card_bottom):
+def shopping_full_text_control(group, body, card_bottom):
     if group.get('visible-to-user') == 'false' or group.get('enabled') == 'false':
-        return False
+        return None
     body_left, _, body_right, body_bottom = bounds(body)
     group_bottom = min(bounds(group)[3], card_bottom)
     controls = []
@@ -210,10 +220,10 @@ def shopping_full_text_visible(group, body, card_bottom):
         if (left == body_left and top == body_bottom and left <= x1 < x2 <= right <= body_right
                 and top <= y1 < y2 <= bottom <= group_bottom
                 and label.get('package') == APP and label.get('class') == 'android.widget.TextView'
-                and label.get('text') == '全文' and label.get('visible-to-user') == 'true'
+                and label.get('text') in {'全文', '收起'} and label.get('visible-to-user') == 'true'
                 and label.get('enabled') == 'true'):
-            controls.append(control)
-    return len(controls) == 1
+            controls.append((label.get('text'), (left, top, right, bottom)))
+    return controls[0] if len(controls) == 1 else None
 
 
 def count_shopping_media_tiles(nodes, viewport, card, body, date):
@@ -250,7 +260,7 @@ def count_shopping_media_tiles(nodes, viewport, card, body, date):
     return len(tiles)
 
 
-def shopping_review_row(nodes, viewport):
+def shopping_review_row(nodes, viewport, *, locate_expansion=False):
     bounds_region = bounds(nodes[0])
     _, top, _, bottom = bounds_region
     width = viewport[2] - viewport[0]
@@ -285,15 +295,19 @@ def shopping_review_row(nodes, viewport):
     rating = f'{float(score[1]):.1f}'
     texts = [branch.get('text') for node in nodes[1:] for branch in node.iter('node')
              if branch.get('package') == APP and branch.get('text', '').strip()]
-    has_expand = (any(word.strip() in ('展开', '展开全文') for word in texts)
-                  or shopping_full_text_visible(group, body, bottom))
+    control = shopping_full_text_control(group, body, min(bottom, viewport[3]))
+    has_expand = ((control is not None and control[0] == '全文')
+                  or any(word.strip() in ('展开', '展开全文') for word in texts))
     fields = extract_card_fields('shopping', texts, content, rating)
     if tile_count := count_shopping_media_tiles(nodes[nodes.index(group) + 1:date_index], viewport,
                                                 bounds_region, body, nodes[date_index]):
         fields['media_tiles_visible'] = tile_count
-    return {'author': nodes[avatars[0] + 1].get('text', '').strip(), 'date': date, 'date_kind': 'review_date',
-            'rating': rating, 'content': content, 'has_expand': has_expand,
-            'raw_texts': texts, 'card_fields': fields}
+    row = {'author': nodes[avatars[0] + 1].get('text', '').strip(), 'date': date, 'date_kind': 'review_date',
+           'rating': rating, 'content': content, 'has_expand': has_expand,
+           'raw_texts': texts, 'card_fields': fields}
+    if locate_expansion and control and viewport[1] <= control[1][1]:
+        row['body_control'] = control
+    return row
 
 
 def restaurant_leaf_visible(node, card, parents):
@@ -322,7 +336,7 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
     if not any(n.get('package') == 'ctrip.android.view' for n in root.iter('node')):
         raise ValueError('当前界面不是携程')
     if kind == 'shopping':
-        rows = shopping_review_rows(root)
+        rows = shopping_review_rows(root, locate_expansion=locate_expansion)
         logger.info('购物页面解析完成，识别 %s 张评论卡片', len(rows))
         return rows
     parents = {child: parent for parent in root.iter() for child in parent}
