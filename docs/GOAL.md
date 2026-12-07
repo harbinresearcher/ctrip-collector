@@ -22,7 +22,11 @@
 
 四项全部满足才算达标；每项都必须有命令输出或数据库计数作为证据。
 
-### C1c 无人值守驱动循环（下一步）
+### C1c 无人值守驱动循环（已实现，待协作方验收 2026-12-07）
+
+> 代码在 drive.py，--drive / --rounds 已接进命令行；停止原因常量为
+> STOP_REASONS = ('round_budget_reached', 'no_progress', 'all_targets_met', 'cancelled', ...)。
+> 回归用例见 	ests/test_drive.py。以下为原始验收条目，未逐条复核。
 
 目标：把「发现 → 采集 → 对账 → 续采」串成一条能自己跑的命令，直到预算用完
 或确实推不动为止。
@@ -48,7 +52,10 @@ python app.py --drive --output <目录> [--city-list <入口链接> | --region-s
 （有进展→继续 / 无进展→no_progress / 目标全达成→all_targets_met /
 轮数预算→round_budget_reached / 单对象失败不影响整轮）。
 
-### C1e 长跑保护：每日配额 + 熔断 + 降速（下一步）
+### C1e 长跑保护：每日配额 + 熔断 + 降速（已实现，待协作方验收 2026-12-07）
+
+> 命令行已有 --daily-quota（状态存 drive-state.json）、连续失败熔断、速率低于阈值标
+> degraded 并把下一轮对象数减半。以下为原始验收条目，未逐条复核。
 
 目标：`--drive` 能连续跑几小时而不失控——配额到点自己停，连续失败自己熔断，
 速率掉到阈值以下自动降速并在报告里说明。
@@ -119,7 +126,10 @@ python app.py --drive --output <目录> --rounds <N> `
 `complete=false`；`limitations` 明确写出「手机与酒店对象只报不采」「清单内清零 ≠ 平台全量」
 「运行期间新增对象不会被发现」。517 项测试全绿，CI success。
 
-### C1f 对象级并发（下一步）
+### C1f 对象级并发（已实现，待协作方验收 2026-12-07）
+
+> 命令行已有 --workers 1–3（默认 1 串行，行为与以前一致；同一对象内部仍串行翻页）。
+> 回归用例见 	ests/test_drive_workers.py。以下为原始验收条目，未逐条复核。
 
 目标：在**不改每请求间隔**的前提下，把「一个对象接一个对象」变成可选的并行处理，
 让长跑吞吐上去；默认仍是串行，不改变现有行为。
@@ -215,7 +225,11 @@ python app.py --drive --output <目录> --workers 2 --rounds 3 --limit 200 --gap
 模拟验证：同一 fixture 改一个 TextView 的 class → `changed=true`、`count` 仍为 1
 （改版不会把采集判成失败）。562 项测试全绿。
 
-### C1i 手机侧缺口队列（下一步）
+### C1i 手机侧缺口队列（已实现，待协作方验收 2026-12-07）
+
+> 代码在 phone_queue.py，--phone-queue 输出 queue / skipped（跳过 channel_capped、
+> 
+o_review_entry）。以下为原始验收条目，未逐条复核。
 
 目标：把「下一步该在手机上采哪个对象」变成可判定输出——不用凭记忆翻目录，
 也不会因为忘了哪个对象没采而漏。
@@ -290,7 +304,10 @@ sight-136039   长白山西景区        target=1099 phone=13   missing=1086  pa
 餐饮顺带发现并修掉：真机页签写的是「视频/图片」（与景点页「图片/视频」词序相反），
 原来的筛选集合不收这个写法，计数会漏一个页签。
 
-### C1l 统一覆盖率总表（下一步）
+### C1l 统一覆盖率总表（已实现，待协作方验收 2026-12-07）
+
+> 代码在 coverage_audit.py，--audit 输出 coverage.web / phone / reachable / cross_channel /
+> identity / discovery。以下为原始验收条目，未逐条复核。
 
 目标：把「离全量还有多远」变成一行数字——同一批对象、两条通道（网页 / 手机）各自的
 目标与已采，以及整体状态分布；**不许把两条通道的已采数相加冒充覆盖**。
