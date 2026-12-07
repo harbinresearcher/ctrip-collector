@@ -1,7 +1,6 @@
 import argparse
 import json
 import logging
-import os
 import queue
 import shutil
 import sys
@@ -11,6 +10,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from runner import Adb, collect, scan_phone_target
+from android_tools import android_sdk_roots
 from sight_review_navigation import SearchMissError, ensure_home, open_sight_reviews
 from network import BlockedError, canonical_url, collect_network, load_target
 from hotel_browser import collect_hotel
@@ -43,12 +43,8 @@ def default_adb():
     if on_path:
         return on_path
 
-    sdk_roots = [os.environ.get('ANDROID_HOME'), os.environ.get('ANDROID_SDK_ROOT')]
-    local_app_data = os.environ.get('LOCALAPPDATA')
-    if sys.platform == 'win32' and local_app_data:
-        sdk_roots.append(Path(local_app_data) / 'Android' / 'Sdk')
     filename = 'adb.exe' if sys.platform == 'win32' else 'adb'
-    for root in filter(None, sdk_roots):
+    for root in android_sdk_roots():
         candidate = Path(root) / 'platform-tools' / filename
         if candidate.is_file():
             return str(candidate)

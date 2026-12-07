@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 from object_identity import list_object_refs
+from android_tools import emulator_readiness
 from mobile_sight_queue import list_sight_queues
 from sight_queue_ai_export import build_sight_queue_ai_export
 from sight_queue_research import open_sight_queue_research
@@ -166,6 +167,8 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.reply(503, {'error': str(exc)})
             elif self.path == '/api/android-readiness':
                 self.reply(200, android_readiness(adb_path, adb_serial))
+            elif self.path == '/api/emulator-readiness':
+                self.reply(200, emulator_readiness())
             elif urlsplit(self.path).path == '/api/object-options':
                 try:
                     params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
