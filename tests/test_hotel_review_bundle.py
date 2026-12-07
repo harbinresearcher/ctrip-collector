@@ -88,6 +88,30 @@ class HotelReviewBundleTests(unittest.TestCase):
                 self.assertEqual(manifest['identity_verification'], 'operator_declared_id_and_name_only')
                 self.assertFalse(manifest['complete'])
 
+    def test_research_bundle_includes_verified_count_observations_without_raw_pages(self):
+        before = (FIXTURES / 'hotel-comments.xml').read_text('utf-8')
+        after = (FIXTURES / 'hotel-ai-expanded.xml').read_text('utf-8')
+        with TemporaryDirectory() as folder:
+            snapshot = self.setup_run(folder)
+            ai = Mock()
+            ai.snapshot.side_effect = [before, after]
+            stop = Mock()
+            stop.is_set.return_value = stop.wait.return_value = False
+            original = capture_ai(ai, 'hotel', NAME, '123', folder, stop, include_gallery=False)
+            capture_path = Path(original['evidence']).with_suffix('.json')
+            stale = json.loads(capture_path.read_text('utf-8'))
+            stale['sections'][0]['linked_count'] = '999'
+            capture_path.write_text(json.dumps(stale, ensure_ascii=False), 'utf-8')
+
+            with open_hotel_review_bundle(folder, snapshot) as body, zipfile.ZipFile(body) as saved:
+                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'review-sample.csv'})
+                summary = json.loads(saved.read('ai-summary.json'))
+                self.assertEqual(summary['display_count_observations'], original['display_count_observations'])
+
+                self.assertEqual(summary['topic_count_changes'], original['topic_count_changes'])
+                self.assertEqual(summary['sections'][0]['linked_count'], '3372')
+                self.assertNotIn('header_texts', summary)
+
     def test_no_current_sample_or_no_matching_summary_is_an_explicit_failure(self):
         with TemporaryDirectory() as folder:
             run = self.setup_run(folder)

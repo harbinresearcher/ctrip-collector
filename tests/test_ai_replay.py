@@ -4,12 +4,39 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from unittest.mock import Mock
 
-from ai_capture import parse_ai
+from ai_capture import capture_ai, parse_ai
 from workbench_jobs import make_job
 
 
 class AiReplayTests(unittest.TestCase):
+    def test_replay_rebuilds_count_observations_and_rejects_changed_companion_only(self):
+        fixtures = Path(__file__).parent / 'fixtures'
+        before = (fixtures / 'hotel-comments.xml').read_text('utf-8')
+        after = (fixtures / 'hotel-ai-expanded.xml').read_text('utf-8')
+        adb = Mock()
+        adb.snapshot.side_effect = [before, after]
+        stop = Mock()
+        stop.is_set.return_value = stop.wait.return_value = False
+        with TemporaryDirectory() as folder:
+            saved = capture_ai(adb, 'hotel', '样例酒店', '42', folder, stop, include_gallery=False)
+            archive = Path(saved['evidence'])
+            original = json.loads(archive.with_suffix('.json').read_text('utf-8'))
+            original['topic_count_changes'] = [{'topic': '陈旧报告', 'expanded_display_count': '999'}]
+            archive.with_suffix('.json').write_text(json.dumps(original, ensure_ascii=False), 'utf-8')
+            replay = make_job({'mode': 'ai_replay'}, folder)(Event(), lambda _: None)['summaries'][0]
+            self.assertEqual(replay['preview_evidence_validation'], 'sha256_and_matching_topic')
+            self.assertEqual(replay['display_count_observations'], saved['display_count_observations'])
+            self.assertEqual(replay['topic_count_changes'], saved['topic_count_changes'])
+
+            archive.with_suffix('.preview.xml').write_text(before.replace('3364','9999'), 'utf-8')
+            replay = make_job({'mode': 'ai_replay'}, folder)(Event(), lambda _: None)['summaries'][0]
+            self.assertEqual(replay['preview_evidence_validation'], 'digest_mismatch')
+            self.assertEqual([row['stage'] for row in replay['display_count_observations']], ['expanded'])
+            self.assertEqual(replay['topic_count_changes'], [])
+            self.assertEqual(replay['sections'][0]['linked_count'], '3372')
+
     def test_replay_is_read_only_and_does_not_follow_paths_in_metadata(self):
         fixture = Path(__file__).parent / 'fixtures' / 'hotel-ai-expanded.xml'
         current = parse_ai(fixture.read_text(encoding='utf-8'))

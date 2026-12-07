@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import unittest
@@ -13,6 +14,55 @@ logger = logging.getLogger(__name__)
 
 
 class AiTests(unittest.TestCase):
+    def test_expansion_preserves_paired_topic_counts_and_filter_labels(self):
+        fixtures = Path(__file__).parent / 'fixtures'
+        preview = (fixtures / 'hotel-comments.xml').read_text('utf-8')
+        expanded = (fixtures / 'hotel-ai-expanded.xml').read_text('utf-8')
+        adb = Mock()
+        adb.snapshot.side_effect = [preview, expanded]
+        stop = Mock()
+        stop.is_set.return_value = stop.wait.return_value = False
+
+        with TemporaryDirectory() as folder:
+            result = capture_ai(adb, 'hotel', '样例酒店', '1', folder, stop, include_gallery=False)
+            self.assertEqual(result['topic_count_changes'], [
+                {'topic': '设施与活动', 'preview_display_count': '3364', 'expanded_display_count': '3372'}])
+            before, after = result['display_count_observations']
+            self.assertEqual((before['stage'], after['stage']), ('preview', 'expanded'))
+            self.assertEqual(before['topics'], [{'topic': '设施与活动', 'display_count': '3364'}])
+            self.assertEqual(before['review_filters'], [
+                {'label': '全部', 'display_count': '5722'},
+                {'label': '有图·视频', 'display_count': '2753'},
+                {'label': '差评', 'display_count': '63'},
+            ])
+            self.assertEqual(after['review_filters'], [])
+            self.assertIn({'topic': '客人建议', 'display_count': '63'}, after['topics'])
+            self.assertEqual((before['sha256'], after['sha256']),
+                             tuple(hashlib.sha256(page.encode()).hexdigest() for page in (preview, expanded)))
+            self.assertFalse(result['complete'])
+            main = Path(result['evidence'])
+            self.assertEqual(main.read_text('utf-8'), expanded)
+            self.assertEqual(main.with_suffix('.preview.xml').read_text('utf-8'), preview)
+            self.assertEqual(json.loads(main.with_suffix('.json').read_text('utf-8')), result)
+
+    def test_unrelated_following_summary_preserves_preview_without_gallery_interaction(self):
+        fixtures = Path(__file__).parent / 'fixtures'
+        preview = (fixtures / 'hotel-comments.xml').read_text('utf-8')
+        foreign = (fixtures / 'hotel-ai-expanded.xml').read_text('utf-8').replace('设施与活动', '住宿特色')
+        adb = Mock()
+        adb.snapshot.side_effect = [preview, foreign]
+        stop = Mock()
+        stop.is_set.return_value = stop.wait.return_value = False
+
+        with TemporaryDirectory() as folder:
+            result = capture_ai(adb, 'hotel', '样例酒店', '1', folder, stop)
+            self.assertEqual(result['expansion_status'], 'context_changed')
+            self.assertEqual([section['linked_count'] for section in result['sections']], ['3364'])
+            self.assertEqual(result['topic_count_changes'], [])
+            self.assertEqual([frame['stage'] for frame in result['display_count_observations']], ['preview'])
+            self.assertEqual(result['ai_selected_images']['metadata_status'], 'summary_context_changed')
+            adb.run.assert_called_once()
+
     def test_rating_dimensions_follow_screen_columns_and_exclude_external_nodes(self):
         xml = (Path(__file__).parent / 'fixtures/hotel-ai-expanded.xml').read_text('utf-8')
         root = ET.fromstring(xml)
@@ -53,6 +103,15 @@ class AiTests(unittest.TestCase):
         first_count.set('package', 'other.app')
         result = parse_ai(ET.tostring(root, encoding='unicode'))
         self.assertIsNone(result['sections'][0]['linked_count'])
+
+    def test_unrelated_in_app_ai_badge_does_not_change_summary_card(self):
+        fixture = Path(__file__).parent / 'fixtures' / 'hotel-ai-expanded.xml'
+        root = ET.parse(fixture).getroot()
+        unrelated = ET.Element('node', {'package': 'ctrip.android.view', 'bounds': '[10,10][400,500]'})
+        ET.SubElement(unrelated, 'node', {'package': 'ctrip.android.view', 'text': '由AI生成'})
+        root.insert(0, unrelated)
+        result = parse_ai(ET.tostring(root, encoding='unicode'))
+        self.assertEqual([row['linked_count'] for row in result['sections']], ['3372', '3175', '63'])
 
     def test_summary_excludes_other_apps(self):
         # /* ===== 步骤1：核验设备页面；数据源：受控 XML 变体；操作：1) 排除其他应用 2) 点击前复核前台 ===== */

@@ -6,8 +6,10 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
+from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from ai_replay import reparse_summary
 from android_coverage import AI_FILE
 from workbench_result_files import open_output_file, open_task_csv
 
@@ -46,16 +48,25 @@ def latest_matching_summary(output, hotel_id, name, *, selected_file=None, run_i
         lead = record.get('lead')
         if not isinstance(sections, list) or not isinstance(lead, list):
             continue
+        photos = record.get('ai_selected_images')
+        counts = {key: photos[key] for key in ('display_count', 'selected_count')
+                  if isinstance(photos, dict) and type(photos.get(key)) is int and photos[key] >= 0}
+        dimensions = record.get('rating_dimensions')
+        verified_counts = {}
+        try:
+            replay, _ = reparse_summary(path, hotel_id, record=record)
+        except (OSError, KeyError, TypeError, ValueError, ET.ParseError):
+            replay = None
+        if replay is not None:
+            verified_counts = {key: replay[key] for key in (
+                'display_count_observations', 'topic_count_changes', 'preview_evidence_validation')}
+            sections, lead = replay['sections'], replay['lead']
         lead = [line for line in lead if isinstance(line, str) and line]
         sections = [{key: value for key in ('topic', 'body', 'text', 'linked_count')
                      if isinstance((value := row.get(key)), str)}
                     for row in sections if isinstance(row, dict) and isinstance(row.get('body'), str) and row['body']]
         if not lead and not sections:
             continue
-        photos = record.get('ai_selected_images')
-        counts = {key: photos[key] for key in ('display_count', 'selected_count')
-                  if isinstance(photos, dict) and type(photos.get(key)) is int and photos[key] >= 0}
-        dimensions = record.get('rating_dimensions')
         return {'kind': 'hotel', 'resource_id': hotel_id, 'name': name, 'source': 'ctrip_android_ui',
                 'generated_by_ai': True, 'captured_at': record['captured_at'],
                 'source_file': path.name, 'complete': False, 'lead': lead, 'sections': sections,
@@ -65,7 +76,7 @@ def latest_matching_summary(output, hotel_id, name, *, selected_file=None, run_i
                     for row in dimensions if isinstance(row, dict)
                     and isinstance(row.get('label'), str) and isinstance(row.get('score_text'), str)]
                 if isinstance(dimensions, list) else [],
-                'linked_review_scope': 'display_counts_only', 'image_count_labels': counts}
+                'linked_review_scope': 'display_counts_only', 'image_count_labels': counts, **verified_counts}
     raise LookupError('没有找到同名且同编号的 AI 总结，请先采集该酒店的 AI 总结。')
 
 
@@ -97,7 +108,8 @@ def open_hotel_review_bundle(output, snapshot):
                                       'count_check': result.get('review_count_check')},
                     'ai_summary': {'file': 'ai-summary.json', 'captured_at': summary['captured_at'],
                                    'expanded_boundary_visible': summary['expanded_boundary_visible'],
-                                   'same_review_run': first_screen is not None},
+                                   'same_review_run': first_screen is not None,
+                                   'verified_count_screens': len(summary.get('display_count_observations', []))},
                     'limitations': ['按填写的编号与名称配对，未验证平台对象身份。',
                                     timing + '不能对应到样本中的具体点评。',
                                     '仅包含本次点评样本和已保存的 AI 总结；不含原始界面或图集文件。']}

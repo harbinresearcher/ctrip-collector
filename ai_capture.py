@@ -4,16 +4,20 @@ import logging
 import re
 import uuid
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import TimeoutExpired
 from threading import Event
 
 from core import bounds
+from mobile_review_context import exact_count, read_review_context
 
 logger = logging.getLogger(__name__)
 APP_PACKAGE = 'ctrip.android.view'
 DISPLAY_COUNT = re.compile(r'(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)')
 RATING_DIMENSIONS = ('卫生', '环境', '服务', '设施')
+SUMMARY_MANUAL_PROMPTS = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}
 
 
 def rating_dimensions(title_node, parents):
@@ -63,7 +67,42 @@ def save_ai_summary(path, result):
     logger.info('AI 总结保存完成')
 
 
-def persist_app_ai_summary(xml, result, place, resource_id, output, *, review_run_id=None):
+def unique_summary_topics(sections):
+    occurrences = Counter(row['topic'] for row in sections)
+    return {row['topic']: row for row in sections if occurrences[row['topic']] == 1}
+
+
+def matching_summary_topics(before, after):
+    previous = unique_summary_topics(before['sections'])
+    current = unique_summary_topics(after['sections'])
+    return [(row, current[topic]) for topic, row in previous.items()
+            if topic in current and row['body'] == current[topic]['body']]
+
+
+def count_observation(parsed, digest):
+    stage = ('expanded' if parsed['expanded_boundary_visible'] else
+             'preview' if parsed['expand_entry_visible'] else 'visible')
+    return {'stage': stage, 'sha256': digest,
+            'topics': [{'topic': row['topic'], 'display_count': row['linked_count']}
+                       for row in parsed['sections'] if row['linked_count'] is not None],
+            'review_filters': parsed['review_filter_labels']}
+
+
+def compare_display_counts(parsed, digest, *, preview=None):
+    observations, changes = [], []
+    if preview is not None:
+        previous, preview_digest = preview
+        observations.append(count_observation(previous, preview_digest))
+        for before, after in matching_summary_topics(previous, parsed):
+            old, new = exact_count(before['linked_count']), exact_count(after['linked_count'])
+            if old is not None and new is not None and old != new:
+                changes.append({'topic': before['topic'], 'preview_display_count': before['linked_count'],
+                                'expanded_display_count': after['linked_count']})
+    observations.append(count_observation(parsed, digest))
+    return {'display_count_observations': observations, 'topic_count_changes': changes}
+
+
+def persist_app_ai_summary(xml, result, place, resource_id, output, *, review_run_id=None, preview_xml=None):
     captured_at = datetime.now(timezone.utc)
     result.update(kind='hotel', name=place, resource_id=int(resource_id),
                   identity_source='operator_declared_current_phone_object',
@@ -76,31 +115,75 @@ def persist_app_ai_summary(xml, result, place, resource_id, output, *, review_ru
     stem = folder / f'hotel-{resource_id}-{stamp}'
     payload = xml.encode('utf-8')
     evidence = stem.with_suffix('.xml')
-    evidence.write_bytes(payload)
-    result.update(evidence=str(evidence), evidence_sha256=hashlib.sha256(payload).hexdigest())
-    save_ai_summary(stem.with_suffix('.json'), result)
+    preview_file = stem.with_suffix('.preview.xml')
+    preview = None
+    created = []
+    try:
+        with evidence.open('xb') as stream:
+            created.append(evidence)
+            stream.write(payload)
+        if preview_xml is not None:
+            preview_payload = preview_xml.encode('utf-8')
+            preview_digest = hashlib.sha256(preview_payload).hexdigest()
+            previous = parse_ai(preview_xml)
+            with preview_file.open('xb') as stream:
+                created.append(preview_file)
+                stream.write(preview_payload)
+            result['preview_evidence_sha256'] = preview_digest
+            preview = (previous, preview_digest)
+        digest = hashlib.sha256(payload).hexdigest()
+        result.update(evidence=str(evidence), evidence_sha256=digest)
+        result.update(compare_display_counts(result, digest, preview=preview))
+        save_ai_summary(stem.with_suffix('.json'), result)
+    except BaseException:
+        for file in created:
+            file.unlink(missing_ok=True)
+        raise
     return stem
 
 
 def parse_ai(xml):
+    return inspect_ai(xml)[0]
+
+
+def inspect_ai(xml):
     # /* ===== 步骤1：提取 AI 总结；数据源：当前 XML；操作：1) 确认 AI 标识 2) 按总结边界取段落 ===== */
     logger.info('开始解析 AI 总结')
     # 1.1 多窗口 XML 可能包含其他应用，只读取携程节点。
     root = ET.fromstring(xml)
-    nodes = [node for node in root.iter('node') if node.get('package') == APP_PACKAGE and node.get('text', '').strip()]
+    nodes = [node for node in root.iter('node') if node.get('package') == APP_PACKAGE
+             and node.get('visible-to-user') != 'false' and node.get('text', '').strip()]
     texts = [node.get('text', '').strip() for node in nodes]
     parents = {child: parent for parent in root.iter() for child in parent}
-    # 1.1 没有明确 AI 标识就不把普通点评当总结。
-    if '点评总结' not in texts or '由AI生成' not in texts:
+    if not SUMMARY_MANUAL_PROMPTS.isdisjoint(texts):
+        raise ValueError('酒店点评需要手动登录或验证。')
+    titles = [(index, node) for index, node in enumerate(nodes) if texts[index] == '点评总结']
+    markers = [(index, node) for index, node in enumerate(nodes) if texts[index] == '由AI生成']
+    pairs = [(title_index, marker_index) for title_index, title in titles for marker_index, marker in markers
+             if title_index < marker_index and parents[title] is parents[marker]]
+    if len(pairs) != 1:
         raise ValueError('当前页面没有可识别的 AI 点评总结，请回到酒店全部评论顶部。')
-    start = texts.index('由AI生成') + 1
+    title_index, marker_index = pairs[0]
+    title_node = nodes[title_index]
+    card = parents[title_node]
+    window = card
+    while window in parents and parents[window] is not root:
+        window = parents[window]
+    card_nodes = set(card.iter('node'))
+    start = marker_index + 1
     sections, lead = [], []
     boundary = False
+    expand_control = None
     for node, text in zip(nodes[start:], texts[start:]):
+        if node not in card_nodes:
+            break
         if text == '收起':
             boundary = True
             break
-        if 'AI优选住客晒图' in text or '查看全部总结' in text or text == '全部':
+        if text == '查看全部总结':
+            expand_control = node
+            break
+        if 'AI优选住客晒图' in text or text == '全部':
             break
         if '有帮助' in text or '没帮助' in text:
             continue
@@ -114,7 +197,7 @@ def parse_ai(xml):
             if group is not None and group.get('package') == APP_PACKAGE:
                 siblings = [child for child in group if child.get('package') == APP_PACKAGE
                             and child.get('text', '').strip()]
-                if (len(siblings) == 2 and siblings[0] is node
+                if (len(siblings) == 2 and siblings[0] is node and siblings[1].get('visible-to-user') != 'false'
                         and DISPLAY_COUNT.fullmatch(count := siblings[1].get('text', '').strip())):
                     linked_count = count
             sections.append({'text': clean, 'topic': match[1].strip(), 'body': match[2].strip(),
@@ -122,21 +205,32 @@ def parse_ai(xml):
         else:
             lead.append(text)
     image_count = None
-    if 'AI优选住客晒图' in texts:
-        following = texts[texts.index('AI优选住客晒图') + 1:]
+    window_nodes = set(window.iter('node'))
+    window_texts = [word for node, word in zip(nodes, texts) if node in window_nodes]
+    header_texts = [word for node, word in zip(nodes[:title_index], texts[:title_index]) if node in window_nodes]
+    if 'AI优选住客晒图' in window_texts:
+        following = window_texts[window_texts.index('AI优选住客晒图') + 1:]
         if following and re.fullmatch(r'共\d+张', following[0]):
             image_count = int(re.search(r'\d+', following[0]).group())
     result = {'source': 'ctrip_android_ui', 'generated_by_ai': True, 'lead': lead,
-              'header_texts': texts[:texts.index('点评总结')],
+              'header_texts': header_texts,
               'ai_selected_images': {'display_count': image_count, 'count_scope': 'entry_total_unverified',
                                      'selected_count': None, 'items': [], 'status': 'not_captured'},
               'sections': sections, 'expanded_boundary_visible': boundary,
-              'rating_dimensions': rating_dimensions(nodes[texts.index('点评总结')], parents),
+              'rating_dimensions': rating_dimensions(title_node, parents),
+              'expand_entry_visible': expand_control is not None,
+              'review_filter_labels': read_review_context(window, 'hotel')['visible_filters'],
               'linked_review_scope': 'display_counts_only',
               'complete': False,
               'status': 'expanded_visible' if boundary and sections else 'partial'}
     logger.info('AI 总结解析完成：%s 段', len(sections))
-    return result
+    coordinates = None
+    if expand_control is not None and expand_control.get('enabled') != 'false':
+        left, top, right, bottom = bounds(expand_control)
+        x1, y1, x2, y2 = bounds(card)
+        if x1 <= left < right <= x2 and y1 <= top < bottom <= y2:
+            coordinates = str((left + right) // 2), str((top + bottom) // 2)
+    return result, coordinates
 
 
 def parse_gallery(xml):
@@ -213,46 +307,60 @@ def capture_gallery_metadata(adb, xml, stem, stop):
     return result
 
 
+def observe_expansion(adb, stop, previous):
+    for _ in range(6):
+        if stop.wait(0.5):
+            return None, 'cancelled'
+        try:
+            adb.ensure_foreground()
+            xml = adb.snapshot()
+            adb.ensure_foreground()
+            parsed = parse_ai(xml)
+        except (ET.ParseError, ValueError):
+            return None, 'context_changed'
+        except (OSError, RuntimeError, TimeoutExpired):
+            return None, 'device_unavailable'
+        if stop.is_set():
+            return None, 'cancelled'
+        if not matching_summary_topics(previous, parsed):
+            return None, 'context_changed'
+        if parsed['expanded_boundary_visible']:
+            return (xml, parsed), 'expanded'
+        if not parsed['expand_entry_visible'] and len(parsed['sections']) > len(previous['sections']):
+            return (xml, parsed), 'expanded_partial'
+    return None, 'timeout'
+
+
 def capture_ai(adb, kind, place, resource_id, output, stop=None, include_gallery=True):
-    # /* ===== 步骤2：保存 AI 证据；数据源：前台手机；操作：1) 展开总结 2) 单独保存文本与 XML ===== */
+    """Keep the proven preview and associate only a verified expansion with it."""
     logger.info('开始保存 AI 证据')
     if kind != 'hotel' or not str(resource_id).isdigit() or not place.strip():
         raise ValueError('AI 自动展开当前仅验证酒店；请填写名称与数字对象 ID。')
     stop = stop or Event()
     if stop.is_set():
-        logger.info('AI 采集已取消')
         return {'status': 'cancelled', 'sections': []}
     adb.ensure_foreground()
     xml = adb.snapshot()
-    # 2.1 只点击已识别的总结展开按钮，不根据固定坐标猜测。
-    parse_ai(xml)
-    for node in ET.fromstring(xml).iter('node'):
-        if stop.is_set():
-            break
-        if node.get('package') == 'ctrip.android.view' and node.get('text', '').strip() == '查看全部总结':
-            left, top, right, bottom = bounds(node)
-            # 2.1.1 读取页面后可能切换应用，点击前再次确认前台与取消状态。
-            adb.ensure_foreground()
-            if stop.is_set():
-                break
-            adb.run('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
-            # /* ===== 步骤3：等待展开；数据源：点击后页面；操作：1) 最多重读6次 2) 支持取消 ===== */
-            logger.info('开始等待 AI 总结展开')
-            for _ in range(6):
-                # 3.1 快速通道可能读到点击前页面，等待后核对展开边界。
-                if stop.wait(0.5):
-                    break
-                adb.ensure_foreground()
-                xml = adb.snapshot()
-                if parse_ai(xml)['expanded_boundary_visible']:
-                    break
-            logger.info('AI 总结展开等待结束')
-            break
-    result = parse_ai(xml)
+    result, target = inspect_ai(xml)
+    preview_xml = None
+    expansion_status = 'already_expanded' if result['expanded_boundary_visible'] else 'entry_not_visible'
+    if target is not None and not stop.is_set():
+        adb.ensure_foreground()
+        if not stop.is_set():
+            adb.run('shell', 'input', 'tap', *target)
+            expanded, expansion_status = observe_expansion(adb, stop, result)
+            if expanded is not None:
+                preview_xml = xml
+                xml, result = expanded
     if stop.is_set():
+        expansion_status = 'cancelled'
         result['status'] = 'cancelled'
-    stem = persist_app_ai_summary(xml, result, place, resource_id, output)
-    if include_gallery:
+    result['expansion_status'] = expansion_status
+    gallery_safe = expansion_status not in ('context_changed', 'device_unavailable')
+    if include_gallery and not gallery_safe:
+        result['ai_selected_images']['metadata_status'] = 'summary_context_changed'
+    stem = persist_app_ai_summary(xml, result, place, resource_id, output, preview_xml=preview_xml)
+    if include_gallery and gallery_safe:
         result['ai_selected_images'].update(capture_gallery_metadata(adb, xml, stem, stop))
         if stop.is_set():
             result['status'] = 'cancelled'

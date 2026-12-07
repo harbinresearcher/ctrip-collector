@@ -1479,7 +1479,7 @@ function renderAiSummary(box,result){
   const title=document.createElement('h3');title.textContent=label;panel.append(title);
   const note=document.createElement('p');note.className='hint';
   note.textContent=[result.name,result.status==='expanded_visible'||result.summary_state==='expanded'?'已读到展开区':'仅部分总结',
-    sight?(result.expand_entry_visible&&result.summary_state!=='expanded'?'本次仅读到摘要':'本次可见段落'):'关联点评数为 App 展示，未下载这些点评'].filter(Boolean).join(' · ');
+    sight?(result.expand_entry_visible&&result.summary_state!=='expanded'?'本次仅读到摘要':'本次可见段落'):'关联点评数为 App 页面展示值'].filter(Boolean).join(' · ');
   panel.append(note);
   if(sight&&result.summary_scan){
     const scan=result.summary_scan, detail=document.createElement('p');
@@ -1496,12 +1496,36 @@ function renderAiSummary(box,result){
     const line=document.createElement('p');line.className='hint';
     line.textContent=(sight?'App 显示 ':'点评维度：')+ratings.join(' · ');panel.append(line);
   }
+  if(!sight){
+    const stages={preview:'展开前',expanded:'展开后',visible:'当前屏'};
+    for(const frame of result.display_count_observations||[]){
+      if(!frame.review_filters?.length)continue;
+      const filters=document.createElement('p');filters.className='hint';
+      const values=frame.review_filters.map(entry=>entry.label+' '+entry.display_count+' 条');
+      filters.textContent=[stages[frame.stage]||'已读页面','点评筛选展示',...values].join(' · ');panel.append(filters);
+    }
+    if(['unreadable','digest_mismatch','summary_context_mismatch'].includes(result.preview_evidence_validation)){
+      const detail=document.createElement('p');detail.className='hint';
+      detail.textContent='展开前的页面证据无法核对。';panel.append(detail);
+    }
+    if(result.expansion_status==='context_changed'){
+      const detail=document.createElement('p');detail.className='hint';
+      detail.textContent='展开时离开了原总结，已保存展开前的结果。';panel.append(detail);
+    }
+  }
   for(const lead of result.lead||[]){const paragraph=document.createElement('p');paragraph.textContent=lead;panel.append(paragraph)}
   const list=document.createElement('ul');list.className='graph-list';
   for(const item of result.sections){
     const row=document.createElement('li'),heading=document.createElement('strong'),body=document.createElement('p');
     heading.textContent=(item.topic||'总结段落')+(item.linked_count!==null&&item.linked_count!==undefined?' · 展示 '+item.linked_count+' 条':'');
-    body.textContent=item.body||item.text;row.append(heading,body);list.append(row);
+    body.textContent=item.body||item.text;row.append(heading,body);
+    const change=(result.topic_count_changes||[]).find(entry=>entry.topic===item.topic);
+    if(change){
+      const count=document.createElement('small');count.className='hint';
+      count.textContent='展开前 '+change.preview_display_count+' 条 · 展开后 '+change.expanded_display_count+' 条';
+      row.append(count);
+    }
+    list.append(row);
   }
   panel.append(list);
   const photos=result.ai_selected_images||{},imageInfo=document.createElement('p');imageInfo.className='hint';

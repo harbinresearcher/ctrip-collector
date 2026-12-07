@@ -7,8 +7,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
-from ai_capture import parse_ai, save_ai_summary
-from android_coverage import AI_FILE, local_file
+from ai_capture import compare_display_counts, matching_summary_topics, parse_ai, save_ai_summary
+from android_coverage import AI_FILE
+from workbench_result_files import open_output_file
 
 logger = logging.getLogger(__name__)
 MAX_BYTES = 8 * 1024 * 1024
@@ -16,17 +17,40 @@ MAX_SUMMARIES = 200
 
 
 def read_local(path):
-    if not local_file(path):
-        raise OSError('Evidence is absent or is not a regular local file')
-    with path.open('rb') as stream:
-        payload = stream.read(MAX_BYTES + 1)
+    try:
+        with open_output_file(path.parent, path) as stream:
+            payload = stream.read(MAX_BYTES + 1)
+    except ValueError as exc:
+        raise OSError('Evidence is absent or is not a regular local file') from exc
     if len(payload) > MAX_BYTES:
         raise ValueError('Evidence exceeds the size limit')
     return payload
 
 
-def reparse_summary(path, identity):
-    record = json.loads(read_local(path))
+def parse_preview(path, record, final):
+    original = record.get('preview_evidence_sha256')
+    if original is None:
+        return None, 'not_recorded'
+    try:
+        payload = read_local(path.with_suffix('.preview.xml'))
+    except (OSError, ValueError):
+        return None, 'unreadable'
+    digest = hashlib.sha256(payload).hexdigest()
+    if digest != original:
+        return None, 'digest_mismatch'
+    try:
+        preview = parse_ai(payload.decode('utf-8'))
+    except (ValueError, ET.ParseError):
+        return None, 'summary_context_mismatch'
+    if (not preview['expand_entry_visible'] or final['expand_entry_visible']
+            or not matching_summary_topics(preview, final)):
+        return None, 'summary_context_mismatch'
+    return (preview, digest), 'sha256_and_matching_topic'
+
+
+def reparse_summary(path, identity, *, record=None):
+    if record is None:
+        record = json.loads(read_local(path))
     if (not isinstance(record, dict) or record.get('source') != 'ctrip_android_ui' or record.get('kind') != 'hotel'
             or type(record.get('resource_id')) is not int or record['resource_id'] != identity
             or not identity or not isinstance(record.get('name'), str) or not 1 <= len(record['name'].strip()) <= 100):
@@ -45,6 +69,8 @@ def reparse_summary(path, identity):
             or [part.get('text') if isinstance(part, dict) else None for part in previous]
             != [part['text'] for part in parsed['sections']]):
         return None, 'summary_text_mismatch'
+    preview, validation = parse_preview(path, record, parsed)
+    parsed.update(compare_display_counts(parsed, digest, preview=preview), preview_evidence_validation=validation)
     parsed.pop('header_texts', None)
     saved_photos = record.get('ai_selected_images')
     if isinstance(saved_photos, dict) and saved_photos.get('metadata_status') == 'captured':
