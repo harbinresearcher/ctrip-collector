@@ -563,6 +563,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     track_review_motion = scoped and kind == 'sight'
     previous_motion_frame = None
     early_read = False
+    review_pacing = {'early_reads': 0, 'confirmed_early_reads': 0, 'fallback_reads': 0}
     title_verified_screens = 0
     contexts = []
     seen_contexts = set()
@@ -585,7 +586,12 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 break
             adb.ensure_foreground()
             xml = adb.snapshot()
-            if early_read and retry_early_sight_frame(xml, place.strip(), previous_motion_frame):
+            early_retry = False
+            if early_read:
+                review_pacing['early_reads'] += 1
+                early_retry = retry_early_sight_frame(xml, place.strip(), previous_motion_frame)
+            if early_retry:
+                review_pacing['fallback_reads'] += 1
                 if stop.wait(REVIEW_SCROLL_WAIT - EARLY_SIGHT_SCROLL_WAIT):
                     reason = 'stopped_by_user'
                     break
@@ -680,6 +686,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                     positions = review_date_positions(rows)
                     if previous_motion_frame is not None and previous_motion_frame[:2] == (viewport, context):
                         moved_forward = reviews_moved_up(previous_motion_frame[2], positions, viewport)
+                        if early_read and not early_retry and moved_forward:
+                            review_pacing['confirmed_early_reads'] += 1
                     previous_motion_frame = (viewport, context, positions)
                 else:
                     previous_motion_frame = None
@@ -766,9 +774,9 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 reason = 'stopped_by_user'
                 break
             # 3.3.1 屏幕连续不变时加大滑动距离，避免把「卡片太高滑不动」误判成采完。
-            # 本轮仅读到旧景点评且连续两屏有重叠上移证据时，可以提前读下一屏。
-            # 仍沿用原滑距，提前读取未证实推进时补足普通等待。
-            early_read = moved_forward and not refresh and total == initial and not passed_known
+            # 累计采集和刷新样本都只在已知旧点评前段、证实上移时提前读取。
+            # 沿用原滑距；提前读取未证实推进时补足普通等待。
+            early_read = moved_forward and total == initial and not passed_known
             distance = scroll_distance(unchanged)
             adb.run('shell', 'input', 'swipe', str(x1 + width // 2),
                     str(y1 + int(height * .82)),
@@ -836,6 +844,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 else:
                     report['limitations'].append(
                         f'对象 ID 来自落盘证据 {identity_evidence or "（未记录文件名）"}，未与手机屏幕比对；旧表数据不计入本作用域')
+            if track_review_motion:
+                report['review_pacing'] = review_pacing
             if expand_reviews:
                 report['review_expansion'] = expansion_stats
             if refresh:

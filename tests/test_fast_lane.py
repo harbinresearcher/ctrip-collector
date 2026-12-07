@@ -109,10 +109,22 @@ class FastLaneTests(unittest.TestCase):
                 self.assertEqual(distances, [641, 1120])
                 self.assertEqual(waits, [1.5, 1, 0.4])
 
-    def test_refresh_keeps_original_wait_even_when_leading_screens_are_known(self):
+    def test_refresh_shortens_only_the_known_moving_prefix(self):
         report, texts, waits, distances, reads = self.replay(
             [self.first, self.moved, self.mixed, self.unseen], refresh=True)
         self.assertEqual((report['new_count'], reads), (2, 4))
         self.assertEqual(texts, [self.old['content'], self.new['content'], self.second_new['content']])
         self.assertEqual(distances, [641, 1120, 641])
-        self.assertEqual(waits, [1, 1, 1])
+        self.assertEqual(waits, [1, 0.4, 1])
+        self.assertEqual(report['review_pacing'], {'early_reads': 1,
+                         'confirmed_early_reads': 1, 'fallback_reads': 0})
+
+    def test_refresh_rechecks_a_stale_early_frame_before_saving(self):
+        report, texts, waits, distances, reads = self.replay(
+            [self.first, self.moved, self.moved, self.mixed, self.unseen], refresh=True)
+        self.assertEqual((report['new_count'], reads), (2, 5))
+        self.assertEqual(texts, [self.old['content'], self.new['content'], self.second_new['content']])
+        self.assertEqual(distances, [641, 1120, 641])
+        self.assertEqual(waits, [1, 0.4, 0.6, 1])
+        self.assertEqual(report['review_pacing'], {'early_reads': 1,
+                         'confirmed_early_reads': 0, 'fallback_reads': 1})
