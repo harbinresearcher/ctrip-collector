@@ -1646,6 +1646,32 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 打包验收记录：PyInstaller 目录包可用，安装包缺编译器（2026-12-07）
+
+按 [部署手册](DEPLOYMENT.md) 的构建步骤实跑：
+
+```
+.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3     # 本机 venv 原本没有 pip，先 ensurepip
+.venv\Scripts\python.exe -m PyInstaller --noconfirm CtripCollector.spec
+```
+
+**已验证**：
+
+| 检查 | 结果 |
+| --- | --- |
+| 构建 | 退出码 0，产出 `dist/CtripCollector/CtripCollector.exe`（7.0 MB），整目录 173.3 MB / 1214 个文件 |
+| `CtripCollector.exe --help` | 正常打印参数 |
+| `CtripCollector.exe --audit --output <目录>` | 127 个对象、网页 1897/4510、手机 1826，与源码运行一致 |
+| `CtripCollector.exe --workbench --no-browser --port 8901` | 端口监听，`GET /` 返回 **HTTP 200**、157019 字节，页面含工作台标识 |
+
+**未验证 / 缺口**：
+
+- **Inno Setup 未安装**（`C:\构建工具\Inno Setup 6\ISCC.exe` 与 Program Files 下都没有），
+  所以 `CtripCollector-Setup-x64.exe` 这一步没跑，**教师安装包尚未产出**；
+- 构建时 PyInstaller 报了 `uiautomator2.ext.info` 子模块收集失败（该子模块引用 uiautomator2 旧接口）。
+  **打包版的手机侧读取未做真机验证**——本轮模拟器启动后自行退出，无法验证；
+- `dist/` 已被 `.gitignore` 覆盖，未提交。
+
 ## 分工
 
 | 角色 | 负责 |
