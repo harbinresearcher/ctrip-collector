@@ -3,8 +3,10 @@ import hashlib
 import json
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from subprocess import TimeoutExpired
 from xml.etree import ElementTree as ET
 
 from core import bounds
@@ -20,6 +22,8 @@ TABS = ('图片/视频', '景点详情', '必看指南', '用户点评')
 SCORE = r'(?:[0-4](?:\.[0-9])?|5(?:\.0)?)'
 DIMENSIONS = ('景色', '趣味', '性价比')
 QUEUE_MAX_SEARCH_SWIPES = 4
+SUMMARY_MAX_SWIPES = 8
+TOPIC_LINE = re.compile(r'([\u3400-\u9fff]{2,16})\s*[:：]\s*(\S.*)', re.DOTALL)
 REVIEW_RESTORE_ERROR = '无法确认已回到同一景点的点评页，队列已暂停。'
 
 
@@ -79,7 +83,7 @@ def read_gallery(card):
     return result, scroller
 
 
-def sight_ai_panel(root, expected_name, *, collapse=False):
+def sight_ai_panel(root, expected_name, *, collapse=False, continuation=False):
     nodes = [node for window in root for node in app_nodes(window)]
     parents = {child: parent for parent in root.iter() for child in parent}
     cards = [node for node in nodes if node.get('resource-id') == 'reviewsummary_exposure']
@@ -106,6 +110,10 @@ def sight_ai_panel(root, expected_name, *, collapse=False):
               if child.get('resource-id') != 'aipick_usershot_exposure']
     marker = '收起' if collapse else '由AI生成'
     marked = [panel for panel in panels if sum(text(node).replace(' ', '') == marker for node in panel) == 1]
+    if not marked and continuation:
+        # After the heading scrolls away, a unique topic branch in this same card is
+        # usable only if the scan also verifies overlap with the preceding screen.
+        marked = [panel for panel in panels if any(TOPIC_LINE.fullmatch(text(node)) for node in panel)]
     if len(marked) != 1:
         raise ValueError('总结卡缺少可确认的「由AI生成」标记')
     panel = marked[0]
@@ -128,8 +136,7 @@ def ai_control_coordinates(panel, viewport, label):
 def read_sight_ai(xml, expected_name):
     card, panel, content, parents, viewport = sight_ai_panel(ET.fromstring(xml), expected_name)
     words = [text(node) for node in panel if text(node)]
-    sections = [{'topic': match[1], 'body': match[2].strip()} for word in dict.fromkeys(words)
-                if (match := re.fullmatch(r'([\u3400-\u9fff]{2,16})\s*[:：]\s*(\S.*)', word, re.DOTALL))]
+    sections = summary_sections(words)
     if not sections:
         raise ValueError('未读到景点 AI 总结正文，请将总结卡滚到可见位置')
 
@@ -164,6 +171,143 @@ def apply_expanded_summary(result, expanded):
                       expanded_raw_hash=expanded['raw_hash'])
 
 
+def summary_sections(words):
+    return [{'topic': match[1], 'body': match[2].strip()} for word in dict.fromkeys(words)
+            if (match := TOPIC_LINE.fullmatch(word))]
+
+
+@dataclass(frozen=True)
+class SummaryFrame:
+    raw_hash: str
+    sections: list
+    boundary_visible: bool
+    swipe: tuple | None
+
+
+def visible_summary_frame(xml, name, *, continuation=False):
+    root = ET.fromstring(xml)
+    if any(text(node) in MANUAL_PROMPTS for node in screen_app_nodes(root)):
+        raise ValueError('景点点评页面需要登录或验证')
+    visible_windows = [node for node in root if node.get('package') == APP
+                       and (box := bounds(node))[0] < box[2] and box[1] < box[3]]
+    if len(visible_windows) != 1:
+        raise ValueError('景点点评页面被其他窗口遮挡')
+    card, panel, content, parents, viewport = sight_ai_panel(root, name, continuation=continuation)
+    ancestor = parents[card]
+    scroll_box = None
+    while ancestor is not content and ancestor in parents:
+        if ancestor.get('class') == 'android.widget.ScrollView' and ancestor.get('scrollable') == 'true':
+            scroll_box = bounds(ancestor)
+            break
+        ancestor = parents[ancestor]
+    if scroll_box is not None:
+        left, top, right, bottom = viewport
+        viewport = (max(left, scroll_box[0]), max(top, scroll_box[1]),
+                    min(right, scroll_box[2]), min(bottom, scroll_box[3]))
+
+    left, top, right, bottom = viewport
+    words = []
+    for node in panel:
+        x1, y1, x2, y2 = bounds(node)
+        if (node.get('visible-to-user') != 'false' and left <= x1 < x2 <= right
+                and top < y1 < y2 < bottom):
+            words.append(text(node))
+    preview_control = '查看全部总结' in words
+    if continuation and preview_control:
+        raise ValueError('景点 AI 总结已收起')
+    boundary = '收起' in words and not preview_control
+    swipe = None
+    if (scroll_box is not None and not boundary and not preview_control
+            and bounds(panel[0])[3] >= bottom):
+        x1, y1, x2, y2 = bounds(card)
+        card_top, card_bottom = max(top, y1), min(bottom, y2)
+        card_left, card_right = max(left, x1), min(right, x2)
+        height = card_bottom - card_top
+        if height >= 350 and card_right - card_left >= 100:
+            x = str((card_right + card_left) // 2)
+            swipe = (x, str(card_top + height * 82 // 100), x, str(card_top + height * 38 // 100), '500')
+    return SummaryFrame(hashlib.sha256(xml.encode('utf-8')).hexdigest(),
+                        summary_sections(words), boundary, swipe)
+
+
+def scan_expanded_summary(device, name, stop, result, xml):
+    try:
+        expanded = parse_sight_ai(xml, name)
+        frame = visible_summary_frame(xml, name)
+    except (ValueError, ET.ParseError):
+        return
+
+    preview_topics = {row['topic'] for row in result['sections']}
+    expanded_topics = {row['topic'] for row in expanded['sections']}
+    expansion_verified = expanded['summary_state'] == 'expanded' or (
+        expanded['summary_state'] == 'visible' and frame.swipe is not None
+        and any(row['topic'] not in preview_topics for row in frame.sections)
+    )
+    if not frame.sections or not expansion_verified or not preview_topics <= expanded_topics:
+        return
+
+    verified_topics = {row['topic'] for row in frame.sections}
+    verified = {(row['topic'], row['body']): row for row in frame.sections}
+    preview_only = [row for row in result['sections'] if row['topic'] not in verified_topics]
+    frames = []
+    stop_reason = 'screen_limit'
+    for index in range(SUMMARY_MAX_SWIPES + 1):
+        frames.append({'screen': index + 1, 'raw_hash': frame.raw_hash,
+                       'topics': list(dict.fromkeys(row['topic'] for row in frame.sections)),
+                       'boundary_visible': frame.boundary_visible})
+        if frame.boundary_visible:
+            stop_reason = 'boundary_visible'
+            break
+        if stop.is_set():
+            stop_reason = 'cancelled'
+            break
+        if frame.swipe is None:
+            stop_reason = 'no_scroll_target'
+            break
+        if index == SUMMARY_MAX_SWIPES:
+            break
+        try:
+            device.ensure_foreground()
+            if stop.is_set():
+                stop_reason = 'cancelled'
+                break
+            device.run('shell', 'input', 'swipe', *frame.swipe)
+            if stop.wait(0.8):
+                stop_reason = 'cancelled'
+                break
+            device.ensure_foreground()
+            next_xml = device.snapshot()
+            device.ensure_foreground()
+            if stop.is_set():
+                stop_reason = 'cancelled'
+                break
+            observed = visible_summary_frame(next_xml, name, continuation=True)
+        except (ValueError, ET.ParseError):
+            stop_reason = 'page_changed'
+            break
+        except (OSError, RuntimeError, TimeoutExpired):
+            stop_reason = 'device_unavailable'
+            break
+        if any(observed.raw_hash == record['raw_hash'] for record in frames):
+            stop_reason = 'no_movement'
+            break
+        new_sections = {(row['topic'], row['body']): row for row in observed.sections}
+        if (not any(row in frame.sections for row in observed.sections)
+                or any(topic in verified_topics and (topic, body) not in verified for topic, body in new_sections)):
+            stop_reason = 'unverified_overlap'
+            break
+        verified.update(new_sections)
+        verified_topics.update(row['topic'] for row in observed.sections)
+        frame = observed
+
+    remaining_preview = [row for row in preview_only if row['topic'] not in verified_topics]
+    result.update(sections=[*remaining_preview, *verified.values()], summary_state='expanded',
+                  expanded_raw_hash=frames[0]['raw_hash'], summary_scan={
+                      'frames': frames, 'expanded_boundary_visible': frames[-1]['boundary_visible'],
+                      'stop_reason': stop_reason,
+                  })
+
+
 def capture_expanded_summary(device, name, stop, result, target, *, refresh_target):
     device.ensure_foreground()
     if stop.is_set():
@@ -178,17 +322,19 @@ def capture_expanded_summary(device, name, stop, result, target, *, refresh_targ
         if stop.wait(0.8):
             return
         device.ensure_foreground()
-        expanded = parse_sight_ai(device.snapshot(), name)
+        expanded_xml = device.snapshot()
         device.ensure_foreground()
-    except (ValueError, ET.ParseError):
+    except (ValueError, ET.ParseError, OSError, RuntimeError, TimeoutExpired):
         return
-    apply_expanded_summary(result, expanded)
+    scan_expanded_summary(device, name, stop, result, expanded_xml)
 
 
-def save_summary_report(temporary, path, result, stop):
+def save_summary_report(temporary, path, result, stop, *, keep_partial=False):
+    if keep_partial and stop.is_set():
+        result['reason'] = 'cancelled'
     with temporary.open('x', encoding='utf-8') as stream:
         json.dump(result, stream, ensure_ascii=False, indent=2)
-    if stop.is_set():
+    if stop.is_set() and not keep_partial:
         return False
     temporary.replace(path)
     return True
@@ -230,7 +376,9 @@ def capture_sight_ai(device, output, name, stop, *, save_gallery_thumbnails=Fals
                                            'report_id': report_id, 'original_files': False, 'complete': False}
         if expand_summary and target is not None and not stop.is_set():
             capture_expanded_summary(device, name, stop, result, target, refresh_target=save_gallery_thumbnails)
-        report_written = save_summary_report(temporary, path, result, stop)
+        elif expand_summary and result['summary_state'] == 'expanded' and not stop.is_set():
+            scan_expanded_summary(device, name, stop, result, xml)
+        report_written = save_summary_report(temporary, path, result, stop, keep_partial=True)
         if not report_written:
             return {'reason': 'cancelled', 'complete': False}
     finally:

@@ -1481,6 +1481,15 @@ function renderAiSummary(box,result){
   note.textContent=[result.name,result.status==='expanded_visible'||result.summary_state==='expanded'?'已读到展开区':'仅部分总结',
     sight?(result.expand_entry_visible&&result.summary_state!=='expanded'?'本次仅读到摘要':'本次可见段落'):'关联点评数为 App 展示，未下载这些点评'].filter(Boolean).join(' · ');
   panel.append(note);
+  if(sight&&result.summary_scan){
+    const scan=result.summary_scan, detail=document.createElement('p');
+    const reasons={boundary_visible:'已看到总结底部',screen_limit:'已达到翻屏上限',no_scroll_target:'未确认下一处滚动位置',
+      page_changed:'总结页面已变化',device_unavailable:'设备暂不可用',no_movement:'滚动后画面未变化',
+      unverified_overlap:'无法确认前后屏属于同一段总结',cancelled:'已停止并保留结果'};
+    detail.className='hint';
+    detail.textContent=['已核对 '+scan.frames.length+' 屏',reasons[scan.stop_reason]].filter(Boolean).join(' · ');
+    panel.append(detail);
+  }
   const review=result.review_display;
   const ratings=[review?.score_text,review?.count_text,...(result.rating_dimensions||[]).map(({label,score_text})=>label+' '+score_text)].filter(Boolean);
   if(ratings.length){
