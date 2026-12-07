@@ -1,5 +1,7 @@
+import hashlib
 import io
 import json
+import sqlite3
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,6 +13,7 @@ from zipfile import ZipFile
 from PIL import Image, ImageDraw
 
 from sight_photo_gallery import capture_sight_photo_gallery, read_checkpoint, read_viewer
+from workbench_jobs import make_job
 
 
 APP = 'ctrip.android.view'
@@ -65,6 +68,72 @@ class SightPhotoGalleryTests(unittest.TestCase):
         with patch('sight_photo_gallery.read_gallery_screenshot', return_value=frame()):
             first = capture_sight_photo_gallery(device, tmp, NAME, stop, max_pages=1)
         return first, stop
+
+    def interrupted_capture(self, tmp):
+        device = Mock()
+        device.snapshot.side_effect = [PREVIEW, GRID, viewer(1), viewer(1)]
+        device.run.side_effect = [None, None, KeyboardInterrupt()]
+        with patch('sight_photo_gallery.read_gallery_screenshot', return_value=frame()):
+            with self.assertRaises(KeyboardInterrupt):
+                capture_sight_photo_gallery(device, tmp, NAME, Event(), max_pages=2)
+        pending, = Path(tmp).glob('sight-photo-gallery-*.pending.sqlite3')
+        run_id = pending.name.removeprefix('sight-photo-gallery-').removesuffix('.pending.sqlite3')
+        return pending, run_id
+
+    def test_image_saved_before_the_next_swipe_can_be_recovered_without_adb(self):
+        with TemporaryDirectory() as tmp:
+            pending, run_id = self.interrupted_capture(tmp)
+            self.assertEqual(list(Path(tmp).glob('*.zip')), [])
+            result = make_job({'mode': 'sight_gallery_recover', 'gallery_checkpoint_run': run_id}, tmp)(
+                Event(), lambda _: None)
+            self.assertEqual((result['reason'], result['first_page'], result['last_page']), ('interrupted', 1, 1))
+            self.assertEqual(result['page_count'], 1)
+            self.assertFalse(pending.exists())
+            self.assertEqual(read_checkpoint(Path(tmp).resolve(), NAME, run_id)[:2], (896, 1))
+            with ZipFile(Path(tmp) / result['archive']) as package:
+                self.assertEqual(hashlib.sha256(package.read(result['pages'][0]['file'])).hexdigest(),
+                                 result['pages'][0]['sha256'])
+
+    def test_recovery_refuses_corrupted_checkpoint_photo_without_publishing_it(self):
+        with TemporaryDirectory() as tmp:
+            pending, run_id = self.interrupted_capture(tmp)
+            connection = sqlite3.connect(pending)
+            try:
+                with connection:
+                    connection.execute('UPDATE photos SET png = ?', (b'bad image',))
+            finally:
+                connection.close()
+            job = make_job({'mode': 'sight_gallery_recover', 'gallery_checkpoint_run': run_id}, tmp)
+            with self.assertRaisesRegex(ValueError, '照片.*校验'):
+                job(Event(), lambda _: None)
+            self.assertTrue(pending.is_file())
+            self.assertEqual(list(Path(tmp).glob('*.zip')), [])
+
+    def test_recovery_reuses_an_already_published_zip_when_the_report_write_was_interrupted(self):
+        device = Mock()
+        device.snapshot.side_effect = [PREVIEW, GRID, viewer(1), viewer(1)]
+        stop = Mock(is_set=Mock(return_value=False), wait=Mock(return_value=False))
+        original_replace = Path.replace
+
+        def interrupt_report(path, target):
+            if path.name.endswith('.json.part'):
+                raise OSError('test report failure after ZIP')
+            return original_replace(path, target)
+
+        with TemporaryDirectory() as tmp, patch('sight_photo_gallery.read_gallery_screenshot', return_value=frame()):
+            with patch.object(Path, 'replace', new=interrupt_report):
+                with self.assertRaisesRegex(OSError, 'test report failure'):
+                    capture_sight_photo_gallery(device, tmp, NAME, stop, max_pages=1)
+            folder = Path(tmp)
+            archive, = folder.glob('*.zip')
+            before = archive.read_bytes()
+            run_id = archive.stem.removeprefix('sight-photo-gallery-')
+            self.assertFalse(archive.with_suffix('.json').exists())
+            result = make_job({'mode': 'sight_gallery_recover', 'gallery_checkpoint_run': run_id}, tmp)(
+                Event(), lambda _: None)
+            self.assertEqual(result['reason'], 'page_budget_reached')
+            self.assertEqual(archive.read_bytes(), before)
+            self.assertEqual(json.loads(archive.with_suffix('.json').read_text('utf-8')), result)
 
     def test_resume_uses_previous_photo_as_anchor_and_writes_only_next_pages(self):
         with TemporaryDirectory() as tmp:

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from mobile_sight_queue import MAX_QUEUE_GALLERY_RUNS, load_sight_queue, lock_sight_queue, save_sight_queue
 from runner import Adb
+from sight_gallery_checkpoint import pending_has_saved_pages, recover_pending_gallery
 from sight_photo_gallery import QUEUE_GALLERY_IDENTITY, capture_sight_photo_gallery
 from sight_queue_gallery_export import linked_segment_follows, open_linked_gallery
 from sight_review_navigation import open_sight_reviews
@@ -39,12 +40,22 @@ def run_queue_gallery(output, queue, item, pages, adb_path, adb_serial, stop, em
     queue_id = queue['queue_id']
     saved = item.get('gallery_runs', [])
     previous = saved_segment(output, queue_id, item, saved[-1]) if saved else None
+    name = item['name']
+    context = {'queue_id': queue_id, 'object_ref': item['object_ref'], 'object_id': item['object_id'],
+               'queue_identity_verification': QUEUE_GALLERY_IDENTITY}
     pending = item.get('gallery_pending_run_id')
     if pending:
         try:
             report = saved_segment(output, queue_id, item, pending)
         except (FileNotFoundError, ValueError):
-            pass
+            if pending_has_saved_pages(output, pending):
+                try:
+                    recover_pending_gallery(output, pending, queue_context={**context, 'name': name}, stop=stop)
+                except InterruptedError:
+                    return {'reason': 'cancelled', 'complete': False}
+                report = saved_segment(output, queue_id, item, pending)
+                emit(f"已恢复 {name} 中断前保存的图集")
+                return record_segment(output, queue, item, report, previous)
         else:
             emit(f"已恢复 {item['name']} 上次保存的图集")
             return record_segment(output, queue, item, report, previous)
@@ -57,12 +68,9 @@ def run_queue_gallery(output, queue, item, pages, adb_path, adb_serial, stop, em
     if len(saved) >= MAX_QUEUE_GALLERY_RUNS:
         raise ValueError('此景点的图集分段数量已达上限，请另建队列')
 
-    name = item['name']
     run_id = uuid.uuid4().hex
     item['gallery_pending_run_id'] = run_id
     save_sight_queue(output, queue)
-    context = {'queue_id': queue_id, 'object_ref': item['object_ref'], 'object_id': item['object_id'],
-               'queue_identity_verification': QUEUE_GALLERY_IDENTITY}
     with Adb(adb_path, serial=adb_serial, ui_backend='uiautomator2') as device:
         device.connect()
         if previous is None:

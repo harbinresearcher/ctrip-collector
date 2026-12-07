@@ -22,7 +22,7 @@ MAX_PHOTO_BYTES = 64 * 1024 * 1024
 MAX_PHOTOS = 500
 MAX_PIXELS = 20_000_000
 GALLERY_REASONS = {'gallery_end_reached', 'page_budget_reached', 'cancelled',
-                   'screen_changed', 'device_error', 'image_not_ready'}
+                   'screen_changed', 'device_error', 'image_not_ready', 'interrupted'}
 GALLERY_NOT_VERIFIED = '无法核对队列绑定的景点图集'
 
 

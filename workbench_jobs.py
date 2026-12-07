@@ -11,6 +11,7 @@ from sight_snapshot import capture_sight_snapshot
 from sight_guide import capture_sight_guide
 from sight_ai import capture_sight_ai
 from sight_photo_gallery import capture_sight_photo_gallery
+from sight_gallery_checkpoint import pending_gallery_path, recover_pending_gallery
 from sight_review_replay import APP_REPLAY_KINDS, replay_app_reviews, replay_sight_reviews
 from app_city_discovery import capture_city_recommendations
 from app_search_products import capture_search_products
@@ -43,6 +44,22 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
     # /* ===== 步骤1：验证任务输入；数据源：工作台表单；操作：1) 限定模式 2) 核验参数并固定快照 ===== */
     logger.info('开始核验工作台输入')
     mode = request.get('mode')
+    if mode == 'sight_gallery_recover':
+        if request.keys() != {'mode', 'gallery_checkpoint_run'}:
+            raise ValueError('请选择一份中断的景点图集')
+        folder = Path(output).resolve()
+        run_id = request['gallery_checkpoint_run']
+        pending_gallery_path(folder, run_id)
+
+        def recover(stop, emit):
+            try:
+                result = recover_pending_gallery(folder, run_id, stop=stop)
+            except InterruptedError:
+                return {'reason': 'cancelled', 'complete': False}
+            emit(f"已恢复 {result['page_count']} 页景点图集")
+            return result
+
+        return recover
     if mode == 'app_sight_queue':
         return prepare_sight_queue_job(request, output, adb_path, adb_serial=adb_serial)
     if mode == 'app_sight_queue_gallery':

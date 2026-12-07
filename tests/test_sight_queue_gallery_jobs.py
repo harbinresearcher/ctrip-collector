@@ -71,6 +71,44 @@ class SightQueueGalleryJobTests(unittest.TestCase):
             self.assertEqual((item['status'], current['reason']), ('recorded', 'queue_recorded'))
             self.assertEqual((Path(folder) / first['archive']).read_bytes(), original)
 
+    def test_queue_recovers_interrupted_photo_without_reopening_the_device(self):
+        with TemporaryDirectory() as folder, patch('app_sight_queue_gallery_jobs.Adb') as adb, \
+                patch('app_sight_queue_gallery_jobs.open_sight_reviews', return_value='opened') as navigate, \
+                patch('sight_photo_gallery.read_gallery_screenshot', return_value=frame()):
+            queue = make_queue(folder)
+            device = adb.return_value.__enter__.return_value
+            device.snapshot.side_effect = [PREVIEW, GRID, viewer(1), viewer(1)]
+            device.run.side_effect = [None, None, KeyboardInterrupt()]
+            with self.assertRaises(KeyboardInterrupt):
+                run_request(queue, folder, pages=2)
+            item = load_sight_queue(folder, queue['queue_id'])['items'][0]
+            run_id = item['gallery_pending_run_id']
+            self.assertTrue((Path(folder) / f'sight-photo-gallery-{run_id}.pending.sqlite3').is_file())
+            adb.reset_mock()
+            recovered = make_job(request_for(queue, pages=2), folder)(FastStop(), Mock())
+            adb.assert_not_called()
+            navigate.assert_called_once()
+            self.assertEqual((recovered['run_id'], recovered['last_page'], recovered['reason']),
+                             (run_id, 1, 'interrupted'))
+            item = load_sight_queue(folder, queue['queue_id'])['items'][0]
+            self.assertEqual(item['gallery_runs'], [run_id])
+            self.assertNotIn('gallery_pending_run_id', item)
+
+    def test_queue_can_retry_when_interrupted_before_first_photo_was_committed(self):
+        with TemporaryDirectory() as folder, patch('app_sight_queue_gallery_jobs.Adb') as adb, \
+                patch('app_sight_queue_gallery_jobs.open_sight_reviews'), \
+                patch('sight_photo_gallery.read_gallery_screenshot', return_value=frame()):
+            queue = make_queue(folder)
+            empty_id = 'e' * 32
+            queue['items'][0]['gallery_pending_run_id'] = empty_id
+            save_sight_queue(folder, queue)
+            (Path(folder) / f'sight-photo-gallery-{empty_id}.pending.sqlite3').touch()
+            device = adb.return_value.__enter__.return_value
+            device.snapshot.side_effect = [PREVIEW, GRID, viewer(1), viewer(1)]
+            result = run_request(queue, folder)
+            self.assertNotEqual(result['run_id'], empty_id)
+            self.assertEqual(result['page_count'], 1)
+
     def test_recovers_completed_gallery_after_interruption_before_check_point(self):
         with TemporaryDirectory() as folder, patch('app_sight_queue_gallery_jobs.Adb') as adb, \
                 patch('app_sight_queue_gallery_jobs.open_sight_reviews', return_value='opened') as navigate, \

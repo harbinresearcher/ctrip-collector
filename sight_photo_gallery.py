@@ -16,15 +16,15 @@ from core import bounds
 from gallery_capture import read_gallery_screenshot
 from sight_ai import read_sight_ai
 from sight_guide import app_nodes, text
+from sight_gallery_checkpoint import (MAX_REPORT_BYTES, SOURCE, finish_pending_report, pending_gallery_path,
+                                      recover_pending_gallery, store_gallery_page)
 from sight_review_navigation import MANUAL_PROMPTS
 from workbench_result_files import open_output_file
 
 
-SOURCE = 'android_sight_photo_gallery'
 QUEUE_GALLERY_IDENTITY = 'search_result_address_and_matching_sight_title'
 GRID_TILE = 'o_cc_travelSleuthPicture_picture'
 VIEWER_PHOTO = 'o_cc_picture_show'
-MAX_REPORT_BYTES = 1_000_000
 GALLERY_ENTRY_READS = 12
 GALLERY_ENTRY_DELAY = 0.85
 PHOTO_COUNT_LABEL = re.compile(r'共[0-9]{1,9}张')
@@ -331,9 +331,9 @@ def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume
         run_id = uuid.uuid4().hex
     report = folder / f'sight-photo-gallery-{run_id}.json'
     archive = report.with_suffix('.zip')
-    staged_archive = archive.with_suffix('.zip.part')
+    pending = pending_gallery_path(folder, run_id)
     staged_report = report.with_suffix('.json.part')
-    if any(path.exists() or path.is_symlink() for path in (report, archive, staged_archive, staged_report)):
+    if any(path.exists() or path.is_symlink() for path in (report, archive, pending, staged_report)):
         raise ValueError('此图集任务编号已存在，无法覆盖已保存的图集')
     try:
         if resume_run is None:
@@ -348,70 +348,62 @@ def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume
     folder.mkdir(parents=True, exist_ok=True)
     pages = []
     digests = set()
+    result = {'kind': 'sight', 'name': name, 'source': 'ctrip_android_ui', 'source_method': SOURCE,
+              'gallery_total': total, 'page_count': 0, 'unique_image_count': 0,
+              'reason': 'interrupted', 'error': '', 'complete': False, 'original_files': False,
+              'entry_raw_hash': entry_hash,
+              'identity_verification': ('matched_previous_sight_gallery_page' if resume_run
+                                        else 'verified_sight_title_at_gallery_entry'),
+              'captured_at': datetime.now(timezone.utc).isoformat(), 'run_id': run_id, 'pages': pages,
+              'first_page': None, 'last_page': None, 'previous_run_id': resume_run,
+              'archive': None, 'file': str(report)}
+    if queue_context is not None:
+        result.update(queue_context)
     reason = 'gallery_end_reached' if end_page == total else 'page_budget_reached'
     error = ''
-    archive_written = report_written = False
+    for index in range(first_page, end_page + 1):
+        try:
+            state = wait_for_page(device, stop, total, index)
+            payload = read_stable_photo(device, stop, total, state)
+            if stop.is_set():
+                raise InterruptedError
+        except InterruptedError:
+            reason = 'cancelled'
+            break
+        except (ValueError, ET.ParseError) as exc:
+            reason = 'screen_changed'
+            error = str(exc)
+            break
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+            reason = 'device_error'
+            break
+        if payload is None:
+            reason = 'image_not_ready'
+            break
+        _, crop, _ = state
+        digest = hashlib.sha256(payload).hexdigest()
+        pages.append({'page': index, 'file': f'photos/{digest}.png', 'sha256': digest, 'crop_bounds': list(crop)})
+        digests.add(digest)
+        result.update(page_count=len(pages), unique_image_count=len(digests),
+                      first_page=first_page, last_page=index, archive=archive.name)
+        store_gallery_page(folder, result, digest, payload)
+        if index < end_page:
+            try:
+                swipe_next(device, state, stop)
+            except InterruptedError:
+                reason = 'cancelled'
+                break
+            except (RuntimeError, OSError, subprocess.TimeoutExpired):
+                reason = 'device_error'
+                break
+    result.update(reason=reason, error=error)
+    if pages:
+        finish_pending_report(folder, result)
+        return recover_pending_gallery(folder, run_id, queue_context=queue_context)
     try:
-        with ZipFile(staged_archive, 'x') as zip_file:
-            for index in range(first_page, end_page + 1):
-                try:
-                    state = wait_for_page(device, stop, total, index)
-                    payload = read_stable_photo(device, stop, total, state)
-                    if stop.is_set():
-                        raise InterruptedError
-                except InterruptedError:
-                    reason = 'cancelled'
-                    break
-                except (ValueError, ET.ParseError) as exc:
-                    reason = 'screen_changed'
-                    error = str(exc)
-                    break
-                except (RuntimeError, OSError, subprocess.TimeoutExpired):
-                    reason = 'device_error'
-                    break
-                if payload is None:
-                    reason = 'image_not_ready'
-                    break
-                _, crop, _ = state
-                digest = hashlib.sha256(payload).hexdigest()
-                asset = f'photos/{digest}.png'
-                if digest not in digests:
-                    zip_file.writestr(asset, payload)
-                    digests.add(digest)
-                pages.append({'page': index, 'file': asset, 'sha256': digest, 'crop_bounds': list(crop)})
-                if index < end_page:
-                    try:
-                        swipe_next(device, state, stop)
-                    except InterruptedError:
-                        reason = 'cancelled'
-                        break
-                    except (RuntimeError, OSError, subprocess.TimeoutExpired):
-                        reason = 'device_error'
-                        break
-            result = {'kind': 'sight', 'name': name, 'source': 'ctrip_android_ui', 'source_method': SOURCE,
-                      'gallery_total': total, 'page_count': len(pages), 'unique_image_count': len(digests),
-                      'reason': reason, 'error': error, 'complete': False, 'original_files': False,
-                      'entry_raw_hash': entry_hash,
-                      'identity_verification': ('matched_previous_sight_gallery_page' if resume_run
-                                                else 'verified_sight_title_at_gallery_entry'),
-                      'captured_at': datetime.now(timezone.utc).isoformat(), 'run_id': run_id, 'pages': pages,
-                      'first_page': pages[0]['page'] if pages else None,
-                      'last_page': pages[-1]['page'] if pages else None, 'previous_run_id': resume_run,
-                      'archive': archive.name if pages else None, 'file': str(report)}
-            if queue_context is not None:
-                result.update(queue_context)
-            if pages:
-                zip_file.writestr('manifest.json', json.dumps({k: v for k, v in result.items() if k != 'file'},
-                                                             ensure_ascii=False, indent=2))
-        if pages:
-            staged_archive.replace(archive)
-            archive_written = True
-        staged_report.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+        with staged_report.open('x', encoding='utf-8') as stream:
+            json.dump(result, stream, ensure_ascii=False, indent=2)
         staged_report.replace(report)
-        report_written = True
     finally:
-        staged_archive.unlink(missing_ok=True)
         staged_report.unlink(missing_ok=True)
-        if archive_written and not report_written:
-            archive.unlink(missing_ok=True)
     return result

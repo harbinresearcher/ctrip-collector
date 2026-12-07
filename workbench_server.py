@@ -16,6 +16,7 @@ from object_identity import list_object_refs
 from android_tools import emulator_readiness
 from mobile_sight_queue import list_sight_queues
 from sight_queue_ai_export import build_sight_queue_ai_export
+from sight_gallery_checkpoint import list_pending_galleries
 from sight_queue_research import open_sight_queue_research
 from workbench_jobs import make_job
 from workbench_sight_gap_plan import build_sight_gap_plan
@@ -218,7 +219,8 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                                 if (option := sight_gallery_resume_option(output, path, run_id, modified)) is not None]
                 self.reply(200, {'reports': reports[:200], 'media_sources': media_sources[:200],
                                  'capture_files': capture_files[:200], 'graph_reports': graph_reports[:200],
-                                 'sight_gallery_runs': gallery_runs})
+                                 'sight_gallery_runs': gallery_runs,
+                                 'sight_gallery_pending': list_pending_galleries(output)})
             elif self.path == '/api/raw-page-runs':
                 try:
                     self.reply(200, {'runs': list_raw_page_runs(output)})
