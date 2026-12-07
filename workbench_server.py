@@ -17,6 +17,7 @@ from android_tools import emulator_readiness
 from mobile_sight_queue import list_sight_queues
 from sight_queue_ai_export import build_sight_queue_ai_export
 from sight_gallery_checkpoint import list_pending_galleries
+from sight_gallery_chain import list_gallery_chains, open_saved_gallery, read_gallery_chain
 from sight_queue_research import open_sight_queue_research
 from workbench_jobs import make_job
 from workbench_sight_gap_plan import build_sight_gap_plan
@@ -220,7 +221,16 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                 self.reply(200, {'reports': reports[:200], 'media_sources': media_sources[:200],
                                  'capture_files': capture_files[:200], 'graph_reports': graph_reports[:200],
                                  'sight_gallery_runs': gallery_runs,
-                                 'sight_gallery_pending': list_pending_galleries(output)})
+                                 'sight_gallery_pending': list_pending_galleries(output),
+                                 'sight_gallery_chains': list_gallery_chains(output)})
+            elif urlsplit(self.path).path == '/api/sight-gallery-chain':
+                try:
+                    params = parse_qs(urlsplit(self.path).query, strict_parsing=True, max_num_fields=1)
+                    if set(params) != {'run'} or len(params['run']) != 1:
+                        raise ValueError('请选择一份连续图集')
+                    self.reply(200, read_gallery_chain(output, params['run'][0]))
+                except (ValueError, OSError, RecursionError):
+                    self.reply(404, {'error': '这份连续图集记录暂不可用'})
             elif self.path == '/api/raw-page-runs':
                 try:
                     self.reply(200, {'runs': list_raw_page_runs(output)})
@@ -413,7 +423,8 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                             self.wfile.write(picture)
                 except (ValueError, OSError, BadZipFile, KeyError):
                     self.reply(404, {'error': '这份景点晒图暂不可用'})
-            elif urlsplit(self.path).path in {'/api/sight-photo-gallery', '/api/sight-native-media-crops'}:
+            elif urlsplit(self.path).path in {'/api/sight-photo-gallery', '/api/sight-native-media-crops',
+                                                '/api/saved-sight-photo-gallery'}:
                 request_url = urlsplit(self.path)
                 native = request_url.path == '/api/sight-native-media-crops'
                 try:
@@ -423,6 +434,11 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                         if set(params) != {'run'} or len(params['run']) != 1:
                             raise ValueError('请选择一份景点目录裁图')
                         stream, filename = open_sight_native_media_crops(output, params['run'][0])
+                    elif request_url.path == '/api/saved-sight-photo-gallery':
+                        params = parse_qs(request_url.query, strict_parsing=True, max_num_fields=1)
+                        if set(params) != {'run'} or len(params['run']) != 1:
+                            raise ValueError('请选择一批已保存的景点图集')
+                        stream, filename = open_saved_gallery(output, params['run'][0])
                     else:
                         run_id = parse_qs(request_url.query).get('run', [''])[0]
                         stream = open_sight_photo_gallery(output, manager.snapshot(), run_id)

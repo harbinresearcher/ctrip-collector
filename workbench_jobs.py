@@ -11,6 +11,7 @@ from sight_snapshot import capture_sight_snapshot
 from sight_guide import capture_sight_guide
 from sight_ai import capture_sight_ai
 from sight_photo_gallery import capture_sight_photo_gallery
+from sight_gallery_chain import capture_sight_gallery_chain
 from sight_gallery_checkpoint import pending_gallery_path, recover_pending_gallery
 from sight_review_replay import APP_REPLAY_KINDS, replay_app_reviews, replay_sight_reviews
 from app_city_discovery import capture_city_recommendations
@@ -330,6 +331,9 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
     if mode == 'sight_ai' and type(expand_sight_ai) is not bool:
         raise ValueError('景点 AI 总结展开选项必须为开或关')
     resume_sight_gallery = request.get('resume_sight_gallery_run', '')
+    sight_gallery_to_end = request.get('sight_gallery_to_end', False)
+    if mode == 'sight_gallery' and type(sight_gallery_to_end) is not bool:
+        raise ValueError('连续采集选项必须为开或关')
     if mode == 'sight_gallery' and (not isinstance(resume_sight_gallery, str)
             or resume_sight_gallery and not re.fullmatch(r'[a-f0-9]{32}', resume_sight_gallery)):
         raise ValueError('上次图集任务编号无效')
@@ -469,6 +473,9 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                     result = capture_sight_ai(device, output, name, stop,
                                               save_gallery_thumbnails=save_sight_thumbnails,
                                               expand_summary=expand_sight_ai)
+                elif mode == 'sight_gallery' and sight_gallery_to_end:
+                    result = capture_sight_gallery_chain(device, output, name, stop, emit,
+                                                         resume_run=resume_sight_gallery or None)
                 elif mode == 'sight_gallery':
                     result = capture_sight_photo_gallery(device, output, name, stop, max_pages=pages,
                                                          resume_run=resume_sight_gallery or None)

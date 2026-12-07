@@ -226,6 +226,16 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <div id="galleryFallbackWrap" hidden><label for="galleryFallback"><input id="galleryFallback" type="checkbox" style="width:auto">缓存无法匹配时，补录稳定的图集画面</label><p class="hint">补录图片带有独立标记，只保留查看区裁图，画质取决于手机显示。</p></div>
 <div id="galleryStartWrap" hidden><label for="galleryStart">从哪一页开始</label><input id="galleryStart" type="number" min="1" max="1000000" placeholder="留空则从网格顶部开始"><p class="hint" id="galleryStartHint">如果已在大图查看页，填写手机显示的当前页码。</p></div>
 <div id="sightGalleryResumeWrap" hidden><label for="sightGalleryResume">图集起点</label><select id="sightGalleryResume" disabled><option value="">从图集第一页开始</option></select></div>
+<div id="sightGalleryFullWrap" hidden>
+  <label><input type="checkbox" id="sightGalleryToEnd" disabled> 连续采集到图集末页</label>
+  <p class="hint">每批最多 500 页。工作台保存一批后自动接着读下一批。</p>
+</div>
+<details id="sightGalleryChainHistory" hidden>
+  <summary>已保存的连续图集</summary>
+  <label for="sightGalleryChainSelect">选择批次清单</label>
+  <select id="sightGalleryChainSelect"></select>
+  <div id="sightGalleryChainPreview"></div>
+</details>
 <div id="sightGalleryRecoverWrap" hidden>
   <label for="sightGalleryPending">中断的图集</label>
   <select id="sightGalleryPending" disabled></select>
@@ -264,7 +274,11 @@ const sightGalleryEntryHint='在安卓设备或模拟器打开景点的「用户
 function showSightGalleryResume(){
   const active=$('mode').value==='sight_gallery',field=$('sightGalleryResume');
   $('sightGalleryResumeWrap').hidden=field.disabled=!active;
+  $('sightGalleryFullWrap').hidden=$('sightGalleryToEnd').disabled=!active;
+  $('sightGalleryChainHistory').hidden=!active||!$('sightGalleryChainSelect').options.length;
   if(active){
+    const untilEnd=$('sightGalleryToEnd').checked;
+    $('pagesWrap').hidden=$('pages').disabled=untilEnd;
     const checkpoint=field.selectedOptions[0]?.dataset;
     $('phoneHint').textContent=checkpoint?.lastPage?'打开「'+checkpoint.name+'」的 AI 优选大图，停在第 '+checkpoint.lastPage+' 页，再开始采集。':sightGalleryEntryHint;
   }
@@ -305,6 +319,25 @@ $('recoverSightGallery').onclick=async()=>{
   catch(error){$('formError').textContent=error.message}
   finally{pending=false;await refresh();showPendingSightGalleries();}
 };
+function fillSightGalleryChains(reports){
+  const select=$('sightGalleryChainSelect'),current=select.value;
+  select.replaceChildren(...reports.map(run=>new Option(run.name+' · '+run.page_count+' 页',run.chain_id)));
+  if(reports.some(run=>run.chain_id===current))select.value=current;
+  if($('sightGalleryChainHistory').open)loadSightGalleryChain();
+}
+async function loadSightGalleryChain(){
+  const select=$('sightGalleryChainSelect'),id=select.value,box=$('sightGalleryChainPreview');
+  if(!id)return;
+  box.textContent='正在读取批次清单…';
+  try{
+    const report=await api('/api/sight-gallery-chain?'+new URLSearchParams({run:id}));
+    if(select.value!==id)return;
+    box.replaceChildren();renderSightGalleryChain(box,report);
+  }catch(error){if(select.value===id)box.textContent=error.message;}
+}
+$('sightGalleryChainSelect').onchange=loadSightGalleryChain;
+$('sightGalleryChainHistory').addEventListener('toggle',()=>{if($('sightGalleryChainHistory').open)loadSightGalleryChain();});
+$('sightGalleryToEnd').onchange=showSightGalleryResume;
 $('mode').addEventListener('change',()=>{showSightGalleryResume();showPendingSightGalleries();});
 $('sightGalleryResume').onchange=()=>{
   const name=$('sightGalleryResume').selectedOptions[0]?.dataset.name;
@@ -762,7 +795,7 @@ $('mode').addEventListener('change',async()=>{
 });
 async function api(path,body){const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||'请求失败');return data}
 /* ===== 步骤2：加载本地任务与对象；数据源：当前输出目录；操作：1) 读取规范文件 2) 展示可选项 ===== */
-async function loadLocalFiles(){logger.info('开始读取可用文件');try{const data=await api('/api/local-files');for(const [id,files,empty] of [['reportFile',data.reports,'没有可续跑的目录报告'],['sourceFile',data.media_sources,'没有可用的评论文件'],['captureFile',data.capture_files,'没有受限响应文件或历史归档'],['graphReport',data.graph_reports||[],'从头开始']]){const field=$(id),previous=field.value;field.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=id==='graphReport'?'从头开始':files.length?'请选择文件':empty;field.append(placeholder);for(const file of files){const option=document.createElement('option');option.value=file.name;const label=file.name.startsWith('archive:')?'历史归档 · '+file.name.slice(8):file.name;option.textContent=new Date(file.modified*1000).toLocaleString()+' · '+label;field.append(option)}if(files.some(file=>file.name===previous))field.value=previous}fillSightGalleryOptions(data.sight_gallery_runs||[]);fillPendingSightGalleries(data.sight_gallery_pending||[]);$('formError').textContent=''}catch(error){$('formError').textContent='无法读取文件列表：'+error.message}logger.info('可用文件读取结束')}
+async function loadLocalFiles(){logger.info('开始读取可用文件');try{const data=await api('/api/local-files');for(const [id,files,empty] of [['reportFile',data.reports,'没有可续跑的目录报告'],['sourceFile',data.media_sources,'没有可用的评论文件'],['captureFile',data.capture_files,'没有受限响应文件或历史归档'],['graphReport',data.graph_reports||[],'从头开始']]){const field=$(id),previous=field.value;field.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=id==='graphReport'?'从头开始':files.length?'请选择文件':empty;field.append(placeholder);for(const file of files){const option=document.createElement('option');option.value=file.name;const label=file.name.startsWith('archive:')?'历史归档 · '+file.name.slice(8):file.name;option.textContent=new Date(file.modified*1000).toLocaleString()+' · '+label;field.append(option)}if(files.some(file=>file.name===previous))field.value=previous}fillSightGalleryOptions(data.sight_gallery_runs||[]);fillPendingSightGalleries(data.sight_gallery_pending||[]);fillSightGalleryChains(data.sight_gallery_chains||[]);showSightGalleryResume();$('formError').textContent=''}catch(error){$('formError').textContent='无法读取文件列表：'+error.message}logger.info('可用文件读取结束')}
 // 2.1 重新扫描只读取文件名，不打开任意本地文件。
 $('reloadFiles').onclick=loadLocalFiles;
 let ocrUrl='',ocrBox=null,ocrStart=null,ocrPointer=null;
@@ -879,6 +912,7 @@ $('task').onsubmit=async event=>{
       gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
       gallery_display_fallback:mode==='app_gallery'&&$('galleryFallback').checked,
       resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',
+      ...(mode==='sight_gallery'?{sight_gallery_to_end:$('sightGalleryToEnd').checked}:{}),
       max_pages:Number($(mode==='restaurant_review_gallery'?'restaurantGalleryPages':'pages').value),
       hotel_max_pages:['app_hotel','app_hotel_list'].includes(mode)?Number($('hotelPages').value):1,
       ...(mode==='app_search_products'?{search_max_pages:$('searchPages').valueAsNumber}:{}),
@@ -1129,6 +1163,41 @@ function renderRestaurantReviewGallery(box,result){
   if(result.archive&&result.run_id)addDownload('/api/restaurant-review-gallery?'+new URLSearchParams({run:result.run_id}),'下载点评图集（ZIP）');
   if(result.sample_csv)addDownload('/api/task-sample-csv','下载关联点评（CSV）');
   if(actions.childElementCount)panel.append(actions);
+  box.append(panel);
+}
+
+function renderSightGalleryChain(box,result){
+  const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','景点连续图集结果');
+  const title=document.createElement('h3');title.textContent=result.name+' · 连续图集';
+  const overview=document.createElement('p');overview.className='hint';
+  overview.textContent='图集显示 '+result.gallery_total+' 张 · 已保存第 '+result.first_page+'–'+result.last_page+' 页 · '+result.segments.length+' 批';
+  const status=document.createElement('p');status.className='hint';
+  const reasons={gallery_end_reached:'已到达 App 显示的图集末页。',cancelled:'已停止并保存完成的批次。',
+    interrupted:'已保存可核对的批次。',continuation_unverified:'无法核对下一批的起点，已保留完成的批次。',
+    screen_changed:'页面或页码变化，已保留完成的批次。',device_error:'设备读取中断，已保留完成的批次。',
+    image_not_ready:'有图片未稳定，已保留完成的批次。'};
+  status.textContent=reasons[result.reason]||'已保存可核对的批次。';
+  const list=document.createElement('ul');list.className='graph-list';
+  for(const segment of result.segments){
+    const row=document.createElement('li'),link=document.createElement('a');
+    link.href='/api/saved-sight-photo-gallery?'+new URLSearchParams({run:segment.run_id});link.download='';
+    link.textContent='下载第 '+(segment.first_page===segment.last_page?segment.first_page:segment.first_page+'–'+segment.last_page)+' 页（ZIP）';
+    row.append(link);list.append(row);
+  }
+  panel.append(title,overview,status,list);
+  if(result.last_page<result.gallery_total){
+    const resume=document.createElement('button');resume.type='button';resume.textContent='继续采集 · 第 '+(result.last_page+1)+' 页起';
+    resume.onclick=()=>{
+      const field=$('sightGalleryResume'),last=result.segments.at(-1);
+      if(!Array.from(field.options).some(option=>option.value===last.run_id)){
+        field.append(sightGalleryOption({...last,name:result.name}));
+      }
+      field.value=last.run_id;$('name').value=result.name;
+      $('mode').value='sight_gallery';$('sightGalleryToEnd').checked=true;$('mode').dispatchEvent(new Event('change'));
+      $('sightGalleryResume').focus();
+    };
+    panel.append(resume);
+  }
   box.append(panel);
 }
 
@@ -1959,6 +2028,7 @@ function renderRelated(result){
   ];
   const gallery=result?.source_method==='android_gallery_viewer'&&Array.isArray(result.pages);
   const sightPhotoGallery=result?.source_method==='android_sight_photo_gallery';
+  const sightGalleryChain=result?.source_method==='android_sight_photo_gallery_chain';
   const sightSnapshot=result?.source_channel==='android_ui_snapshot'&&Array.isArray(result.ticket_cards);
   const sightGuide=result?.source_method==='android_sight_guide_snapshot';
   const sightNativeMedia=result?.source_method==='android_sight_native_media_snapshot';
@@ -1978,7 +2048,7 @@ function renderRelated(result){
   const reviewReplay=['android_sight_review_evidence_replay','android_review_evidence_replay'].includes(result?.source_method);
   const replay=result?.source_method==='android_ai_evidence_replay'&&Array.isArray(result.summaries);
   const sampling=result?.review_count_check?.scope==='current_run_fingerprints_vs_app_filter_label'||result?.sampling_context?.scope==='current_run_ui_controls_only';
-  const relevant=sightQueue||publicProfiles||batchProfiles.length>0||sampling||replay||reviewReplay||selectedFields||screenshotOcr||ai||policy||gallery||sightPhotoGallery||restaurantReviewGallery||sightSnapshot||sightGuide||sightNativeMedia||appCity||searchProducts||appHotel||hotelList||restaurantList||restaurantDetail||shoppingList||shoppingDetail||(result&&(coverage||['public_restaurant_page_recommendations','public_restaurant_poi_resolution','public_sight_page_recommendations','public_sight_recommendation_graph'].includes(result.source_method))&&Array.isArray(result.objects));
+  const relevant=sightQueue||publicProfiles||batchProfiles.length>0||sampling||replay||reviewReplay||selectedFields||screenshotOcr||ai||policy||gallery||sightPhotoGallery||sightGalleryChain||restaurantReviewGallery||sightSnapshot||sightGuide||sightNativeMedia||appCity||searchProducts||appHotel||hotelList||restaurantList||restaurantDetail||shoppingList||shoppingDetail||(result&&(coverage||['public_restaurant_page_recommendations','public_restaurant_poi_resolution','public_sight_page_recommendations','public_sight_recommendation_graph'].includes(result.source_method))&&Array.isArray(result.objects));
   const key=relevant?JSON.stringify(result):'';
   if(key===relatedKey)return;
   relatedKey=key;box.replaceChildren();box.hidden=!relevant;
@@ -2006,6 +2076,7 @@ function renderRelated(result){
   if(sightGuide){renderSightGuide(box,result);return}
   if(sightNativeMedia){renderSightNativeMedia(box,result);return}
   if(sightPhotoGallery){renderSightPhotoGallery(box,result);return}
+  if(sightGalleryChain){renderSightGalleryChain(box,result);return}
   if(gallery){renderGalleryRun(box,result);return}
   if(coverage){renderCoverage(box,result);return}
   if(result.source_method==='public_sight_recommendation_graph'){renderGraphIndex(box,result);return}

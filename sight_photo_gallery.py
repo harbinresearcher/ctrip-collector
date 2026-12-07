@@ -105,8 +105,13 @@ def class_is(node, name):
 
 def app_window(xml):
     windows = [list(app_nodes(n)) for n in ET.fromstring(xml)]
-    visible = [nodes for nodes in windows if nodes and bounds(nodes[0])[:2] == [0, 0]]
-    if len(visible) != 1:
+    if any(text(node) in MANUAL_PROMPTS and node.get('visible-to-user') != 'false'
+           for nodes in windows for node in nodes):
+        raise ValueError('景点图集需要登录或验证，已停止采集。')
+    displayed = [nodes for nodes in windows if nodes and nodes[0].get('visible-to-user') != 'false'
+                 and (box := bounds(nodes[0]))[0] < box[2] and box[1] < box[3]]
+    visible = [nodes for nodes in displayed if bounds(nodes[0])[:2] == [0, 0]]
+    if len(visible) != 1 or len(displayed) != 1:
         raise ValueError('无法确认景点图集窗口')
     return visible[0], bounds(visible[0][0])
 
@@ -317,7 +322,7 @@ def valid_queue_context(context):
 
 
 def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume_run=None,
-                                run_id=None, queue_context=None):
+                                run_id=None, queue_context=None, emit=None):
     if type(max_pages) is not int or not 1 <= max_pages <= 500:
         raise ValueError('景点图集页数上限须为 1 至 500')
     if stop.is_set():
@@ -387,6 +392,8 @@ def capture_sight_photo_gallery(device, output, name, stop, *, max_pages, resume
         result.update(page_count=len(pages), unique_image_count=len(digests),
                       first_page=first_page, last_page=index, archive=archive.name)
         store_gallery_page(folder, result, digest, payload)
+        if emit is not None and (len(pages) == 1 or len(pages) % 25 == 0):
+            emit(f'已写入图集第 {index} / {total} 页')
         if index < end_page:
             try:
                 swipe_next(device, state, stop)
