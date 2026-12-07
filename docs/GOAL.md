@@ -75,6 +75,21 @@ python app.py --drive --output <目录> [--city-list <入口链接> | --region-s
 （有进展→继续 / 无进展→no_progress / 目标全达成→all_targets_met /
 轮数预算→round_budget_reached / 单对象失败不影响整轮）。
 
+### C1e 验收记录：已达标（2026-12-07，真实配额停止 + 熔断/降速有回归）
+
+- **每日配额**：--drive --rounds 3 --daily-quota 2 → 
+eason=daily_quota_reached，
+  quota={daily: 2, used_today: 10, remaining: 0}，
+ounds_used=0（当天额度已用完就不开跑）✅
+- **熔断**：--breaker-failures 连续失败计数与 reaker={tripped, object_key, error} 报告字段
+  由 	ests/test_drive.py::test_breaker_stops_after_consecutive_failures 与
+  	ests/test_drive_workers.py::test_breaker_stops_other_objects_from_starting 覆盖
+  （含「验证码」类错误触发后其他对象不再启动）✅
+- **降速**：速率低于 --min-per-minute 时标 degraded 并把下一轮 gap_limit 减半，
+  由 	est_low_rate_degrades_and_halves_next_round_gap_limit 覆盖 ✅
+- **报告字段**：	est_protection_fields_are_reported_and_complete_stays_false 守住
+  「保护字段如实上报、complete 恒为 false」✅
+
 ### C1e 长跑保护：每日配额 + 熔断 + 降速（已实现，待协作方验收 2026-12-07）
 
 > 命令行已有 --daily-quota（状态存 drive-state.json）、连续失败熔断、速率低于阈值标
@@ -148,6 +163,17 @@ python app.py --drive --output <目录> --rounds <N> `
 目录发现只执行 1 次（`object_budget_reached`，`listing_total=3000`，发现 2 个对象）；
 `complete=false`；`limitations` 明确写出「手机与酒店对象只报不采」「清单内清零 ≠ 平台全量」
 「运行期间新增对象不会被发现」。517 项测试全绿，CI success。
+
+### C1f 验收记录：已达标（2026-12-07，真实 --workers 2）
+
+`
+python app.py --drive --rounds 1 --workers 2 --gap-limit 4 --limit 15
+`
+
+实测：workers=2、4 个对象 9 秒处理完、missing 2616 → 2613（新增 3）、
+每个对象单独记结果（	arget_reached / mpty_page）、complete=false ✅
+
+同一对象内部仍串行翻页（并发只在对象级），由 	ests/test_drive_workers.py 覆盖。
 
 ### C1f 对象级并发（已实现，待协作方验收 2026-12-07）
 
