@@ -1646,6 +1646,27 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 安装包验收记录：已构建成功，静默安装未验证（2026-12-07）
+
+**已验证**：
+
+| 检查 | 结果 |
+| --- | --- |
+| Inno Setup 编译器 | 用 `winget install JRSoftware.InnoSetup` 装上 6.7.3，`ISCC.exe` 位于 `%LOCALAPPDATA%\Programs\Inno Setup 6` |
+| 中文语言文件 | 按手册从 issrc `is-6_7_4` 分支取 `ChineseSimplified.isl`（20905 字节） |
+| `\.iss` 资源自检 | `CtripCollector.exe`、`_internal/workbench.html`、`_internal/uiautomator2/assets/u2.jar`、`_internal/playwright/driver/node.exe` 四项都存在 |
+| **编译** | `ISCC /DCollectorVersion=0.43.0 ...` **Successful compile (8.3s)** |
+| 产物 | `dist/installer/CtripCollector-Setup-x64.exe`，68,434,965 字节 |
+| SHA256 | `75BCCFEA80CCB87B3F9F9D1C771AE121DE073C7D78E5D8C879A04FD6FC73C612` |
+
+**未验证**：
+
+- **静默安装没跑通**：`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=...` 三试，
+  进程都在数秒内消失、既不产生 `%LOCALAPPDATA%\Programs\CtripCollector` 目录也不产生日志，
+  判断是当前自动化会话不允许安装器落地（不是安装包本身报错）；
+  **必须在普通桌面会话里双击验证一次**，确认安装目录、桌面入口、卸载项都正常；
+- 安装包与便携目录都**未做手机侧真机验收**（PyInstaller 报 `uiautomator2.ext.info` 子模块收集失败）。
+
 ### 打包验收记录：PyInstaller 目录包可用，安装包缺编译器（2026-12-07）
 
 按 [部署手册](DEPLOYMENT.md) 的构建步骤实跑：
