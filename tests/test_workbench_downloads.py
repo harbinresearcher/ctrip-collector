@@ -31,7 +31,8 @@ def wait_finished(server):
 class DownloadEndpointTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
-        self.root = Path(self.folder.name)
+        # Keep file mocks aligned with the server even if TEMP uses a directory alias.
+        self.root = Path(self.folder.name).resolve()
         self.server = create_server(self.folder.name, port=0)
         Thread(target=self.server.serve_forever, daemon=True).start()
         self.conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
