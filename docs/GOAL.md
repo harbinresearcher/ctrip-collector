@@ -22,6 +22,29 @@
 
 四项全部满足才算达标；每项都必须有命令输出或数据库计数作为证据。
 
+### C1c 验收记录：已达标（2026-12-07，真实目录连跑 2 轮）
+
+`
+python app.py --drive --rounds 2 --output <目录> --gap-limit 4 --limit 15
+`
+
+真实输出（本地证据目录，77 秒）：
+
+| 轮 | before missing | after missing | 本轮新增 | 结束原因 | 用时 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2622 | 2617 | 6 | continued | 62s |
+| 2 | 2617 | 2616 | 1 | round_budget_reached | 14s |
+
+- missing **严格下降**才继续下一轮 ✅
+- 停止原因 
+ound_budget_reached 属于允许值，无无限循环 ✅
+- 单对象失败（mpty_page）原样记进 
+ounds[].processed，未中断整轮 ✅
+- discovery 只在报告顶层出现一次，后续轮次只续采 ✅
+- complete 仍为 alse ✅
+
+对账：网页 1887 → 1894、missing 2622 → 2616。
+
 ### C1c 无人值守驱动循环（已实现，待协作方验收 2026-12-07）
 
 > 代码在 drive.py，--drive / --rounds 已接进命令行；停止原因常量为
