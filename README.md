@@ -2,7 +2,7 @@
 
 ![tests](https://github.com/harbinresearcher/ctrip-collector/actions/workflows/tests.yml/badge.svg)
 
-当前版本 **0.43.0**。Windows 电脑上的本地采集工作台，读取携程网页和已连接 Android 设备上可见的 App 资料，保存到本地目录。可以按对象或城市创建任务、试采点评、查看历史并导出 CSV、JSON 或适用的 ZIP。
+当前版本 **0.43.1**。Windows 电脑上的本地采集工作台，读取携程网页和已连接 Android 设备上可见的 App 资料，保存到本地目录。可以按对象或城市创建任务、试采点评、查看历史并导出 CSV、JSON 或适用的 ZIP。
 
 ## 在 Windows 启动
 
@@ -14,7 +14,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe app.py --workbench --output data
 ```
 
-电脑浏览器会打开工作台。网页采集和检查已有数据可以直接使用。需要读取 App 时，在 Android 模拟器里打开携程，再把工作台绑定到它。
+电脑浏览器会打开工作台。网页采集和检查已有数据可以直接使用。需要读取 App 时，在 Android 模拟器里打开携程，再到工作台检查连接。Windows 安装包内置安卓连接组件，支持自动识别单台已连接的模拟器。
 
 ```powershell
 adb devices

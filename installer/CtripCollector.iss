@@ -16,6 +16,13 @@
   #error CollectorBuildDir is missing Android or Playwright runtime resources
 #endif
 
+#if !FileExists(BuildDir + "_internal\_tkinter.pyd") || !FileExists(BuildDir + "_internal\_tcl_data\init.tcl") || !FileExists(BuildDir + "_internal\_tk_data\tk.tcl")
+  #error CollectorBuildDir is missing Tcl/Tk required at startup
+#endif
+#if !FileExists(BuildDir + "_internal\adbutils\binaries\adb.exe") || !FileExists(BuildDir + "_internal\adbutils\binaries\AdbWinApi.dll") || !FileExists(BuildDir + "_internal\adbutils\binaries\AdbWinUsbApi.dll")
+  #error CollectorBuildDir is missing bundled ADB or its Windows DLLs
+#endif
+
 #define RuntimeDir "{app}\versions\" + CollectorVersion
 
 [Setup]

@@ -61,6 +61,41 @@ class WorkbenchLauncherTests(unittest.TestCase):
             serve.assert_called_once_with(root / 'app' / 'data', str(adb), 8765,
                                           adb_serial=None, open_browser=True)
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows packaged ADB')
+    def test_frozen_launcher_falls_back_to_its_bundled_adb(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bundled = root / '_internal' / 'adbutils' / 'binaries' / 'adb.exe'
+            bundled.parent.mkdir(parents=True)
+            bundled.touch()
+            argv = ['CtripCollector.exe', '--workbench', '--no-browser']
+            with (patch('sys.argv', argv),
+                  patch.object(app, 'HOME', root),
+                  patch.object(sys, 'frozen', True, create=True),
+                  patch.object(sys, '_MEIPASS', str(root / '_internal'), create=True),
+                  patch('app.shutil.which', return_value=None),
+                  patch.dict('os.environ', {'ANDROID_HOME': '', 'ANDROID_SDK_ROOT': '', 'LOCALAPPDATA': ''}),
+                  patch.object(workbench_server, 'serve_workbench') as serve):
+                app.main()
+            serve.assert_called_once_with(root / 'data', str(bundled), 8765,
+                                          adb_serial=None, open_browser=False)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows packaged ADB')
+    def test_frozen_launcher_prefers_the_installed_sdk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bundled = root / '_internal' / 'adbutils' / 'binaries' / 'adb.exe'
+            installed = root / 'sdk' / 'platform-tools' / 'adb.exe'
+            for executable in (bundled, installed):
+                executable.parent.mkdir(parents=True)
+                executable.touch()
+            with (patch.object(app, 'HOME', root),
+                  patch.object(sys, 'frozen', True, create=True),
+                  patch.object(sys, '_MEIPASS', str(root / '_internal'), create=True),
+                  patch('app.shutil.which', return_value=None),
+                  patch.dict('os.environ', {'ANDROID_HOME': str(root / 'sdk'), 'ANDROID_SDK_ROOT': ''})):
+                self.assertEqual(app.default_adb(), str(installed))
+
     def test_workbench_starts_browser_and_closes_resources_after_interrupt(self):
         server = Mock(server_port=32100)
         server.serve_forever.side_effect = KeyboardInterrupt

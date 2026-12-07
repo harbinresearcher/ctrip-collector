@@ -26,10 +26,10 @@
 
 ### 从源码构建 Windows 安装包
 
-在 Windows x64 仓库根目录运行。开发环境准备 Python 3.12、`requirements.txt` 中的依赖、Inno Setup 6.7.4 和同版本简体中文资源。将示例路径和版本号换成本次构建的值。 [Inno Setup 发布](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) · [简体中文资源](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl)
+在 Windows x64 仓库根目录运行。开发环境准备包含可用 Tcl/Tk 的 Python 3.12、`requirements.txt` 中的依赖、Inno Setup 6.7.4 和同版本简体中文资源。将示例路径和版本号换成本次构建的值。 [Inno Setup 发布](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) · [简体中文资源](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl)
 
 ```powershell
-$installerVersion = '0.30.0'
+$installerVersion = '0.43.1'
 $installerCompiler = 'C:\构建工具\Inno Setup 6\ISCC.exe'
 $installerMessages = 'C:\构建工具\ChineseSimplified.isl'
 .\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
@@ -43,7 +43,7 @@ Get-FileHash -Algorithm SHA256 .\dist\installer\CtripCollector-Setup-x64.exe
 
 如果 Inno Setup 在深层 Playwright 路径报告找不到文件，将完整的 PyInstaller 输出目录复制到较短位置，例如 `C:\Build\CtripCollector`，再将该目录传给 `CollectorBuildDir`。保留其中的目录结构。
 
-桌面和开始菜单入口指向本次安装的版本，默认数据位于 `%LOCALAPPDATA%\CtripCollector\data`。安装程序将各版本运行文件放在独立目录，并在卸载时清理。用户数据在安装目录之外。工作台会识别已装在 PATH、Android SDK 配置目录或 Windows 默认 SDK 目录中的连接工具。Android 模拟器和携程 App 从各自官方入口安装。
+桌面和开始菜单入口指向本次安装的版本，默认数据位于 `%LOCALAPPDATA%\CtripCollector\data`。安装程序将各版本运行文件放在独立目录，并在卸载时清理。用户数据在安装目录之外。工作台会识别已装在 PATH、Android SDK 配置目录或 Windows 默认 SDK 目录中的连接工具。找不到时，安装版使用内置的 Windows ADB。Android 模拟器和携程 App 从各自官方入口安装。
 
 ## 2. 备份与迁移
 

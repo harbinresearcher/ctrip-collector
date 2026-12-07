@@ -52,6 +52,13 @@ def default_adb():
         candidate = Path(root) / 'platform-tools' / filename
         if candidate.is_file():
             return str(candidate)
+    # PyInstaller already includes the Windows ADB binary from adbutils.
+    if sys.platform == 'win32' and getattr(sys, 'frozen', False):
+        resource_root = getattr(sys, '_MEIPASS', None)
+        if resource_root:
+            embedded = Path(resource_root) / 'adbutils' / 'binaries' / 'adb.exe'
+            if embedded.is_file():
+                return str(embedded)
     return None
 
 
