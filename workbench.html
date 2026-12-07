@@ -196,6 +196,7 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <label><input type="checkbox" name="reviewReplayKind" value="shopping" checked> 购物</label>
 </fieldset></div><div id="captureImport" hidden><label for="captureFile">已筛选的 App 响应文件或历史归档</label><select id="captureFile"><option value="">请先准备受限响应文件</option></select><p class="hint">筛选后的 JSONL 可放入当前输出目录的 captures 文件夹；也可直接选择历史归档并提高目标条数。此功能只导入文件，不会自动抓包；原始 HAR 或未筛选流量不能直接导入。</p></div><button id="reloadFiles" type="button" hidden>刷新文件列表</button>
 <div class="pair"><div id="limitWrap"><label for="limit">目标点评条数</label><input id="limit" type="number" min="1" max="100000" value="500"></div><div id="pagesWrap" hidden><label for="pages" id="pagesLabel">政策屏数上限</label><input id="pages" type="number" min="1" max="50" value="10" disabled></div></div>
+<div id="nativeMediaCropsWrap" hidden><label for="nativeMediaCrops"><input id="nativeMediaCrops" type="checkbox" style="width:auto" aria-describedby="nativeMediaCropsHint" disabled>保存当前屏照片裁图</label><p id="nativeMediaCropsHint" class="hint">只保存画面上可核对的照片格区域。让照片加载完毕并保持页面不动。</p></div>
 <div id="searchPagesWrap" hidden><label for="searchPages">搜索建议读取屏数上限</label><input id="searchPages" type="number" min="1" max="20" value="1" required disabled><p class="hint">设为 1 只读当前屏。多屏读取时，请保持关键词和搜索建议列表打开。</p></div><div id="hotelPagesWrap" hidden><label id="hotelPagesLabel" for="hotelPages">房型读取屏数上限</label><input id="hotelPages" type="number" min="1" max="20" value="1" disabled><p class="hint">设为 1 只读当前屏；提高上限后，工作台会在当前页面向下滚动。</p></div>
 <div id="restaurantPagesWrap" hidden><label for="restaurantPages">餐厅列表读取屏数上限</label><input id="restaurantPages" type="number" min="1" max="20" value="1" disabled><p class="hint">设为 1 只读当前屏。读取多屏时，保持城市和筛选条件一致。</p></div>
 <div id="restaurantDishesWrap" hidden>
@@ -661,6 +662,10 @@ async function checkDevice(){
   }finally{button.disabled=false}
 }
 $('recheckDevice').onclick=checkDevice;
+$('mode').addEventListener('change',()=>{
+  const enabled=$('mode').value==='sight_native_media';
+  $('nativeMediaCropsWrap').hidden=$('nativeMediaCrops').disabled=!enabled;
+});
 $('mode').addEventListener('change',()=>{if(!$('phone').hidden&&$('mode').value!=='app_page_fields')checkDevice()});
 $('fieldArchiveRun').onchange=()=>{
   $('phone').hidden=Boolean($('fieldArchiveRun').value);
@@ -794,6 +799,7 @@ $('task').onsubmit=async event=>{
       limit:sample?Math.min(5,limit):limit,refresh:sample||$('refreshExisting').checked,
       expand_sight_ai:mode==='sight_ai',
       save_sight_gallery_thumbnails:mode==='sight_ai'&&$('sightGallery').checked,
+      ...(mode==='sight_native_media'?{save_native_media_crops:$('nativeMediaCrops').checked}:{}),
       save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant'].includes(kind)&&$('reviewThumbnails').checked,
       save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
       expand_reviews:mode==='app_reviews'&&['hotel','shopping'].includes(kind)&&$('reviewExpand').checked,
@@ -915,7 +921,22 @@ function renderCoverage(box,result){
       row('景点 AI 总结',app.sight_ai_summaries.length+' 份 · '+total(app.sight_ai_summaries,'section_count')+' 段可见总结'+(images?' · '+images+' 张晒图裁图有压缩包':''));
     }
     if(app.sight_guides?.length)row('景点必看指南',app.sight_guides.length+' 份 · '+total(app.sight_guides,'opening_period_count')+' 条分时安排 · '+total(app.sight_guides,'booking_note_count')+' 条门票说明');
-    if(app.sight_native_media?.length)row('景点图片和视频目录',app.sight_native_media.length+' 份当前屏记录');
+    if(app.sight_native_media?.length){
+      const reports=app.sight_native_media;
+      const saved=reports.filter(report=>report.crop_run_id);
+      row('景点图片和视频目录',reports.length+' 份当前屏记录'+
+        (saved.length?' · '+total(saved,'saved_crop_count')+' 张裁图有压缩包':''));
+      if(saved.length){
+        const archive=document.createElement('details'),summary=document.createElement('summary'),files=document.createElement('ul');
+        summary.textContent='下载已保存的目录裁图';
+        for(const entry of saved.slice(0,20)){
+          const item=document.createElement('li');
+          item.append(nativeMediaCropLink(entry.crop_run_id,entry.name+' · '+entry.saved_crop_count+' 张裁图（ZIP）'));
+          files.append(item);
+        }
+        archive.append(summary,files);list.lastElementChild.append(archive);
+      }
+    }
     if(app.city_recommendations?.length)row('手机城市推荐',app.city_recommendations.length+' 份页面 · '+total(app.city_recommendations,'candidate_count')+' 张推荐卡片');
     if(app.search_product_snapshots?.length){
       const reports=app.search_product_snapshots;
@@ -1090,6 +1111,12 @@ function renderSightGuide(box,result){
   const note=document.createElement('p');note.className='hint';note.textContent='仅记录采集时这一屏的展示，未核对其他日期或库存。';
   card.append(list,note);box.append(card);
 }
+function nativeMediaCropLink(run,label){
+  const link=document.createElement('a');
+  link.href='/api/sight-native-media-crops?'+new URLSearchParams({run});
+  link.download='';link.textContent=label;
+  return link;
+}
 function renderSightNativeMedia(box,result){
   const card=document.createElement('section');card.className='graph-index';card.setAttribute('aria-label','景点图片和视频目录');
   const title=document.createElement('h3');title.textContent=result.name+' · 图片和视频';card.append(title);
@@ -1103,8 +1130,22 @@ function renderSightNativeMedia(box,result){
     const item=document.createElement('li'),heading=document.createElement('strong'),text=document.createElement('small');
     heading.textContent=label;text.textContent=value;item.append(heading,text);list.append(item);
   }
-  const note=document.createElement('p');note.className='hint';note.textContent='这是当前屏的目录记录，整页总数未知。本次读取未保存图片或视频文件。';
-  card.append(list,note);box.append(card);
+  const note=document.createElement('p');note.className='hint';note.textContent='仅记录当前屏，目录总数未知。';
+  card.append(list,note);
+  const crops=result.photo_crops;
+  if(crops?.archive&&result.run_id){
+    const action=document.createElement('p');
+    action.append(nativeMediaCropLink(result.run_id,'下载 '+crops.saved_count+' 张目录裁图（ZIP）'));
+    const limit=document.createElement('small');limit.textContent='保存的是可核对的显示区域，部分照片格只保存了未遮挡的区域。';
+    card.append(action,limit);
+  }else if(crops){
+    const status=document.createElement('p');status.className='hint';
+    const reasons={no_visible_tiles:'当前屏没有足够大的无遮挡区域。',no_rendered_tiles:'当前照片格未读到可裁剪的画面。',
+                   screen_changed:'截图时页面发生变化。请停在同一页再试。'};
+    status.textContent=reasons[crops.status]||'这一屏的截图无法核对，已保留目录记录。';
+    card.append(status);
+  }
+  box.append(card);
 }
 function renderSightSnapshot(box,result){
   logger.info('开始展示手机景点详情');

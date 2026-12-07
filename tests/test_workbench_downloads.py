@@ -104,6 +104,69 @@ class DownloadEndpointTests(unittest.TestCase):
         for invalid in ('../' + name, name + '&file=', f'app-hotel-{REPORT}.json'):
             self.assertEqual(self.get(endpoint + invalid)[0], 404)
 
+    def test_saved_native_media_crops_download_without_an_active_task(self):
+        stem = f'sight-native-media-{REPORT}'
+        zipper = self.root / f'{stem}.zip'
+        with ZipFile(zipper, 'x') as package:
+            package.writestr('manifest.json', json.dumps({'run_id': REPORT}))
+
+        endpoint = '/api/sight-native-media-crops?run='
+        self.assertEqual(self.get(endpoint + REPORT)[0], 404)
+        report_path = self.root / f'{stem}.json'
+        report = {
+            'source_method': 'android_sight_native_media_snapshot',
+            'identity_verification': 'operator_name_exact_match',
+            'run_id': REPORT,
+            'photo_crops': {'status': 'saved', 'archive': zipper.name, 'saved_count': 1},
+        }
+        report_path.write_text(json.dumps(report), encoding='utf-8')
+
+        status, received, headers = self.get(endpoint + REPORT)
+        self.assertEqual(status, 200, received)
+        self.assertEqual(received, zipper.read_bytes())
+        self.assertEqual(headers['Content-Type'], 'application/zip')
+        self.assertEqual(headers['Content-Disposition'], f'attachment; filename="{zipper.name}"')
+        self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+        for suffix in ('', 'd' * 32, '../' + REPORT, REPORT + '&run=', REPORT + '&file=x'):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.get(endpoint + suffix)[0], 404)
+
+        for replacement in ({'archive': 'other.zip'}, {'status': 'cancelled'}, {'saved_count': True}):
+            with self.subTest(replacement=replacement):
+                invalid_report = {**report, 'photo_crops': {**report['photo_crops'], **replacement}}
+                report_path.write_text(json.dumps(invalid_report), encoding='utf-8')
+                self.assertEqual(self.get(endpoint + REPORT)[0], 404)
+
+    def test_native_media_download_rejects_invalid_or_linked_artifacts(self):
+        from unittest.mock import patch
+
+        stem = f'sight-native-media-{REPORT}'
+        report = self.root / f'{stem}.json'
+        archive = self.root / f'{stem}.zip'
+        endpoint = '/api/sight-native-media-crops?run=' + REPORT
+        original_is_symlink = Path.is_symlink
+
+        report.write_text(json.dumps({
+            'source_method': 'android_sight_native_media_snapshot',
+            'identity_verification': 'operator_name_exact_match',
+            'run_id': REPORT,
+            'photo_crops': {'status': 'saved', 'archive': archive.name, 'saved_count': 1},
+        }), encoding='utf-8')
+        archive.write_bytes(b'invalid ZIP')
+        self.assertEqual(self.get(endpoint)[0], 404)
+        with ZipFile(archive, 'w'):
+            pass
+        self.assertEqual(self.get(endpoint)[0], 404)
+        with ZipFile(archive, 'w') as package:
+            package.writestr('manifest.json', '{}')
+        for linked in (report, archive):
+            with self.subTest(linked=linked.name):
+                with patch.object(Path, 'is_symlink', lambda path: path == linked or original_is_symlink(path)):
+                    self.assertEqual(self.get(endpoint)[0], 404)
+
+        report.write_bytes(report.read_bytes() + b' ' * (1024 * 1024))
+        self.assertEqual(self.get(endpoint)[0], 404)
+
     def test_sight_gallery_zip_and_single_tile(self):
         # /* ===== 步骤2：景点晒图；数据源：真实任务快照；操作：1) 整包下载 2) 单张裁图 ===== */
         logger.info('开始景点晒图下载测试')

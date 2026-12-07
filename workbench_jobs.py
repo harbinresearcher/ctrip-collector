@@ -300,6 +300,9 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
         logger.info('手机采集任务入口核验完成')
         return result
     sight_modes = {'sight_detail', 'sight_policy', 'sight_guide', 'sight_ai', 'sight_gallery', 'sight_native_media'}
+    save_native_media_crops = request.get('save_native_media_crops', False)
+    if mode == 'sight_native_media' and type(save_native_media_crops) is not bool:
+        raise ValueError('景点目录裁图选项必须为开或关')
     save_sight_thumbnails = request.get('save_sight_gallery_thumbnails', False)
     if mode == 'sight_ai' and type(save_sight_thumbnails) is not bool:
         raise ValueError('景点晒图缩略图选项必须为开或关')
@@ -440,7 +443,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                     result = capture_sight_guide(device, output, name)
                 elif mode == 'sight_native_media':
                     from sight_native_media import capture_sight_native_media
-                    result = capture_sight_native_media(device, output, name, stop)
+                    result = capture_sight_native_media(device, output, name, stop,
+                                                        save_crops=save_native_media_crops)
                 elif mode == 'sight_ai':
                     result = capture_sight_ai(device, output, name, stop,
                                               save_gallery_thumbnails=save_sight_thumbnails,

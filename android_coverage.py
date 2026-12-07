@@ -244,8 +244,17 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         preview_tiles = record.get('visible_upper_preview_count')
         if any(type(count) is not int or count < 0 for count in (photo_tiles, preview_tiles)):
             raise ValueError('无效的景点图片和视频页计数')
-        return {'name': name, 'identity_verification': 'operator_name_exact_match',
-                'visible_photo_tile_count': photo_tiles, 'visible_upper_preview_count': preview_tiles}
+        result = {'name': name, 'identity_verification': 'operator_name_exact_match',
+                  'visible_photo_tile_count': photo_tiles, 'visible_upper_preview_count': preview_tiles}
+        crops = record.get('photo_crops')
+        run = path.stem.removeprefix('sight-native-media-')
+        archive = path.with_suffix('.zip')
+        if (isinstance(crops, dict) and crops.get('status') == 'saved'
+                and record.get('run_id') == run and crops.get('archive') == archive.name
+                and type(crops.get('saved_count')) is int and 0 < crops['saved_count'] <= photo_tiles
+                and local_file(archive)):
+            result.update(crop_run_id=run, saved_crop_count=crops['saved_count'])
+        return result
     raise ValueError('无效的手机结果来源')
 
 

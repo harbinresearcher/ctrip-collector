@@ -1,15 +1,19 @@
 """Open known local task artifacts with strict path validation."""
+import json
 import logging
 import os
 import re
 import stat
 from pathlib import Path
+from zipfile import is_zipfile
 
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 
 logger = logging.getLogger(__name__)
 HOTEL_REPORT = re.compile(r'app-hotel-[a-f0-9]{32}\.json')
 SEARCH_PRODUCT_REPORT = re.compile(r'app-search-products-[a-f0-9]{32}\.json')
+MAX_NATIVE_MEDIA_REPORT_BYTES = 1024 * 1024
+MAX_NATIVE_MEDIA_ARCHIVE_BYTES = 128 * 1024 * 1024
 
 
 def open_task_csv(output, snapshot, *, sample=False):
@@ -111,6 +115,37 @@ def open_sight_photo_gallery(output, snapshot, run_id):
     if result.get('archive') != name or result.get('file') != str(root / f'{basename}.json'):
         raise ValueError('当前任务没有保存该景点图集')
     return open_output_file(root, root / name)
+
+
+def open_sight_native_media_crops(output, run_id):
+    if not isinstance(run_id, str) or not re.fullmatch(r'[a-f0-9]{32}', run_id):
+        raise ValueError('景点目录裁图任务编号无效')
+    root = Path(output).resolve()
+    stem = f'sight-native-media-{run_id}'
+    with open_output_file(root, root / f'{stem}.json') as stream:
+        data = stream.read(MAX_NATIVE_MEDIA_REPORT_BYTES + 1)
+    if len(data) > MAX_NATIVE_MEDIA_REPORT_BYTES:
+        raise ValueError('景点目录裁图报告超过大小上限')
+    report = json.loads(data)
+    if (not isinstance(report, dict) or report.get('run_id') != run_id
+            or report.get('source_method') != 'android_sight_native_media_snapshot'
+            or report.get('identity_verification') != 'operator_name_exact_match'):
+        raise ValueError('景点目录裁图报告与任务不符')
+    filename = f'{stem}.zip'
+    crops = report.get('photo_crops')
+    if (not isinstance(crops, dict) or crops.get('status') != 'saved' or crops.get('archive') != filename
+            or type(crops.get('saved_count')) is not int or crops['saved_count'] < 1):
+        raise ValueError('景点目录报告没有已保存的裁图')
+    archive = open_output_file(root, root / filename)
+    try:
+        if (os.fstat(archive.fileno()).st_size > MAX_NATIVE_MEDIA_ARCHIVE_BYTES
+                or archive.read(4) != b'\x50\x4b\x03\x04' or not is_zipfile(archive)):
+            raise ValueError('景点目录裁图 ZIP 无效')
+        archive.seek(0)
+    except BaseException:
+        archive.close()
+        raise
+    return archive, filename
 
 
 def open_sight_replay_csv(output, snapshot, replay_id):

@@ -27,7 +27,8 @@ from mobile_review_recovery import open_saved_review_sample, saved_review_runs
 from mobile_review_research import open_mobile_review_research
 from workbench_result_files import (open_hotel_report, open_task_csv, open_review_thumbnails,
                                     open_restaurant_review_gallery, open_sight_gallery, open_sight_photo_gallery, open_sight_replay_csv,
-                                    open_app_replay_csv, open_output_file, open_search_product_report)
+                                    open_app_replay_csv, open_output_file, open_search_product_report,
+                                    open_sight_native_media_crops)
 from hotel_review_bundle import open_hotel_review_bundle
 
 
@@ -407,17 +408,27 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                             self.wfile.write(picture)
                 except (ValueError, OSError, BadZipFile, KeyError):
                     self.reply(404, {'error': '这份景点晒图暂不可用'})
-            elif urlsplit(self.path).path == '/api/sight-photo-gallery':
-                run_id = parse_qs(urlsplit(self.path).query).get('run', [''])[0]
+            elif urlsplit(self.path).path in {'/api/sight-photo-gallery', '/api/sight-native-media-crops'}:
+                request_url = urlsplit(self.path)
+                native = request_url.path == '/api/sight-native-media-crops'
                 try:
-                    stream = open_sight_photo_gallery(output, manager.snapshot(), run_id)
-                except (ValueError, OSError):
-                    self.reply(404, {'error': '这份景点图集暂不可用'})
+                    if native:
+                        params = parse_qs(request_url.query, keep_blank_values=True, strict_parsing=True,
+                                          max_num_fields=1)
+                        if set(params) != {'run'} or len(params['run']) != 1:
+                            raise ValueError('请选择一份景点目录裁图')
+                        stream, filename = open_sight_native_media_crops(output, params['run'][0])
+                    else:
+                        run_id = parse_qs(request_url.query).get('run', [''])[0]
+                        stream = open_sight_photo_gallery(output, manager.snapshot(), run_id)
+                        filename = 'sight-photo-gallery.zip'
+                except (ValueError, OSError, RecursionError):
+                    self.reply(404, {'error': '这份景点目录裁图暂不可用' if native else '这份景点图集暂不可用'})
                     return
                 with stream:
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/zip')
-                    self.send_header('Content-Disposition', 'attachment; filename="sight-photo-gallery.zip"')
+                    self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
                     self.send_header('Content-Length', str(os.fstat(stream.fileno()).st_size))
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('X-Content-Type-Options', 'nosniff')

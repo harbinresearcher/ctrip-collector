@@ -6,8 +6,10 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 from core import bounds
+from sight_gallery_thumbnails import capture_thumbnails
 from sight_guide import app_nodes, text
 from sight_review_navigation import MANUAL_PROMPTS, visible_in
 from sight_snapshot import APP
@@ -102,7 +104,7 @@ def photo_filters(scroll):
     return rails[0]
 
 
-def album_tile(card, scroll, image_id):
+def album_image(card, scroll, image_id):
     images = []
     for layer in card:
         if not visible_in(layer, card, read_only=True):
@@ -117,11 +119,58 @@ def album_tile(card, scroll, image_id):
                         and control.get('clickable') == 'true' and bounds(control) == bounds(node)
                         and visible_in(control, layer, read_only=True)]
             if len(controls) == 1:
-                images.append(tuple(bounds(node)))
+                images.append(node)
     return images[0] if len(images) == 1 else None
 
 
-def parse_sight_native_media(xml, expected_name):
+def album_tile(card, scroll, image_id):
+    image = album_image(card, scroll, image_id)
+    return tuple(bounds(image)) if image is not None else None
+
+
+def exclude_overlay(crop, overlay):
+    left, top, right, bottom = crop
+    x1, y1, x2, y2 = overlay
+    if x1 >= x2 or y1 >= y2 or max(left, x1) >= min(right, x2) or max(top, y1) >= min(bottom, y2):
+        return crop
+    bands = ((left, top, min(right, x1 - 8), bottom), (max(left, x2 + 8), top, right, bottom),
+             (left, top, right, min(bottom, y1 - 8)), (left, max(top, y2 + 8), right, bottom))
+    clear = [box for box in bands if box[2] - box[0] >= 64 and box[3] - box[1] >= 64]
+    return max(clear, key=lambda box: (box[2] - box[0]) * (box[3] - box[1]), default=None)
+
+
+def crop_photo_regions(root, scroll, photos):
+    parents = {child: parent for parent in root.iter() for child in parent}
+    regions = {}
+    scroll_box = tuple(bounds(scroll))
+    for tile, image in photos.items():
+        crop = tile
+        branch = image
+        while crop and branch in parents:
+            parent = parents[branch]
+            if parent.get('visible-to-user') == 'false':
+                crop = None
+                break
+            siblings = list(parent)
+            for other in siblings[siblings.index(branch) + 1:]:
+                if other.get('visible-to-user') == 'false':
+                    continue
+                box = tuple(bounds(other))
+                # The empty touch target in the image layer is not an image overlay.
+                if (branch is image and other.get('class') == GROUP and other.get('clickable') == 'true'
+                        and len(other) == 0 and not text(other) and box == tile):
+                    continue
+                crop = exclude_overlay(crop, box)
+                if not crop:
+                    break
+            branch = parent
+        if crop and min(crop[2] - crop[0], crop[3] - crop[1]) >= 64:
+            partial = crop != tile or any(a == b for a, b in zip(tile, scroll_box))
+            regions[crop] = (tile, partial)
+    return regions
+
+
+def inspect_sight_native_media(xml, expected_name, *, locate_crops=False):
     root = ET.fromstring(xml)
     windows = [node for node in root if node.get('package') == APP
                and node.get('visible-to-user') != 'false' and any(bounds(node))]
@@ -136,9 +185,14 @@ def parse_sight_native_media(xml, expected_name):
     top, bottom = bounds(rail)[1::2]
     cards = [node for node in app_nodes(scroll) if node.get('resource-id') == ALBUM_CARD
              and visible_in(node, scroll, read_only=True)]
-    photos = {box for card in cards if bounds(card)[1] >= bottom and (box := album_tile(card, scroll, 'image'))}
+    photos = {}
+    for card in cards:
+        if bounds(card)[1] >= bottom:
+            image = album_image(card, scroll, 'image')
+            if image is not None:
+                photos[tuple(bounds(image))] = image
     previews = {box for card in cards if bounds(card)[3] <= top and (box := album_tile(card, scroll, ''))}
-    return {
+    result = {
         'name': expected_name,
         'source_method': 'android_sight_native_media_snapshot',
         'identity_verification': 'operator_name_exact_match',
@@ -151,9 +205,32 @@ def parse_sight_native_media(xml, expected_name):
         'limitations': ['只统计 App 图片/视频页本屏可辨认的条目，未取得媒体总数。',
                         '上部预览类型未核验。未打开条目或下载媒体文件。'],
     }
+    regions = crop_photo_regions(root, scroll, photos) if locate_crops else {}
+    return result, regions, bounds(window)
 
 
-def capture_sight_native_media(device, output, name, stop):
+def parse_sight_native_media(xml, expected_name):
+    result, _, _ = inspect_sight_native_media(xml, expected_name)
+    return result
+
+
+def write_photo_crops(path, result, regions, pictures):
+    manifest = {'source_method': 'android_sight_native_media_display_crops',
+                'name': result['name'], 'captured_at': result['captured_at'], 'raw_hash': result['raw_hash'],
+                'report_file': Path(result['file']).name, 'run_id': result['run_id'],
+                'identity_verification': result['identity_verification'], 'original_files': False,
+                'complete': False, 'photos': []}
+    with ZipFile(path, 'x') as archive:
+        for index, (crop, _, data) in enumerate(pictures, 1):
+            tile, partial = regions[crop]
+            member = f'photos/{index:02d}.png'
+            archive.writestr(member, data)
+            manifest['photos'].append({'file': member, 'crop_bounds': list(crop), 'tile_bounds': list(tile),
+                                       'partial_tile': partial, 'sha256': hashlib.sha256(data).hexdigest()})
+        archive.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2))
+
+
+def capture_sight_native_media(device, output, name, stop, *, save_crops=False):
     if stop.is_set():
         return {'reason': 'cancelled', 'complete': False}
     device.ensure_foreground()
@@ -162,15 +239,39 @@ def capture_sight_native_media(device, output, name, stop):
     device.ensure_foreground()
     if stop.is_set():
         return {'reason': 'cancelled', 'complete': False}
-    result = parse_sight_native_media(xml, name)
+    result, regions, viewport = inspect_sight_native_media(xml, name, locate_crops=save_crops)
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    path = output / ('sight-native-media-' + uuid.uuid4().hex + '.json')
-    result.update(captured_at=captured_at, file=str(path))
+    run_id = uuid.uuid4().hex
+    path = output / f'sight-native-media-{run_id}.json'
+    result.update(captured_at=captured_at, file=str(path), run_id=run_id)
     stage = path.with_suffix('.json.part')
+    archive = path.with_suffix('.zip')
+    archive_stage = archive.with_suffix('.zip.part')
+    pictures = []
+    if save_crops:
+        status, pictures = capture_thumbnails(device, xml, [(region, None) for region in sorted(regions)],
+                                              viewport, stop)
+        if stop.is_set() or status == 'cancelled':
+            return {'reason': 'cancelled', 'complete': False}
+        result['photo_crops'] = {'status': status, 'saved_count': len(pictures)}
+        if pictures:
+            result['photo_crops']['archive'] = archive.name
+            result['limitations'].append('裁图只保存目录上可核对的显示区域，可能只包含照片格的一部分。')
+    archive_published = False
     try:
+        if pictures:
+            write_photo_crops(archive_stage, result, regions, pictures)
         stage.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+        if pictures:
+            archive_stage.replace(archive)
+            archive_published = True
         stage.replace(path)
+    except OSError:
+        if archive_published:
+            archive.unlink(missing_ok=True)
+        raise
     finally:
         stage.unlink(missing_ok=True)
+        archive_stage.unlink(missing_ok=True)
     return result
