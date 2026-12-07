@@ -16,7 +16,7 @@ from app_city_discovery import capture_city_recommendations
 from app_search_products import capture_search_products
 from app_hotel_snapshot import capture_hotel_snapshot
 from app_hotel_list import capture_hotel_list
-from app_page_fields import collect_page_fields, validate_labels
+from app_page_fields import MAX_FIELD_SCREENS, collect_page_fields, validate_labels
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from ai_replay import replay_ai_summaries
 from policy_capture import capture_policy
@@ -62,6 +62,9 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
             raise ValueError('请填写公开页面显示的名称')
         name = name.strip()
         labels = validate_labels(request.get('field_labels'))
+        pages = request.get('field_max_pages', 1)
+        if type(pages) is not int or not 1 <= pages <= MAX_FIELD_SCREENS:
+            raise ValueError(f'自选字段读取屏数须为 1 至 {MAX_FIELD_SCREENS}')
         run = request.get('field_archive_run', '')
         if not isinstance(run, str) or (run and not MOBILE_REVIEW_RUN_ID.fullmatch(run)):
             raise ValueError('原始页面任务编号无效')
@@ -75,7 +78,7 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                 return collect_page_fields(output, name, labels, run, stop, emit)
             with Adb(adb_path, serial=adb_serial, ui_backend='uiautomator2') as device:
                 device.connect()
-                return collect_page_fields(output, name, labels, run, stop, emit, device=device)
+                return collect_page_fields(output, name, labels, run, stop, emit, device=device, max_pages=pages)
 
         return page_fields_job
     if mode == 'sight_review_replay':

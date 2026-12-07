@@ -5,21 +5,34 @@ import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import TimeoutExpired
 from xml.etree import ElementTree as ET
 
+from app_hotel_list import swipe_results
 from core import bounds
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
+from runner import REVIEW_ACTION_REQUIRED
 from sight_guide import app_nodes
+from sight_snapshot import APP
 from workbench_result_files import open_output_file
 
 
 SOURCE = 'android_selected_page_fields'
 SCREEN_FILE = re.compile(r'[0-9]{5,6}\.xml')
 XML_LIMIT = 8 * 1024 * 1024
+MAX_FIELD_SCREENS = 20
+VERTICAL_SCROLLERS = {'android.widget.ScrollView', 'android.widget.ListView',
+                      'androidx.core.widget.NestedScrollView'}
 
 
 class UnmatchedTitle(ValueError):
     pass
+
+
+class LivePageIssue(ValueError):
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
 
 
 def validate_labels(labels):
@@ -34,13 +47,20 @@ def validate_labels(labels):
 
 
 def page_fields(xml, title, labels):
+    return inspect_page_fields(xml, title, labels)[0]
+
+
+def inspect_page_fields(xml, title, labels, *, live=False, scrolling=False):
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
         raise ValueError('原始页面 XML 无法解析') from exc
     candidates = []
+    app_windows = []
     for window in root:
         left, top, right, bottom = bounds(window)
+        if window.get('package') == APP and left < right and top < bottom:
+            app_windows.append(window)
         texts = {}
         for node in app_nodes(window):
             if (node.get('password') == 'true' or node.get('class') == 'android.widget.EditText'
@@ -51,12 +71,18 @@ def page_fields(xml, title, labels):
             if (value and any(char.isalnum() for char in value)
                     and left <= x1 < x2 <= right and top <= y1 < y2 <= bottom):
                 texts[node] = value
-        exact_matches = sum(value == title for value in texts.values())
+        if live and not REVIEW_ACTION_REQUIRED.isdisjoint(texts.values()):
+            raise LivePageIssue('operator_action_required')
+        exact_matches = [node for node, value in texts.items() if value == title]
         if exact_matches:
-            candidates.append((texts, exact_matches))
-    if len(candidates) != 1 or candidates[0][1] != 1:
+            candidates.append((texts, exact_matches, window))
+    if live and len(app_windows) > 1:
+        raise LivePageIssue('page_obscured')
+    if len(candidates) != 1 or len(candidates[0][1]) != 1:
         raise UnmatchedTitle('找不到唯一的页面名称，请确认名称与当前公开页面完全一致')
-    texts = candidates[0][0]
+    texts, (title_node,), window = candidates[0]
+    title_box = bounds(title_node)
+    anchor = (title_node.get('class'), title_node.get('resource-id'), title_box)
     parents = {child: parent for parent in root.iter() for child in parent if child in texts}
     fields = []
     for label in labels:
@@ -75,7 +101,102 @@ def page_fields(xml, title, labels):
         values = list(dict.fromkeys(values))
         fields.append({'label': label, 'values': values,
                        'status': 'not_found' if not values else 'matched' if len(values) == 1 else 'multiple'})
-    return {'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(), 'fields': fields}
+    result = {'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(), 'fields': fields}
+    return result, anchor, scroll_target(window, title_box) if scrolling else None
+
+
+def scroll_target(window, title_box):
+    left, _, right, bottom = bounds(window)
+    candidates = []
+    for node in app_nodes(window):
+        if (node.get('class') not in VERTICAL_SCROLLERS or node.get('scrollable') != 'true'
+                or node.get('visible-to-user') == 'false'):
+            continue
+        x1, y1, x2, y2 = bounds(node)
+        if (left <= x1 < x2 <= right and title_box[3] <= y1 < y2 <= bottom
+                and x2 - x1 >= 100 and y2 - y1 >= 350):
+            candidates.append(node)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def read_live_frame(device, title, labels, stop, *, scrolling):
+    device.ensure_foreground()
+    observed_at = datetime.now(timezone.utc).isoformat()
+    xml = device.snapshot()
+    device.ensure_foreground()
+    if stop.is_set():
+        raise LivePageIssue('cancelled')
+    if len(xml.encode('utf-8')) > XML_LIMIT:
+        raise LivePageIssue('unreadable_screen')
+    result, anchor, target = inspect_page_fields(xml, title, labels, live=True, scrolling=scrolling)
+    return {'observed_at': observed_at, **result}, anchor, target
+
+
+def capture_live_fields(device, title, labels, stop, screens, skipped, checkpoint, *, max_pages):
+    scrolling = max_pages > 1
+    seen = set()
+    title_anchor = None
+    for number in range(1, max_pages + 1):
+        if stop.is_set():
+            return 'cancelled'
+        try:
+            frame, anchor, target = read_live_frame(device, title, labels, stop, scrolling=scrolling)
+            if frame['raw_hash'] in seen:
+                if stop.wait(0.45):
+                    return 'cancelled'
+                frame, anchor, target = read_live_frame(device, title, labels, stop, scrolling=scrolling)
+                if frame['raw_hash'] in seen:
+                    raise LivePageIssue('no_movement')
+            if title_anchor is not None and anchor != title_anchor:
+                raise UnmatchedTitle('页面标题位置已变化')
+        except UnmatchedTitle:
+            if not scrolling:
+                raise
+            reason = 'title_mismatch'
+        except LivePageIssue as exc:
+            if exc.reason == 'cancelled':
+                return exc.reason
+            reason = exc.reason
+        except ValueError:
+            if not scrolling:
+                raise
+            reason = 'unreadable_screen'
+        except (OSError, RuntimeError, TimeoutExpired):
+            if not scrolling:
+                raise
+            reason = 'device_unavailable'
+        else:
+            title_anchor = anchor
+            seen.add(frame['raw_hash'])
+            screens.append({'screen': number, **frame})
+            if number == max_pages:
+                return 'screen_limit' if scrolling else 'read'
+            if target is None:
+                return 'no_scroll_target'
+            checkpoint(number)
+            try:
+                if not swipe_results(device, target, stop) or stop.wait(0.65):
+                    return 'cancelled'
+            except (OSError, RuntimeError, TimeoutExpired):
+                return 'device_unavailable'
+            continue
+
+        skipped.append({'screen': number, 'reason': reason})
+        return reason
+    return 'screen_limit'
+
+
+def summarize_fields(labels, screens):
+    observed = {label: {} for label in labels}
+    for screen in screens:
+        for field in screen['fields']:
+            for value in field['values']:
+                observed[field['label']].setdefault(value, []).append(screen['screen'])
+    return [
+        {'label': label, 'values': [{'value': value, 'screens': numbers} for value, numbers in values.items()],
+         'status': 'not_found' if not values else 'matched' if len(values) == 1 else 'multiple'}
+        for label, values in observed.items()
+    ]
 
 
 def raw_run_folder(output, run):
@@ -97,20 +218,45 @@ def list_raw_page_runs(output):
     return sorted(result, key=lambda row: (row['modified'], row['name']), reverse=True)[:100]
 
 
-def collect_page_fields(output, title, labels, run, stop, emit, *, device=None):
+def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, max_pages=1):
     screens, skipped = [], []
+    folder = Path(output).resolve()
+    path = folder / f'app-page-fields-{uuid.uuid4().hex}.json'
+    temporary = path.with_suffix('.part')
+
+    def save(reason, total):
+        result = {
+            'source_method': SOURCE, 'name': title,
+            'input_source': 'saved_android_pages' if run else 'live_android',
+            'archive_run': run or None, 'field_labels': labels,
+            'requested_screens': None if run else max_pages, 'total_screens': total,
+            'matched_screens': len(screens), 'skipped_screens': skipped, 'screens': screens,
+            'field_summary': summarize_fields(labels, screens), 'reason': reason, 'complete': False,
+            'processed_at': datetime.now(timezone.utc).isoformat(),
+            'identity_verification': 'unique_visible_text_match',
+            'cross_screen_identity_check': 'fixed_title_position' if not run and max_pages > 1 else None,
+            'report_file': str(path),
+        }
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return result
+
     if run:
         archive = raw_run_folder(output, run)
         files = sorted((entry for entry in archive.iterdir() if SCREEN_FILE.fullmatch(entry.name)),
                        key=lambda path: int(path.stem))
         if not files:
             raise ValueError('所选任务没有已保存的原始页面')
-        for index, path in enumerate(files, 1):
+        for index, file in enumerate(files, 1):
             if stop.is_set():
                 break
-            number = int(path.stem) + 1
+            number = int(file.stem) + 1
             try:
-                with open_output_file(archive, path) as stream:
+                with open_output_file(archive, file) as stream:
                     raw = stream.read(XML_LIMIT + 1)
                 if len(raw) > XML_LIMIT:
                     raise ValueError('页面文件超过大小限制')
@@ -124,34 +270,19 @@ def collect_page_fields(output, title, labels, run, stop, emit, *, device=None):
             if index % 25 == 0:
                 emit(f'已复查 {index} / {len(files)} 屏')
         total = len(files)
+        reason = 'read'
     else:
         if stop.is_set():
             return {'reason': 'cancelled', 'complete': False}
         if device is None:
             raise ValueError('需要配置 Android 设备')
-        device.ensure_foreground()
-        observed_at = datetime.now(timezone.utc).isoformat()
-        xml = device.snapshot()
-        device.ensure_foreground()
-        if stop.is_set():
-            return {'reason': 'cancelled', 'complete': False}
-        screens.append({'screen': 1, 'observed_at': observed_at, **page_fields(xml, title, labels)})
-        total = 1
-    result = {'source_method': SOURCE, 'name': title, 'input_source': 'saved_android_pages' if run else 'live_android',
-              'archive_run': run or None, 'field_labels': labels, 'total_screens': total,
-              'matched_screens': len(screens), 'skipped_screens': skipped, 'screens': screens,
-              'reason': 'cancelled' if stop.is_set() else 'read', 'complete': False,
-              'processed_at': datetime.now(timezone.utc).isoformat(),
-              'identity_verification': 'unique_visible_text_match'}
-    folder = Path(output).resolve()
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f'app-page-fields-{uuid.uuid4().hex}.json'
-    temporary = path.with_suffix('.part')
-    result['report_file'] = str(path)
-    try:
-        temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+
+        def checkpoint(total):
+            save('in_progress', total)
+            emit(f'已保存第 {total} 屏自选字段')
+
+        reason = capture_live_fields(device, title, labels, stop, screens, skipped, checkpoint, max_pages=max_pages)
+        total = len(screens) + len(skipped)
+    result = save('cancelled' if stop.is_set() else reason, total)
     emit(f'已核对 {len(screens)} 屏，跳过 {len(skipped)} 屏')
     return result

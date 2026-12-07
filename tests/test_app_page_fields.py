@@ -15,6 +15,14 @@ GUIDE = (FIXTURES / 'sight-guide-overview.xml').read_text('utf-8')
 NAME = '长白山西景区'
 RUN = '20261122T214455-012abc'
 
+COMMENTS_SECOND = (FIXTURES / 'ctrip-comments2.xml').read_text('utf-8')
+COMMENTS_THIRD = (FIXTURES / 'ctrip-comments3.xml').read_text('utf-8')
+
+
+class ImmediateEvent(Event):
+    def wait(self, timeout=None):
+        return self.is_set()
+
 
 class AppPageFieldsTests(unittest.TestCase):
     def test_current_screen_extracts_selected_fields_and_writes_a_report(self):
@@ -72,6 +80,91 @@ class AppPageFieldsTests(unittest.TestCase):
             self.assertIn('精选二', field['values'])
             self.assertNotIn('伪值', field['values'])
 
+    def scan_live(self, folder, frames, *, pages=3, stop=None):
+        stop = ImmediateEvent() if stop is None else stop
+        request = {'mode': 'app_page_fields', 'name': NAME,
+                   'field_labels': ['游玩建议', '游玩时长', '营业时间'], 'field_max_pages': pages}
+        with patch('workbench_jobs.Adb') as factory:
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.side_effect = frames
+            def run(*args):
+                if callable(getattr(stop, 'on_swipe', None)):
+                    stop.on_swipe()
+
+            device.run.side_effect = run
+            result = make_job(request, folder, 'test-adb')(stop, lambda _: None)
+        self.assertEqual(json.loads(Path(result['report_file']).read_text('utf-8')), result)
+        return result, device
+
+    def test_live_read_accumulates_fields_across_three_historical_reviews_screens(self):
+        with TemporaryDirectory() as folder:
+            report, device = self.scan_live(folder, [COMMENTS, COMMENTS_SECOND, COMMENTS_THIRD])
+            self.assertEqual(report['matched_screens'], 3)
+            self.assertEqual(report['reason'], 'screen_limit')
+            self.assertFalse(report['complete'])
+            self.assertEqual(report['requested_screens'], 3)
+            fields = {row['label']: row for row in report['field_summary']}
+            self.assertEqual(fields['游玩建议']['values'][0]['screens'], [1])
+            self.assertEqual(fields['游玩时长']['values'], [{'value': '5小时', 'screens': [3]}])
+            self.assertEqual(fields['营业时间']['status'], 'not_found')
+            self.assertEqual(device.run.call_count, 2)
+            self.assertTrue(all(call.args[:3] == ('shell', 'input', 'swipe')
+                                for call in device.run.call_args_list))
+            self.assertEqual(device.snapshot.call_count, 3)
+
+    def test_no_motion_requires_rereading_but_never_swiping_twice(self):
+        with TemporaryDirectory() as folder:
+            report, device = self.scan_live(folder, [COMMENTS, COMMENTS, COMMENTS])
+            self.assertEqual(report['reason'], 'no_movement')
+            self.assertEqual(report['total_screens'], 2)
+            self.assertEqual(report['matched_screens'], 1)
+            self.assertEqual(report['skipped_screens'], [{'screen': 2, 'reason': 'no_movement'}])
+            self.assertEqual(device.run.call_count, 1)
+            self.assertEqual(device.snapshot.call_count, 3)
+
+    def test_first_duplicate_can_clear_on_a_second_read_without_another_gesture(self):
+        with TemporaryDirectory() as folder:
+            report, device = self.scan_live(folder, [COMMENTS, COMMENTS, COMMENTS_SECOND], pages=2)
+            self.assertEqual(report['reason'], 'screen_limit')
+            self.assertEqual(report['matched_screens'], 2)
+            self.assertEqual(device.run.call_count, 1)
+            self.assertEqual(device.snapshot.call_count, 3)
+
+    def test_identity_change_or_verification_prompt_preserves_only_the_first_screen(self):
+        for frame, reason in (
+            (COMMENTS_SECOND.replace(NAME, '另一景点', 1), 'title_mismatch'),
+            (COMMENTS_SECOND.replace(NAME, '请完成验证', 1), 'operator_action_required'),
+            (COMMENTS_SECOND.replace('[165,201][1125,287]', '[165,251][1125,337]', 1), 'title_mismatch'),
+            (RuntimeError('device disconnected'), 'device_unavailable'),
+            ('<bad xml', 'unreadable_screen'),
+        ):
+            with self.subTest(reason=reason), TemporaryDirectory() as folder:
+                report, device = self.scan_live(folder, [COMMENTS, frame])
+                self.assertEqual(report['reason'], reason)
+                self.assertEqual(report['matched_screens'], 1)
+                self.assertEqual(report['skipped_screens'], [{'screen': 2, 'reason': reason}])
+                self.assertEqual(device.run.call_count, 1)
+
+    def test_unproved_scrolling_and_cancelled_wait_do_not_read_an_extra_screen(self):
+        stop = ImmediateEvent()
+        def cancel_after_checkpoint():
+            checkpoint, = map(lambda path: json.loads(path.read_text('utf-8')),
+                              Path(folder).glob('app-page-fields-*.json'))
+            self.assertEqual((checkpoint['reason'], checkpoint['matched_screens']), ('in_progress', 1))
+            stop.set()
+
+        stop.on_swipe = cancel_after_checkpoint
+        for frame, event, reason, gestures in (
+            (GUIDE, None, 'no_scroll_target', 0),
+            (COMMENTS, stop, 'cancelled', 1),
+        ):
+            with self.subTest(reason=reason), TemporaryDirectory() as folder:
+                report, device = self.scan_live(folder, [frame], stop=event)
+                self.assertEqual(report['reason'], reason)
+                self.assertEqual(report['matched_screens'], 1)
+                self.assertEqual(device.run.call_count, gestures)
+                device.snapshot.assert_called_once_with()
+
     def test_invalid_labels_and_archive_id_rejected_before_io(self):
         with TemporaryDirectory() as tmp:
             request = {'mode':'app_page_fields', 'name': NAME, 'field_labels': ['游玩建议']}
@@ -79,3 +172,6 @@ class AppPageFieldsTests(unittest.TestCase):
                 make_job(dict(request, field_labels=['游玩建议', ' 游玩建议 ']), tmp, 'adb')
             with self.assertRaisesRegex(ValueError, '编号'):
                 make_job(dict(request, field_archive_run='../another'), tmp)
+            for pages in (True, 0, 21, 2.5, '3'):
+                with self.subTest(pages=pages), self.assertRaisesRegex(ValueError, '屏数'):
+                    make_job(dict(request, field_max_pages=pages), tmp, 'adb')

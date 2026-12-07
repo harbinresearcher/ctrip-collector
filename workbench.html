@@ -192,8 +192,13 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <p id="ocrRegionNote" class="hint" role="status"></p>
 </div>
 <div id="pageFieldsForm" hidden>
-<label for="fieldArchiveRun">页面来源</label><select id="fieldArchiveRun"><option value="">当前手机屏幕</option></select>
+<label for="fieldArchiveRun">页面来源</label><select id="fieldArchiveRun"><option value="">模拟器当前页面</option></select>
 <p id="fieldSourcesNote" class="hint" role="status"></p>
+<div id="fieldPagesWrap" hidden>
+  <label for="fieldPages">读取屏数上限</label>
+  <input id="fieldPages" type="number" min="1" max="20" value="1" aria-describedby="fieldPagesHint" disabled>
+  <p id="fieldPagesHint" class="hint">多屏读取时，请从标题固定在顶部、内容可向上滚动的位置开始。</p>
+</div>
 <label for="pageFieldName">页面上显示的名称</label><input id="pageFieldName" maxlength="100" placeholder="例如：长白山西景区">
 <label for="fieldLabels">要采集的页面标签</label><textarea id="fieldLabels" placeholder="每行一个，例如游玩建议或营业时间"></textarea>
 <p class="hint">照抄标签，不用填写冒号。可以读取「标签：值」或同一小区域里的标签与值。</p>
@@ -703,24 +708,29 @@ $('mode').addEventListener('change',()=>{
   $('nativeMediaCropsWrap').hidden=$('nativeMediaCrops').disabled=!enabled;
 });
 $('mode').addEventListener('change',()=>{if(!$('phone').hidden&&$('mode').value!=='app_page_fields')checkDevice()});
-$('fieldArchiveRun').onchange=()=>{
-  $('phone').hidden=Boolean($('fieldArchiveRun').value);
-  if(!$('phone').hidden)checkDevice();
-};
+function showFieldPageLimit(){
+  const live=$('mode').value==='app_page_fields'&&!$('fieldArchiveRun').value;
+  $('fieldPagesWrap').hidden=$('fieldPages').disabled=!live;
+  if($('mode').value==='app_page_fields')$('phone').hidden=!live;
+  return live;
+}
+$('fieldArchiveRun').onchange=()=>{if(showFieldPageLimit())checkDevice();};
 $('mode').addEventListener('change',async()=>{
+  const live=showFieldPageLimit();
   if($('mode').value!=='app_page_fields')return;
+  if(live)checkDevice();
   const select=$('fieldArchiveRun'),previous=select.value,note=$('fieldSourcesNote');
   try{
     const {runs}=await api('/api/raw-page-runs');
     if($('mode').value!=='app_page_fields')return;
-    const current=document.createElement('option');current.value='';current.textContent='当前手机屏幕';
+    const current=document.createElement('option');current.value='';current.textContent='模拟器当前页面';
     select.replaceChildren(current);
     for(const run of runs){
       const option=document.createElement('option');option.value=run.name;
       option.textContent=new Date(run.modified*1000).toLocaleString('zh-CN')+' · '+run.name;select.append(option);
     }
     if(runs.some(run=>run.name===previous))select.value=previous;
-    $('phone').hidden=Boolean(select.value);
+    showFieldPageLimit();
     note.textContent=runs.length?'选择已保存任务可离线应用同一组标签。':'当前目录没有已保存的 App 页面。';
   }catch(error){note.textContent='读取页面来源失败：'+error.message}
 });
@@ -831,6 +841,7 @@ $('task').onsubmit=async event=>{
       ...(autoOpenSight?{auto_open_sight:true}:{}),
       ...(objectRef?{object_ref:objectRef}:{name:mode==='app_page_fields'?$('pageFieldName').value:$('name').value,resource_id:$('resourceId').value}),
       field_archive_run:mode==='app_page_fields'?$('fieldArchiveRun').value:'',
+      ...(mode==='app_page_fields'&&!$('fieldArchiveRun').value?{field_max_pages:$('fieldPages').valueAsNumber}:{}),
       field_labels:mode==='app_page_fields'?$('fieldLabels').value.split('\n').map(label=>label.trim()).filter(Boolean):[],
       limit:sample?Math.min(5,limit):limit,refresh:sample||$('refreshExisting').checked,
       expand_sight_ai:mode==='sight_ai',
@@ -1708,30 +1719,43 @@ function renderScreenshotOcr(box,result){
 function renderSelectedPageFields(box,result){
   const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','App 自选字段结果');
   const title=document.createElement('h3');title.textContent=result.name+' · 自选字段';panel.append(title);
+  const reasons={
+    screen_limit:'已读到设定屏数',no_scroll_target:'当前屏未确认可继续纵向滚动',
+    no_movement:'滚动后页面未变化',title_mismatch:'无法继续核对页面标题',
+    page_obscured:'页面被其他窗口遮挡',operator_action_required:'携程需要手动登录或验证',
+    unreadable_screen:'无法读取这一屏',device_unavailable:'设备连接中断',cancelled:'已按请求停止'
+  };
   const coverage=document.createElement('p');coverage.className='hint';
-  coverage.textContent='名称匹配 '+result.matched_screens+' / '+result.total_screens+' 屏'+(result.skipped_screens.length?' · 跳过 '+result.skipped_screens.length+' 屏':'');
+  const skipped=result.skipped_screens.length;
+  coverage.textContent=['名称匹配 '+result.matched_screens+' / '+result.total_screens+' 屏',
+    skipped?'跳过 '+skipped+' 屏':'',reasons[result.reason]].filter(Boolean).join(' · ');
   panel.append(coverage);
-  if(result.screens.length){
+  const hasSummary=Array.isArray(result.field_summary);
+  if(hasSummary||result.screens.length){
     const picker=document.createElement('select'),label=document.createElement('label'),details=document.createElement('dl');
     picker.id='fieldScreen';label.htmlFor='fieldScreen';label.textContent='查看页面';
+    if(hasSummary)picker.add(new Option('全部已核对屏','all'));
     for(const [index,screen] of result.screens.entries()){
-      const option=document.createElement('option');option.value=index;
-      option.textContent='第 '+screen.screen+' 屏 · '+screen.fields.filter(field=>field.values.length).length+' 项有值';picker.append(option);
+      picker.add(new Option('第 '+screen.screen+' 屏 · '+screen.fields.filter(field=>field.values.length).length+' 项有值',String(index)));
     }
     picker.onchange=()=>{
       details.replaceChildren();
-      const screen=result.screens[Number(picker.value)];
-      for(const field of screen.fields){
+      const aggregate=picker.value==='all';
+      const fields=aggregate?result.field_summary:result.screens[Number(picker.value)].fields;
+      for(const field of fields){
         const name=document.createElement('dt');name.textContent=field.label;
         const body=document.createElement('dd');body.style.margin='4px 0 14px';
-        if(!field.values.length){body.className='hint';body.textContent='本屏未找到'}
-        for(const value of field.values){
-          const line=document.createElement('p');line.style.whiteSpace='pre-wrap';line.textContent=value;body.append(line);
+        if(!field.values.length){body.className='hint';body.textContent=aggregate?'已核对屏未找到':'本屏未找到';}
+        for(const item of field.values){
+          const line=document.createElement('p');line.style.whiteSpace='pre-wrap';line.textContent=aggregate?item.value:item;body.append(line);
+          if(aggregate){
+            const source=document.createElement('small');source.className='hint';source.textContent='第 '+item.screens.join('、')+' 屏';body.append(source);
+          }
         }
         details.append(name,body);
       }
     };
-    if(result.screens.length>1)panel.append(label,picker);
+    if(picker.options.length>1)panel.append(label,picker);
     panel.append(details);picker.onchange();
   }
   box.append(panel);
