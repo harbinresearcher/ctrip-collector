@@ -18,6 +18,22 @@
 - **协作与发布**。在 GitHub 记录每个里程碑的负责方、覆盖范围、证据和未验证场景。大版本发布保留可复现的提交和标签，教师交付另外验证可执行包和迁移流程。
 - **交互**。在教师交付阶段集中完成界面设计，按首次配置、创建任务、查看进度、处理暂停、续跑和下载结果的顺序验收。
 
+## 判定记录：四条成功标准（2026-12-08，master 判定）
+
+| 标准 | 判定 | 证据 | 还差什么 |
+| --- | --- | --- | --- |
+| (1) 覆盖台账与缺口对账 | **达标** | `--audit` 输出网页/手机/可达/跨通道/身份/目录六段；`--coverage` 与 `--audit` 评论行数一致（均 1897）；`--backup`/`--verify-backup` 迁移后可复现同一份对账 | 无（口径已写进 `docs/HANDOFF.md`） |
+| (2) 手机侧 ID 证据核验 | **部分达标** | 报告写 `identity_verification`/`identity_id_verified`；对账区分 `name_verified_only` / `identity_not_recorded` / `identity_unverified`（当前 52 / 75 / 0） | **75 个对象缺身份证据**，需连设备重扫；`--phone-queue --reverify-identity` 已备好清单 |
+| (3) 未知布局显式上报 | **达标** | 未知布局计入 `layout_unknown` / `phone_layout_unknown`；静默跳过改成具名原因（`no_review_entry` / `arrival_failed` / `search_not_found` 等），127 个对象**没有「未扫」** | 4 个 `arrival_failed` 的落地页是演出/票务页，需人工判定是否算景点口径 |
+| (4) main 只收绿提交、测试全绿、CI success | **达标** | 全量 **1010 项通过**（skipped 4）；HEAD `ab4ba3a` CI success；打包与安装包均从 HEAD 重新产出 | 无 |
+
+**结论**：四条里三条达标，第 (2) 条卡在「需要能连 Android 设备的环境」——
+本机 `HypervisorPresent=False`，模拟器报 `x86_64 emulation currently requires hardware acceleration`。
+这是环境条件，不是实现缺失：队列、字段、对账口径都已就位，接上设备即可照单补。
+
+未达标的还有交付面的两项（不属于上面四条，但影响交付）：
+**安装包双击验证**（自动化会话拦截安装器）与**干净机演练**（需要另一台机器）。
+
 ## Criteria for success
 
 四项全部满足才算达标；每项都必须有命令输出或数据库计数作为证据。
