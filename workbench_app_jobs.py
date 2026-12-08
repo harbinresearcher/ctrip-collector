@@ -130,7 +130,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
         raise ValueError('尝试展开需要同时启用保存酒店首屏 AI 总结')
     if type(save_review_thumbnails) is not bool or (save_review_thumbnails and
                                                     (mode != 'app_reviews' or kind not in REVIEW_THUMBNAIL_KINDS)):
-        raise ValueError('点评裁图仅用于酒店、餐厅和购物地点的点评任务')
+        raise ValueError('点评裁图仅用于 App 点评任务')
     if type(swipes) is not int or not 1 <= swipes <= 800000:
         raise ValueError('滑动次数须为1至800000')
     name, folder = name.strip(), Path(output).resolve()

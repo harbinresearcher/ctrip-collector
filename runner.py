@@ -528,7 +528,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     if type(expand_first_ai) is not bool or (expand_first_ai and not save_visible_ai):
         raise ValueError('展开首屏 AI 总结需要启用酒店点评任务的 AI 总结保存')
     if save_review_thumbnails and (kind not in REVIEW_THUMBNAIL_KINDS or object_id is None):
-        raise ValueError('点评裁图需要按对象编号保存的酒店、餐厅或购物地点点评任务')
+        raise ValueError('点评裁图需要按对象编号保存的 App 点评任务')
     # 身份来源只认固定三态；证据清单说明编号出处，但不等于与手机屏幕比对过。
     if identity_source not in IDENTITY_SOURCES:
         raise ValueError('身份来源必须是 ' + ' / '.join(IDENTITY_SOURCES))

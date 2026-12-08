@@ -24,7 +24,7 @@ MAX_REPORT_BYTES = 128 * 1024
 FIELDS = ('travel_type', 'visit_duration', 'verified_purchase_visible', *SIGHT_COUNT_FIELDS)
 APP_FIELDS = {
     'hotel': ('room_type', 'travel_type', 'hotel_reply', 'helpful_count_display', 'media_tiles_visible'),
-    'sight': (*FIELDS, 'full_text_entry_observed'),
+    'sight': (*FIELDS, 'media_tiles_visible', 'full_text_entry_observed'),
     'restaurant': (*RESTAURANT_CARD_FIELDS, 'helpful_count_display', 'photo_count_display',
                    'media_tiles_visible', 'full_text_entry_observed'),
     'shopping': ('verified_purchase_visible', *SHOPPING_CARD_FIELDS, 'media_tiles_visible'),

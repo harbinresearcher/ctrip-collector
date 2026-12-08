@@ -66,6 +66,49 @@ def visible_hotel_review_tiles(card, body):
     return candidates[0] if len(candidates) == 1 else None
 
 
+def visible_sight_review_tiles(card, body, parents):
+    scroll = parents.get(parents.get(card))
+    if (parents.get(body) is not card or scroll is None or scroll.get('package') != APP
+            or scroll.get('class') != 'android.widget.ScrollView' or scroll.get('scrollable') != 'true'
+            or not review_ancestry_available(card, parents)):
+        return []
+    left, top, right, bottom = bounds(scroll)
+    text_left, _, text_right, text_end = bounds(body)
+    text_width = text_right - text_left
+    card_left, card_top, card_right, card_bottom = bounds(card)
+    if text_width <= 0:
+        return []
+    tiles = set()
+    children = list(card)
+    for tile in children[children.index(body) + 1:]:
+        if (tile.get('package') != APP or tile.get('class') != 'android.view.ViewGroup' or len(tile) != 2
+                or tile.get('visible-to-user') == 'false'
+                or any(node.get('package') != APP or node.get('class') != 'android.widget.ImageView'
+                       or node.get('visible-to-user') == 'false' or node.get('content-desc')
+                       or node.get('resource-id') for node in tile)):
+            continue
+        box = bounds(tile)
+        x, y, r, b = box
+        if (bounds(tile[0]) != box
+                or not max(left, text_left, card_left) <= x < r <= min(right, text_right, card_right)
+                or not max(top, card_top, text_end) <= y < b < min(bottom, card_bottom)):
+            continue
+        width, height = r - x, b - y
+        fraction = width / text_width
+        wide = .69 <= fraction <= .73
+        square = (wide or .25 <= fraction <= .30) and abs(height - width) <= max(2, width * .02)
+        portrait = (wide or .39 <= fraction <= .44) and abs(height - width * 4 / 3) <= max(2, width * .02)
+        if not (square or portrait):
+            continue
+        # The archived mosaic has a second, centered image layer inside the media preview.
+        ix, iy, ir, ib = bounds(tile[1])
+        if (x <= ix < ir <= r and y <= iy < ib <= b and .37 * width <= ir - ix <= .43 * width
+                and abs((ir - ix) - (ib - iy)) <= 2
+                and abs(ix + ir - x - r) <= 3 and abs(iy + ib - y - b) <= 3):
+            tiles.add(tuple(box))
+    return sorted(tiles)
+
+
 def restaurant_photo_badge(nodes, tile):
     background, label = nodes
     if (background.get('package') != APP or background.get('class') != 'android.view.ViewGroup'
@@ -395,6 +438,8 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
                     # A numbered control in the visible card takes precedence over the accessibility description.
                     fields.setdefault(field, value)
             tiles = visible_hotel_review_tiles(card, body_nodes[0]) if kind == 'hotel' else None
+            if kind == 'sight':
+                tiles = visible_sight_review_tiles(card, body_nodes[0], parents)
             if kind == 'restaurant':
                 tiles, photo_count, unrecognized = visible_restaurant_review_tiles(card, body_nodes[0], parents)
                 if photo_count is not None:

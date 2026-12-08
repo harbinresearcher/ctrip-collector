@@ -10,16 +10,17 @@ from zipfile import ZipFile
 from PIL import Image, ImageStat
 
 from gallery_capture import read_gallery_screenshot
+from mobile_review_fields import MEDIA_TILE_KINDS
 
 logger = logging.getLogger(__name__)
 MAX_TILES = 300
-REVIEW_THUMBNAIL_KINDS = ('hotel', 'restaurant', 'shopping')
+REVIEW_THUMBNAIL_KINDS = MEDIA_TILE_KINDS
 
 
 class ReviewThumbnails:
     def __init__(self, folder, run_id, *, kind='hotel'):
         if kind not in REVIEW_THUMBNAIL_KINDS:
-            raise ValueError('点评裁图仅支持酒店、餐厅和购物地点')
+            raise ValueError('请选择支持点评裁图的对象类型')
         self.path = Path(folder) / f'{kind}-review-thumbnails-{run_id}.zip'
         self.kind = kind
         self.run_id = run_id
@@ -57,7 +58,13 @@ class ReviewThumbnails:
                             continue
                         crop = frame.crop(box).convert('RGB')
                         # Reject flat placeholders and use a fresh image so full-screen metadata is not retained.
-                        if max(ImageStat.Stat(crop.resize((32, 32))).stddev) < 4:
+                        regions = [crop]
+                        if self.kind == 'sight':
+                            # The center overlay alone can add contrast to an otherwise unloaded tile.
+                            width, height = crop.size
+                            regions = [crop.crop((0, height // 4, width // 4, height * 3 // 4)),
+                                       crop.crop((width * 3 // 4, height // 4, width, height * 3 // 4))]
+                        if all(max(ImageStat.Stat(region.resize((32, 32))).stddev) < 4 for region in regions):
                             continue
                         buffer = io.BytesIO()
                         Image.frombytes('RGB', crop.size, crop.tobytes()).save(buffer, format='PNG')

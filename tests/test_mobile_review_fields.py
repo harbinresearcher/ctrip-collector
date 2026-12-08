@@ -137,7 +137,8 @@ class MobileReviewFieldsTests(unittest.TestCase):
         sight = parse_reviews((FIXTURES / 'ctrip-comments3.xml').read_text('utf-8'), 'sight')[0]
         self.assertEqual(hotel['card_fields'], {'room_type': '锦华高级房-双床', 'travel_type': '家庭亲子',
                                                'media_tiles_visible': 3})
-        self.assertEqual(sight['card_fields'], {'travel_type': '朋友出游', 'visit_duration': '5小时', 'verified_purchase_visible': True})
+        self.assertEqual(sight['card_fields'], {'travel_type': '朋友出游', 'visit_duration': '5小时',
+                                               'verified_purchase_visible': True, 'media_tiles_visible': 3})
         reply = '感谢入住，欢迎再来。'
         texts = hotel['raw_texts'].copy()
         texts.insert(texts.index(hotel['content']) + 1, '酒店回复：' + reply)
