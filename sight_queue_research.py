@@ -1,20 +1,19 @@
 """Export one saved sight queue checkpoint with verifiable research artifacts."""
 
 import csv
-import hashlib
 import io
-import json
 import os
-import shutil
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+from zipfile import ZIP_STORED, ZipFile
 
 from coverage_audit import phone_comparison_total
 from mobile_expansion import checked_expansion_counts
+from mobile_review_attachments import add_review_images
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_sight_queue import load_sight_queue
 from object_identity import read_evidence
+from research_zip import artifact_info, json_bytes
 from sight_queue_ai_export import read_sight_queue_ai_report, text_fields
 from sight_queue_gallery_export import GalleryBundleLimit, linked_segment_follows, open_linked_gallery
 from workbench_result_files import open_output_file
@@ -113,10 +112,10 @@ def sample_context(output, run_id, item, review):
     try:
         report = read_evidence(output / f'report-{run_id}.json')
     except (ValueError, OSError):
-        return {'coverage': unknown_coverage('run_report_unavailable')}
+        return {'coverage': unknown_coverage('run_report_unavailable')}, None
     expected = {'run_id': run_id, 'kind': 'sight', 'object_id': item['object_id'], 'place': item['name']}
     if any(report.get(key) != value for key, value in expected.items()):
-        return {'coverage': unknown_coverage('run_report_mismatch')}
+        return {'coverage': unknown_coverage('run_report_mismatch')}, None
     result = text_fields(report, 'identity_verification')
     if type(report.get('identity_id_verified')) is bool:
         result['identity_id_verified'] = report['identity_id_verified']
@@ -135,55 +134,48 @@ def sample_context(output, run_id, item, review):
         if expansion := checked_expansion_counts(report.get('review_expansion')):
             result['review_expansion'] = expansion
     result['coverage'] = display_coverage(report, review, result['sampling_context'].get('selected_filter'))
-    return result
+    return result, report
 
 
-def artifact_info(name, stream, archive, *, compression=ZIP_DEFLATED):
-    size = stream.seek(0, os.SEEK_END)
-    stream.seek(0)
-    digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-    stream.seek(0)
-    info = ZipInfo(name)
-    info.compress_type = compression
-    with archive.open(info, mode='w') as entry:
-        shutil.copyfileobj(stream, entry, length=65536)
-    return {'file': name, 'sha256': digest, 'bytes': size}
-
-
-def archive_review(output, archive, item, remaining):
+def archive_review(output, archive, item, remaining, *, include_review_images=False):
     result = item['result'] or {}
     run_id = result.get('sample_run_id') or result.get('run_id') or item.get('attempt_run_id')
     if not run_id:
-        return {'status': 'not_attempted', 'coverage': unknown_coverage('not_attempted')}
+        return {'status': 'not_attempted', 'coverage': unknown_coverage('not_attempted')}, None
     review = {'status': 'no_saved_reviews', 'run_id': run_id}
     run, members, stored = sample_members(output, run_id, item)
     if run is None:
-        return dict(review, status='run_unavailable', coverage=unknown_coverage('run_unavailable'))
+        return dict(review, status='run_unavailable', coverage=unknown_coverage('run_unavailable')), None
     count = len(members)
     review.update(started_at=run[0], stop_reason=run[1], rows_observed=count, rows_in_storage=stored)
-    review.update(sample_context(output, run_id, item, review))
+    context, report = sample_context(output, run_id, item, review)
+    review.update(context)
     if not count:
-        return review
+        return review, None
     name = f'sight-sample-{run_id}.csv'
     with SpooledTemporaryFile(max_size=4 * 1024 * 1024) as staged:
         try:
             with open_output_file(output, output / name) as source:
                 if os.fstat(source.fileno()).st_size > remaining:
-                    return dict(review, status='bundle_size_limit')
+                    return dict(review, status='bundle_size_limit'), None
                 while chunk := source.read(65536):
                     if staged.tell() + len(chunk) > remaining:
-                        return dict(review, status='bundle_size_limit')
+                        return dict(review, status='bundle_size_limit'), None
                     staged.write(chunk)
         except FileNotFoundError:
-            return dict(review, status='saved_without_original_csv')
+            return dict(review, status='saved_without_original_csv'), None
         except (ValueError, OSError):
-            return dict(review, status='original_csv_unavailable')
+            return dict(review, status='original_csv_unavailable'), None
         staged.seek(0)
         if not sample_matches(staged, item, members):
-            return dict(review, status='original_csv_mismatch')
+            return dict(review, status='original_csv_mismatch'), None
         staged.seek(0)
-        return dict(review, status='included', source='original_sample_csv', rows=count,
-                    **artifact_info(f"reviews/{item['object_ref']}-{run_id}.csv", staged, archive))
+        info = artifact_info(f"reviews/{item['object_ref']}-{run_id}.csv", staged, archive)
+    media = None
+    if (include_review_images and report is not None and run[1] and report.get('reason') == run[1]
+            and 'review_thumbnails' in report):
+        media = report['review_thumbnails'], [key for key, _, _ in members]
+    return dict(review, status='included', source='original_sample_csv', rows=count, **info), media
 
 
 def latest_attempt(output, item, run_id):
@@ -214,10 +206,6 @@ def archive_review_coverage(archive, items):
                          else value for value in row])
     with io.BytesIO(output.getvalue().encode('utf-8-sig', 'backslashreplace')) as stream:
         return artifact_info('review-coverage.csv', stream, archive)
-
-
-def json_bytes(data):
-    return (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8', 'backslashreplace')
 
 
 def archive_summary(output, archive, queue_id, item, enabled, remaining):
@@ -292,12 +280,16 @@ def open_sight_queue_research(output, queue_id):
     output = Path(output).resolve()
     queue = load_sight_queue(output, queue_id)
     enabled = queue.get('save_ai_summary', False)
+    review_images = queue.get('save_review_thumbnails', False)
     manifest = {'schema_version': 1, 'queue_id': queue_id, 'scope': 'saved_app_sight_queue_checkpoint',
                 'complete': False, 'source': 'ctrip_android_ui', 'queue_reason': queue['reason'],
                 'created_at': queue['created_at'],
                 'checkpoint_at': queue['updated_at'], 'default_review_budget': queue['limit'],
                 'swipe_budget': queue['max_swipes'], 'app_version': None, 'media_files': 'not_in_queue_scope',
                 'ai_requested': enabled, 'review_expansion_requested': queue.get('expand_reviews', False), 'items': []}
+    if review_images:
+        manifest['review_images_requested'] = True
+    media_sources = []
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     remaining = MAX_BUNDLE_BYTES
     try:
@@ -309,7 +301,8 @@ def open_sight_queue_research(output, queue_id):
                 if 'gap_evidence' in item:
                     entry['gap_evidence_at_planning'] = item['gap_evidence']
                 entry.update(text_fields(item['result'], 'reason'))
-                review = archive_review(output, archive, item, remaining)
+                review, media = archive_review(output, archive, item, remaining, include_review_images=review_images)
+                media_sources.append(media)
                 remaining -= review.get('bytes', 0)
                 attempt_id = item.get('attempt_run_id')
                 if attempt_id and attempt_id != review.get('run_id'):
@@ -327,6 +320,24 @@ def open_sight_queue_research(output, queue_id):
                 if item.get('gallery_runs') or item.get('gallery_pending_run_id'):
                     manifest['media_files'] = 'queue_linked_sight_gallery_crops'
                     entry['gallery'], remaining = archive_gallery(output, archive, queue_id, item, remaining)
+            if review_images:
+                for entry, media in zip(manifest['items'], media_sources, strict=True):
+                    review = entry['review']
+                    if media is None:
+                        status = 'unavailable' if review['status'] == 'included' else 'sample_unavailable'
+                        entry['review_images'] = {'status': status, 'included_count': 0, 'original_files': False}
+                        continue
+                    capture, members = media
+                    run_id = review['run_id']
+                    prefix = f"review-images/{entry['object_ref']}/{run_id}/"
+                    pictures = add_review_images(output, archive, 'sight', run_id, capture, members, members,
+                                                 prefix=prefix, remaining=remaining)
+                    entry['review_images'] = pictures
+                    remaining -= pictures.get('bytes', 0)
+                if any(entry['review_images']['included_count'] for entry in manifest['items']):
+                    manifest['media_files'] = (
+                        'queue_linked_review_and_gallery_crops'
+                        if manifest['media_files'] == 'queue_linked_sight_gallery_crops' else 'queue_linked_review_crops')
             manifest['review_coverage_file'] = archive_review_coverage(archive, manifest['items'])
             with io.BytesIO(json_bytes(manifest)) as content:
                 artifact_info('manifest.json', content, archive)

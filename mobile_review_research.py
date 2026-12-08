@@ -14,8 +14,8 @@ from mobile_review_context import COUNT
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID, write_review_csv
 from object_identity import OBJECT_KINDS, positive_identity
-from sight_queue_research import (SAMPLE_COLUMNS, artifact_info, display_coverage,
-                                  json_bytes, unknown_coverage)
+from research_zip import artifact_info, json_bytes
+from sight_queue_research import SAMPLE_COLUMNS, display_coverage, unknown_coverage
 from workbench_result_files import open_output_file
 
 

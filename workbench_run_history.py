@@ -19,7 +19,7 @@ COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'pages', 'max_regions', 'max
                 'field_max_pages', 'field_archive_start')
 FLAG_FIELDS = ('refresh', 'auto_open_sight', 'collect_discovered', 'save_ai_summary', 'gap_plan',
                'sight_gallery_to_end', 'open_hotel_reviews', 'save_visible_ai', 'expand_first_ai',
-               'field_capture_text', 'expand_reviews', 'gallery_display_only')
+               'field_capture_text', 'expand_reviews', 'gallery_display_only', 'save_review_thumbnails')
 
 
 def run_settings(request):

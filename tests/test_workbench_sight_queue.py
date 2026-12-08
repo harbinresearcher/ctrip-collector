@@ -10,6 +10,8 @@ from threading import Event, Thread
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
+from PIL import Image, ImageDraw
+
 from core import parse_reviews
 from mobile_review_recovery import open_saved_review_sample
 from mobile_scoped_store import MobileScopedStore
@@ -71,6 +73,78 @@ def interrupted_queue(folder, *, final_reason=None, report_identity='4'):
 
 
 class SightQueueWorkbenchTests(unittest.TestCase):
+    def test_review_crops_resume_in_queue_and_export_with_each_objects_sample(self):
+        fixtures = Path(__file__).parent / 'fixtures'
+        details = [
+            ('长白山西景区', '123', 'ctrip-comments3.xml', (1440, 3200), (45, 1621, 613, 2384)),
+            ('云冈石窟', '456', 'sight-review-live-yungang.xml', (1080, 2400), (32, 1532, 460, 2107)),
+        ]
+        frames = {}
+        for name, _, fixture, size, box in details:
+            screenshot = Image.new('RGB', size, 'white')
+            x, y, r, b = box
+            ImageDraw.Draw(screenshot).rectangle((x, y, r - 1, (y + b) // 2), fill='blue')
+            with io.BytesIO() as buffer:
+                screenshot.save(buffer, format='PNG')
+                frames[name] = ((fixtures / fixture).read_text(encoding='utf-8'), buffer.getvalue())
+
+        with (tempfile.TemporaryDirectory() as folder, patch('app_sight_queue_jobs.Adb') as adb,
+              patch('app_sight_queue_jobs.open_sight_reviews') as navigate,
+              patch('app_sight_queue_jobs.return_from_sight_reviews', return_value='search'),
+              patch('hotel_review_thumbnails.read_gallery_screenshot') as pixels):
+            output = Path(folder)
+            refs = []
+            for name, number, *_ in details:
+                ref = f'sight-{number}'
+                refs.append(ref)
+                (output / f'{ref}-object.json').write_text(json.dumps({
+                    'kind': 'sight', 'resource_id': number, 'name': name, 'details': {'address': '景点详情采集地址'},
+                }), encoding='utf-8')
+            device = adb.return_value.__enter__.return_value
+            seen = []
+
+            def open_review(_, name, *args, **options):
+                seen.append(name)
+                if len(seen) == 2:
+                    raise RuntimeError('暂时无法打开第二个景点')
+                device.snapshot.return_value, pixels.return_value = frames[name]
+                return 'opened'
+
+            navigate.side_effect = open_review
+            request = {'mode': 'app_sight_queue', 'object_refs': refs, 'limit': 1,
+                       'max_swipes': 1, 'save_review_thumbnails': True}
+            first = make_job(request, folder, 'adb.exe')(Event(), Mock())
+            self.assertEqual(first['reason'], 'needs_attention')
+            first_id = first['items'][0]['result']['run_id']
+            self.assertTrue(load_sight_queue(folder, first['queue_id'])['save_review_thumbnails'])
+            resume = {'mode': 'app_sight_queue', 'queue_id': first['queue_id']}
+            with self.assertRaisesRegex(ValueError, '沿用'):
+                make_job({**resume, 'save_review_thumbnails': False}, folder, 'adb.exe')
+            report = make_job(resume, folder, 'adb.exe')(Event(), Mock())
+            self.assertEqual(report['reason'], 'queue_recorded')
+            self.assertEqual(seen, ['长白山西景区', '云冈石窟', '云冈石窟'])
+            self.assertEqual(report['items'][0]['result']['run_id'], first_id)
+            self.assertEqual(pixels.call_count, 2)
+            with open_sight_queue_research(folder, report['queue_id']) as stream, ZipFile(stream) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+                self.assertTrue(manifest['review_images_requested'])
+                self.assertEqual(manifest['media_files'], 'queue_linked_review_crops')
+                for entry, ref in zip(manifest['items'], refs, strict=True):
+                    csv_data = archive.read(entry['review']['file'])
+                    rows = {row['key']: row for row in csv.DictReader(io.StringIO(csv_data.decode('utf-8-sig')))}
+                    self.assertEqual(entry['review_images']['included_count'], 1)
+                    media, = entry['review_images']['items']
+                    self.assertTrue(media['file'].startswith(f"review-images/{ref}/{entry['review']['run_id']}/"))
+                    self.assertEqual(media['sample_order'], int(rows[media['review_key']]['run_order']))
+                    self.assertTrue(archive.read(media['file']).startswith(b'\x89PNG'))
+                text_budget = sum(entry['review']['bytes'] for entry in manifest['items'])
+            with patch('sight_queue_research.MAX_BUNDLE_BYTES', text_budget), \
+                    open_sight_queue_research(folder, report['queue_id']) as stream, ZipFile(stream) as archive:
+                reduced = json.loads(archive.read('manifest.json'))
+                self.assertTrue(all(entry['review']['status'] == 'included' for entry in reduced['items']))
+                self.assertTrue(all(entry['review_images']['status'] == 'bundle_size_limit'
+                                    for entry in reduced['items']))
+
     def test_long_review_option_survives_resume_without_restarting_recorded_objects(self):
         counters = {'attempted': 1, 'accepted': 1, 'unverified': 0}
         with tempfile.TemporaryDirectory() as folder, patch('app_sight_queue_jobs.Adb'), \

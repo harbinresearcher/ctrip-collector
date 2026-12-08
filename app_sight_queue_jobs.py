@@ -20,7 +20,8 @@ from workbench_sight_gap_plan import build_sight_gap_plan
 
 RECORDED_REASONS = {'target_reached', 'screen_budget_reached', 'stalled_unverified'}
 REVIEW_FIELDS = ('run_id', 'count', 'new_count', 'screens', 'sample_csv_count', 'reason',
-                 'identity_verification', 'identity_id_verified', 'review_count_check', 'review_expansion')
+                 'identity_verification', 'identity_id_verified', 'review_count_check', 'review_expansion',
+                 'review_thumbnails')
 
 
 def queue_result(queue):
@@ -127,6 +128,8 @@ def run_sight_queue(output, queue, adb_path, adb_serial, stop, emit):
     emit(f"已保存景点点评队列 {queue['queue_id']}")
     previous = None
     review_options = {'expand_reviews': True, 'refresh': True, 'reuse_expansions': True} if queue.get('expand_reviews') else {}
+    if queue.get('save_review_thumbnails'):
+        review_options.update(save_review_thumbnails=True, refresh=True)
     with Adb(adb_path, serial=adb_serial, ui_backend='uiautomator2') as device:
         connected = False
         for item in queue['items']:
@@ -206,7 +209,8 @@ def prepare_sight_queue_job(request, output, adb_path, *, adb_serial=None):
         raise ValueError('景点点评队列需要配置 Android 模拟器。')
     output = Path(output).resolve()
     if 'queue_id' in request:
-        if any(field in request for field in ('object_refs', 'limit', 'max_swipes', 'save_ai_summary', 'gap_plan', 'expand_reviews')):
+        if any(field in request for field in ('object_refs', 'limit', 'max_swipes', 'save_ai_summary', 'gap_plan',
+                                               'expand_reviews', 'save_review_thumbnails')):
             raise ValueError('继续队列时沿用已保存的景点和数量设置。')
         queue_id = request['queue_id']
         try:
@@ -232,10 +236,13 @@ def prepare_sight_queue_job(request, output, adb_path, *, adb_serial=None):
     max_swipes = request.get('max_swipes', 1500)
     save_ai_summary = request.get('save_ai_summary', False)
     expand_reviews = request.get('expand_reviews', False)
+    save_review_thumbnails = request.get('save_review_thumbnails', False)
     if type(expand_reviews) is not bool:
         raise ValueError('景点长评补采设置无效')
     if type(save_ai_summary) is not bool:
         raise ValueError('景点 AI 总结采集设置无效。')
+    if type(save_review_thumbnails) is not bool:
+        raise ValueError('景点点评裁图设置无效')
     if type(limit) is not int or not 1 <= limit <= MAX_REVIEW_TARGET or type(max_swipes) is not int or not 1 <= max_swipes <= 10000:
         raise ValueError('每个景点的点评目标须为 1 至 100000，滑动上限须为 1 至 10000。')
     planned = {row['object_ref']: row for row in build_sight_gap_plan(output)['items']} if gap_plan else {}
@@ -255,7 +262,8 @@ def prepare_sight_queue_job(request, output, adb_path, *, adb_serial=None):
 
     def start(stop, emit):
         queue = create_sight_queue(output, items, limit, max_swipes, save_ai_summary=save_ai_summary,
-                                   gap_plan=gap_plan, expand_reviews=expand_reviews)
+                                   gap_plan=gap_plan, expand_reviews=expand_reviews,
+                                   save_review_thumbnails=save_review_thumbnails)
         queue_id = queue['queue_id']
         with lock_sight_queue(output, queue_id):
             return run_sight_queue(output, load_sight_queue(output, queue_id), adb_path, adb_serial, stop, emit)

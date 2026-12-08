@@ -9,7 +9,7 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 from hotel_review_bundle import latest_matching_summary
 from hotel_review_thumbnails import MAX_TILES, REVIEW_THUMBNAIL_KINDS
-from sight_queue_research import artifact_info, json_bytes
+from research_zip import artifact_info, json_bytes
 from workbench_result_files import open_output_file
 
 
@@ -21,8 +21,9 @@ def add_review_attachments(output, archive, manifest, report, members, exported)
     if manifest['kind'] == 'hotel' and 'first_screen_ai' in report:
         manifest['ai_summary'] = add_summary(output, archive, manifest, report['first_screen_ai'])
     if manifest['kind'] in REVIEW_THUMBNAIL_KINDS and 'review_thumbnails' in report:
-        manifest['review_images'] = add_review_images(output, archive, manifest, report['review_thumbnails'],
-                                                      members, exported)
+        keys = exported if manifest['reviews']['rows_in_csv'] else ()
+        manifest['review_images'] = add_review_images(output, archive, manifest['kind'], manifest['run_id'],
+                                                      report['review_thumbnails'], members, keys)
 
 
 def add_summary(output, archive, manifest, capture):
@@ -41,11 +42,12 @@ def add_summary(output, archive, manifest, capture):
                 **artifact_info('ai-summary.json', body, archive)}
 
 
-def add_review_images(output, archive, manifest, capture, members, exported):
+def add_review_images(output, archive, kind, run_id, capture, members, exported, *,
+                      prefix='review-images/', remaining=None):
     state = {'status': 'unavailable', 'included_count': 0, 'original_files': False}
     if not isinstance(capture, dict):
         return state
-    count, kind, run_id = capture.get('saved_count'), manifest['kind'], manifest['run_id']
+    count = capture.get('saved_count')
     if type(count) is not int or not 0 <= count <= MAX_TILES:
         return state
     state['reported_count'] = count
@@ -54,7 +56,7 @@ def add_review_images(output, archive, manifest, capture, members, exported):
     name = f'{kind}-review-thumbnails-{run_id}.zip'
     if not count or capture.get('archive') != name:
         return state
-    if not exported or not manifest['reviews']['rows_in_csv']:
+    if not exported:
         return dict(state, status='sample_unavailable')
     original_orders = {key: i for i, key in enumerate(members, 1)}
     export_orders = original_orders if members is exported else {key: i for i, key in enumerate(exported, 1)}
@@ -78,17 +80,24 @@ def add_review_images(output, archive, manifest, capture, members, exported):
                 or not isinstance(items := saved.get('thumbnails'), list) or len(items) != count):
             return state
         included = []
+        used, budget_limited = 0, False
         for index, item in enumerate(items, 1):
             image = read_review_image(source, item, index, original_orders, export_orders)
             if image is None:
                 continue
             data, record = image
+            if remaining is not None and used + len(data) > remaining:
+                budget_limited = True
+                continue
             with io.BytesIO(data) as payload:
-                entry = artifact_info('review-images/' + item['file'].split('/')[-1], payload, archive,
-                                      compression=ZIP_STORED)
+                entry = artifact_info(prefix + item['file'].split('/')[-1], payload, archive, compression=ZIP_STORED)
             included.append({**record, **entry})
-    status = 'included' if len(included) == count else 'partial' if included else 'unavailable'
-    return dict(state, status=status, included_count=len(included), items=included)
+            used += entry['bytes']
+    if budget_limited:
+        state['bundle_size_limited'] = True
+    empty_status = 'bundle_size_limit' if budget_limited else 'unavailable'
+    status = 'included' if len(included) == count else 'partial' if included else empty_status
+    return dict(state, status=status, included_count=len(included), bytes=used, items=included)
 
 
 def read_review_image(source, item, index, original_orders, export_orders):

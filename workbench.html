@@ -180,6 +180,8 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   <p id="sightQueueAiHint" class="hint">逐个尝试展开并保存可见的总结。结果会说明是展开后的内容、预览，还是本次未读取到。</p>
   <label for="sightQueueExpand"><input id="sightQueueExpand" type="checkbox" style="width:auto" aria-describedby="sightQueueExpandHint" disabled>补采长评</label>
   <p id="sightQueueExpandHint" class="hint">重新读取目标范围的点评。已保存的展开正文会直接复用。</p>
+  <label for="sightQueueSaveMedia"><input id="sightQueueSaveMedia" type="checkbox" style="width:auto" aria-describedby="sightQueueMediaHint" disabled>保存点评媒体裁图</label>
+  <p id="sightQueueMediaHint" class="hint">按每个景点的目标重新读取点评。可核对的媒体裁图随本轮点评导出，单个景点最多保存 300 张。</p>
 </div>
 <div id="autoSightWrap" hidden>
   <label for="autoSight"><input id="autoSight" type="checkbox" style="width:auto" aria-describedby="autoSightHint" disabled>自动打开景点点评</label>
@@ -487,7 +489,7 @@ function showSightQueueForm(){
   const active=sightQueueMode(), resume=active&&Boolean(sightQueueResume.value);
   $('sightQueueSetup').hidden=!active;
   $('sightQueueDraft').hidden=sightQueueLimit.disabled=$('sightQueueSwipes').disabled=$('sightQueueSaveAi').disabled=!active||resume;
-  $('sightQueueExpand').disabled=!active||resume;
+  $('sightQueueExpand').disabled=$('sightQueueSaveMedia').disabled=!active||resume;
   const aiSaved=resume&&sightQueueResume.selectedOptions[0]?.dataset.aiSaved==='true';
   for(const [id,path,available] of [
     ['sightQueueSavedResearch','/api/sight-queue-research',resume],
@@ -610,7 +612,7 @@ async function loadSightQueueOptions(){
       const time=Date.parse(queue.updated_at||queue.created_at);
       const stamp=Number.isFinite(time)?new Date(time).toLocaleString('zh-CN'):'';
       const label=[queue.recorded_count+'/'+queue.item_count+' 个已有记录',sightQueueReason(queue.reason),
-        queue.expand_reviews===true?'补采长评':'',stamp];
+        queue.expand_reviews===true?'补采长评':'',queue.save_review_thumbnails===true?'点评裁图':'',stamp];
       const option=new Option(label.filter(Boolean).join(' · '),queue.queue_id);
       if(queue.ai_saved_count>0)option.dataset.aiSaved='true';
       return option;
@@ -691,6 +693,7 @@ function sightQueueRequest(){
     ...(sightGapActive()?{gap_plan:true}:{}),
     ...($('sightQueueSaveAi').checked?{save_ai_summary:true}:{}),
     ...($('sightQueueExpand').checked?{expand_reviews:true}:{}),
+    ...($('sightQueueSaveMedia').checked?{save_review_thumbnails:true}:{}),
   };
 }
 let objectMatches=new Map(),selectedObject=null,manualObjectDraft=null,objectRequest=0,objectSearchTimer;
@@ -2184,7 +2187,7 @@ function renderSightQueue(box,result){
   const saveAi=result.save_ai_summary===true;
   const aiSaved=saveAi?result.items.filter(item=>item.ai_summary?.status==='saved').length:0;
   if(saveAi)summary.textContent+=' · 已保存 '+aiSaved+' 份 AI 总结';
-  const refreshReviews=result.expand_reviews===true;
+  const refreshReviews=result.expand_reviews===true||result.save_review_thumbnails===true;
   const list=document.createElement('ol');
   list.className='sight-queue-list';
   const states={pending:'待采集',running:'采集中',recorded:'已留档',retry:'等待重试'};
@@ -2204,6 +2207,7 @@ function renderSightQueue(box,result){
       if(Number.isInteger(run.count))parts.push('本地累计 '+run.count+' 条');
       if(Number.isInteger(run.sample_csv_count))parts.push((run.sample_run_id?'已保存样本 ':'本轮样本 ')+run.sample_csv_count+' 条');
       if(Number.isInteger(run.screens))parts.push('读取 '+run.screens+' 屏');
+      if(Number.isInteger(run.review_thumbnails?.saved_count))parts.push('本轮裁图 '+run.review_thumbnails.saved_count+' 张');
       const expansion=run.review_expansion;
       if(expansion){
         if(expansion.attempted>0)parts.push('核对长评 '+expansion.accepted+' / '+expansion.attempted+' 条');
