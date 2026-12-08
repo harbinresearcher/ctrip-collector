@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -62,6 +63,75 @@ class AppPageFieldsTests(unittest.TestCase):
             self.assertEqual(result['screens'][1]['fields'][1]['values'], ['07:30-17:00开放（13:30停止入园）'])
             self.assertNotIn('observed_at', result['screens'][1])
             self.assertEqual((archive / '00001.xml').read_text('utf-8'), GUIDE)
+
+    def test_visible_text_capture_keeps_measured_positions_without_typed_labels(self):
+        detail = (FIXTURES / 'hotel-detail.xml').read_text('utf-8')
+        with TemporaryDirectory() as tmp, patch('workbench_jobs.Adb') as factory:
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = detail
+            request = {'mode': 'app_page_fields', 'name': '长白山万达锦华度假酒店', 'field_capture_text': True}
+            report = make_job(request, tmp, 'test-adb')(Event(), lambda _: None)
+            self.assertEqual(report['capture_mode'], 'visible_text')
+            self.assertEqual(report['reason'], 'read')
+            self.assertEqual(report['field_labels'], [])
+            screen = report['screens'][0]
+            headings = [row for row in screen['visible_text'] if row['text'] == '长白山万达锦华度假酒店']
+            self.assertEqual(len(headings), 1)
+            self.assertEqual(len(headings[0]['bounds']), 4)
+            self.assertTrue(any('455号' in row['text'] for row in screen['visible_text']))
+            self.assertEqual(screen['visible_text_omitted'], 0)
+            self.assertEqual(json.loads(Path(report['report_file']).read_text('utf-8')), report)
+            device.run.assert_not_called()
+
+    def test_visible_archive_can_continue_from_the_next_available_screen_without_a_device(self):
+        with TemporaryDirectory() as tmp, patch('workbench_jobs.Adb') as factory:
+            folder = Path(tmp)
+            archive = folder / 'raw' / RUN
+            archive.mkdir(parents=True)
+            (archive / '00000.xml').write_text(COMMENTS, encoding='utf-8')
+            guide_bytes = GUIDE.replace('\n', '\r\n').encode('utf-8-sig')
+            (archive / '00002.xml').write_bytes(guide_bytes)
+            request = {'mode': 'app_page_fields', 'name': NAME, 'field_capture_text': True,
+                       'field_archive_run': RUN, 'field_max_pages': 1}
+            first = make_job(request, folder)(Event(), lambda _: None)
+            self.assertEqual([frame['screen'] for frame in first['screens']], [1])
+            self.assertEqual(first['next_archive_screen'], 3)
+            second = make_job({**request, 'field_archive_start': 3}, folder)(Event(), lambda _: None)
+            self.assertEqual([frame['screen'] for frame in second['screens']], [3])
+            self.assertEqual(second['screens'][0]['raw_hash'], hashlib.sha256(guide_bytes).hexdigest())
+            self.assertIsNone(second['next_archive_screen'])
+            self.assertEqual(second['archive_available_screens'], 2)
+            factory.assert_not_called()
+
+    def test_visible_capture_excludes_inputs_hidden_text_and_foreign_windows(self):
+        root = ET.fromstring(COMMENTS)
+        window = root.find('node')
+        attrs = {'package': 'ctrip.android.view', 'bounds': '[165,350][1125,400]'}
+        ET.SubElement(window, 'node', {**attrs, 'text': '隐藏的文字', 'visible-to-user': 'false'})
+        ET.SubElement(window, 'node', {**attrs, 'text': '输入框内容', 'class': 'android.widget.EditText'})
+        foreign = ET.SubElement(root, 'node', {'package': 'external.app'})
+        ET.SubElement(foreign, 'node', {**attrs, 'text': '其他应用文字'})
+        with TemporaryDirectory() as tmp, patch('workbench_jobs.Adb') as factory:
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = ET.tostring(root, encoding='unicode')
+            request = {'mode': 'app_page_fields', 'name': NAME, 'field_capture_text': True}
+            report = make_job(request, tmp, 'test-adb')(Event(), lambda _: None)
+            exported = {row['text'] for row in report['screens'][0]['visible_text']}
+            self.assertIn(NAME, exported)
+            self.assertTrue({'隐藏的文字', '输入框内容', '其他应用文字'}.isdisjoint(exported))
+
+    def test_visible_capture_stops_before_exporting_an_account_page(self):
+        root = ET.fromstring(COMMENTS)
+        node = next(node for node in root.iter('node') if node.get('text') == NAME)
+        node.set('text', '订单详情')
+        with TemporaryDirectory() as tmp, patch('workbench_jobs.Adb') as factory:
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = ET.tostring(root, encoding='unicode')
+            request = {'mode': 'app_page_fields', 'name': '订单详情', 'field_capture_text': True}
+            report = make_job(request, tmp, 'test-adb')(Event(), lambda _: None)
+            self.assertEqual(report['reason'], 'private_page')
+            self.assertEqual(report['screens'], [])
+            device.run.assert_not_called()
 
     def test_multiple_explicit_values_are_visible_and_foreign_windows_are_ignored(self):
         root = ET.fromstring(COMMENTS)

@@ -1,4 +1,4 @@
-"""Extract operator-selected text labels from public Android app pages."""
+"""Read selected fields or visible text from a specified public Android page."""
 import hashlib
 import json
 import re
@@ -21,6 +21,9 @@ SOURCE = 'android_selected_page_fields'
 SCREEN_FILE = re.compile(r'[0-9]{5,6}\.xml')
 XML_LIMIT = 8 * 1024 * 1024
 MAX_FIELD_SCREENS = 20
+MAX_VISIBLE_ROWS = 400
+MAX_VISIBLE_CHARACTERS = 50000
+PRIVATE_PAGE_LABELS = {'订单详情', '我的订单', '填写订单', '个人资料', '账号与安全', '付款详情', '支付订单'}
 VERTICAL_SCROLLERS = {'android.widget.ScrollView', 'android.widget.ListView',
                       'androidx.core.widget.NestedScrollView'}
 
@@ -50,7 +53,35 @@ def page_fields(xml, title, labels):
     return inspect_page_fields(xml, title, labels)[0]
 
 
-def inspect_page_fields(xml, title, labels, *, live=False, scrolling=False):
+def visible_text_entries(window, texts):
+    parents = {child: parent for parent in window.iter() for child in parent}
+    entries = set()
+    for node, text in texts.items():
+        box = tuple(bounds(node))
+        ancestor = parents.get(node)
+        while ancestor is not None:
+            if (ancestor.get('visible-to-user') == 'false' or ancestor.get('password') == 'true'
+                    or ancestor.get('class') == 'android.widget.EditText'
+                    or ancestor.get('package') not in (None, APP)):
+                break
+            if ancestor.get('class') in VERTICAL_SCROLLERS:
+                left, top, right, bottom = bounds(ancestor)
+                if not (left <= box[0] < box[2] <= right and top <= box[1] < box[3] <= bottom):
+                    break
+            ancestor = parents.get(ancestor)
+        else:
+            entries.add((box, text))
+    ordered = sorted(entries, key=lambda item: (item[0][1], item[0][0], item[0], item[1]))
+    rows, characters = [], 0
+    for box, text in ordered[:MAX_VISIBLE_ROWS]:
+        characters += len(text)
+        if characters > MAX_VISIBLE_CHARACTERS:
+            break
+        rows.append({'text': text, 'bounds': list(box)})
+    return {'visible_text': rows, 'visible_text_omitted': len(ordered) - len(rows)}
+
+
+def inspect_page_fields(xml, title, labels, *, live=False, scrolling=False, capture_text=False):
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
@@ -58,6 +89,8 @@ def inspect_page_fields(xml, title, labels, *, live=False, scrolling=False):
     candidates = []
     app_windows = []
     for window in root:
+        if capture_text and window.get('package') != APP:
+            continue
         left, top, right, bottom = bounds(window)
         if window.get('package') == APP and left < right and top < bottom:
             app_windows.append(window)
@@ -71,12 +104,14 @@ def inspect_page_fields(xml, title, labels, *, live=False, scrolling=False):
             if (value and any(char.isalnum() for char in value)
                     and left <= x1 < x2 <= right and top <= y1 < y2 <= bottom):
                 texts[node] = value
-        if live and not REVIEW_ACTION_REQUIRED.isdisjoint(texts.values()):
+        if (live or capture_text) and not REVIEW_ACTION_REQUIRED.isdisjoint(texts.values()):
             raise LivePageIssue('operator_action_required')
+        if capture_text and not PRIVATE_PAGE_LABELS.isdisjoint(texts.values()):
+            raise LivePageIssue('private_page')
         exact_matches = [node for node, value in texts.items() if value == title]
         if exact_matches:
             candidates.append((texts, exact_matches, window))
-    if live and len(app_windows) > 1:
+    if (live or capture_text) and len(app_windows) > 1:
         raise LivePageIssue('page_obscured')
     if len(candidates) != 1 or len(candidates[0][1]) != 1:
         raise UnmatchedTitle('找不到唯一的页面名称，请确认名称与当前公开页面完全一致')
@@ -102,6 +137,8 @@ def inspect_page_fields(xml, title, labels, *, live=False, scrolling=False):
         fields.append({'label': label, 'values': values,
                        'status': 'not_found' if not values else 'matched' if len(values) == 1 else 'multiple'})
     result = {'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(), 'fields': fields}
+    if capture_text:
+        result.update(visible_text_entries(window, texts))
     return result, anchor, scroll_target(window, title_box) if scrolling else None
 
 
@@ -119,7 +156,7 @@ def scroll_target(window, title_box):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def read_live_frame(device, title, labels, stop, *, scrolling):
+def read_live_frame(device, title, labels, stop, *, scrolling, capture_text):
     device.ensure_foreground()
     observed_at = datetime.now(timezone.utc).isoformat()
     xml = device.snapshot()
@@ -128,11 +165,18 @@ def read_live_frame(device, title, labels, stop, *, scrolling):
         raise LivePageIssue('cancelled')
     if len(xml.encode('utf-8')) > XML_LIMIT:
         raise LivePageIssue('unreadable_screen')
-    result, anchor, target = inspect_page_fields(xml, title, labels, live=True, scrolling=scrolling)
+    result, anchor, target = inspect_page_fields(xml, title, labels, live=True, scrolling=scrolling,
+                                                 capture_text=capture_text)
     return {'observed_at': observed_at, **result}, anchor, target
 
 
-def capture_live_fields(device, title, labels, stop, screens, skipped, checkpoint, *, max_pages):
+def screen_signature(frame):
+    if 'visible_text' in frame:
+        return tuple((row['text'], tuple(row['bounds'])) for row in frame['visible_text'])
+    return frame['raw_hash']
+
+
+def capture_live_fields(device, title, labels, stop, screens, skipped, checkpoint, *, max_pages, capture_text):
     scrolling = max_pages > 1
     seen = set()
     title_anchor = None
@@ -140,12 +184,16 @@ def capture_live_fields(device, title, labels, stop, screens, skipped, checkpoin
         if stop.is_set():
             return 'cancelled'
         try:
-            frame, anchor, target = read_live_frame(device, title, labels, stop, scrolling=scrolling)
-            if frame['raw_hash'] in seen:
+            frame, anchor, target = read_live_frame(device, title, labels, stop, scrolling=scrolling,
+                                                   capture_text=capture_text)
+            signature = screen_signature(frame)
+            if signature in seen:
                 if stop.wait(0.45):
                     return 'cancelled'
-                frame, anchor, target = read_live_frame(device, title, labels, stop, scrolling=scrolling)
-                if frame['raw_hash'] in seen:
+                frame, anchor, target = read_live_frame(device, title, labels, stop, scrolling=scrolling,
+                                                       capture_text=capture_text)
+                signature = screen_signature(frame)
+                if signature in seen:
                     raise LivePageIssue('no_movement')
             if title_anchor is not None and anchor != title_anchor:
                 raise UnmatchedTitle('页面标题位置已变化')
@@ -167,7 +215,7 @@ def capture_live_fields(device, title, labels, stop, screens, skipped, checkpoin
             reason = 'device_unavailable'
         else:
             title_anchor = anchor
-            seen.add(frame['raw_hash'])
+            seen.add(signature)
             screens.append({'screen': number, **frame})
             if number == max_pages:
                 return 'screen_limit' if scrolling else 'read'
@@ -218,8 +266,11 @@ def list_raw_page_runs(output):
     return sorted(result, key=lambda row: (row['modified'], row['name']), reverse=True)[:100]
 
 
-def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, max_pages=1):
+def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, max_pages=1,
+                        capture_text=False, archive_start=1):
     screens, skipped = [], []
+    available_screens = None
+    next_archive_screen = None
     folder = Path(output).resolve()
     path = folder / f'app-page-fields-{uuid.uuid4().hex}.json'
     temporary = path.with_suffix('.part')
@@ -237,6 +288,12 @@ def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, 
             'cross_screen_identity_check': 'fixed_title_position' if not run and max_pages > 1 else None,
             'report_file': str(path),
         }
+        if capture_text:
+            result.update(capture_mode='visible_text', visible_text_count=sum(len(frame['visible_text']) for frame in screens),
+                          visible_text_omitted=sum(frame['visible_text_omitted'] for frame in screens))
+            if run:
+                result.update(archive_available_screens=available_screens, archive_start_screen=archive_start,
+                              next_archive_screen=next_archive_screen)
         folder.mkdir(parents=True, exist_ok=True)
         try:
             temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -251,8 +308,18 @@ def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, 
                        key=lambda path: int(path.stem))
         if not files:
             raise ValueError('所选任务没有已保存的原始页面')
+        if capture_text:
+            available_screens = len(files)
+            files = [path for path in files if int(path.stem) + 1 >= archive_start]
+            if not files:
+                raise ValueError('从此屏号起没有已保存的页面')
+            if len(files) > max_pages:
+                next_archive_screen = int(files[max_pages].stem) + 1
+                files = files[:max_pages]
         for index, file in enumerate(files, 1):
             if stop.is_set():
+                if capture_text:
+                    next_archive_screen = int(file.stem) + 1
                 break
             number = int(file.stem) + 1
             try:
@@ -260,12 +327,16 @@ def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, 
                     raw = stream.read(XML_LIMIT + 1)
                 if len(raw) > XML_LIMIT:
                     raise ValueError('页面文件超过大小限制')
-                result = page_fields(raw.decode('utf-8-sig'), title, labels)
+                result, _, _ = inspect_page_fields(raw.decode('utf-8-sig'), title, labels, capture_text=capture_text)
+            except LivePageIssue as exc:
+                skipped.append({'screen': number, 'reason': exc.reason})
             except UnmatchedTitle:
                 skipped.append({'screen': number, 'reason': 'title_mismatch'})
             except (OSError, ValueError):
                 skipped.append({'screen': number, 'reason': 'unreadable_screen'})
             else:
+                if capture_text:
+                    result['raw_hash'] = hashlib.sha256(raw).hexdigest()
                 screens.append({'screen': number, **result})
             if index % 25 == 0:
                 emit(f'已复查 {index} / {len(files)} 屏')
@@ -279,9 +350,10 @@ def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, 
 
         def checkpoint(total):
             save('in_progress', total)
-            emit(f'已保存第 {total} 屏自选字段')
+            emit(f'已保存第 {total} 屏公开页面内容')
 
-        reason = capture_live_fields(device, title, labels, stop, screens, skipped, checkpoint, max_pages=max_pages)
+        reason = capture_live_fields(device, title, labels, stop, screens, skipped, checkpoint,
+                                     max_pages=max_pages, capture_text=capture_text)
         total = len(screens) + len(skipped)
     result = save('cancelled' if stop.is_set() else reason, total)
     emit(f'已核对 {len(screens)} 屏，跳过 {len(skipped)} 屏')

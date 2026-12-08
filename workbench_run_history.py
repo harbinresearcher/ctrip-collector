@@ -16,9 +16,9 @@ HISTORY_LIMIT = 30
 RUN_COLUMNS = 'run_id, mode, started_at, finished_at, status, settings'
 COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'pages', 'max_regions', 'max_objects',
                 'discovery_pages', 'hotel_max_pages', 'restaurant_max_pages', 'shopping_max_pages', 'search_max_pages',
-                'field_max_pages')
+                'field_max_pages', 'field_archive_start')
 FLAG_FIELDS = ('refresh', 'auto_open_sight', 'collect_discovered', 'save_ai_summary', 'gap_plan',
-               'sight_gallery_to_end', 'open_hotel_reviews', 'save_visible_ai', 'expand_first_ai')
+               'sight_gallery_to_end', 'open_hotel_reviews', 'save_visible_ai', 'expand_first_ai', 'field_capture_text')
 
 
 def run_settings(request):

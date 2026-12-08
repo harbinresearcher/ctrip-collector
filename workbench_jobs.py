@@ -79,13 +79,19 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
             raise ValueError('请填写公开页面显示的名称')
         name = name.strip()
-        labels = validate_labels(request.get('field_labels'))
+        capture_text = request.get('field_capture_text', False)
+        if type(capture_text) is not bool:
+            raise ValueError('请选择按标签读取或采集页面可读文字')
+        labels = [] if capture_text else validate_labels(request.get('field_labels'))
         pages = request.get('field_max_pages', 1)
         if type(pages) is not int or not 1 <= pages <= MAX_FIELD_SCREENS:
             raise ValueError(f'自选字段读取屏数须为 1 至 {MAX_FIELD_SCREENS}')
         run = request.get('field_archive_run', '')
         if not isinstance(run, str) or (run and not MOBILE_REVIEW_RUN_ID.fullmatch(run)):
             raise ValueError('原始页面任务编号无效')
+        archive_start = request.get('field_archive_start', 1)
+        if type(archive_start) is not int or not 1 <= archive_start <= 1000000:
+            raise ValueError('存档起始屏号须为 1 至 1000000')
         if not run and not adb_path:
             raise ValueError('请选择已保存页面，或配置 Android 设备')
 
@@ -93,10 +99,12 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
             if stop.is_set():
                 return {'reason': 'cancelled', 'complete': False}
             if run:
-                return collect_page_fields(output, name, labels, run, stop, emit)
+                return collect_page_fields(output, name, labels, run, stop, emit, max_pages=pages,
+                                           capture_text=capture_text, archive_start=archive_start)
             with Adb(adb_path, serial=adb_serial, ui_backend='uiautomator2') as device:
                 device.connect()
-                return collect_page_fields(output, name, labels, run, stop, emit, device=device, max_pages=pages)
+                return collect_page_fields(output, name, labels, run, stop, emit, device=device, max_pages=pages,
+                                           capture_text=capture_text)
 
         return page_fields_job
     if mode == 'sight_review_replay':

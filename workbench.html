@@ -118,7 +118,7 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   <select id="taskContent"></select>
 </div>
 <div id="modePicker">
-<label for="mode">采集方式</label><select id="mode"><optgroup label="网页采集"><option value="reviews">对象点评 · 网络采集</option><option value="hotel_public">酒店公开样本 · 无需登录</option><option value="public_poi_profile">景点、餐饮与购物公开资料</option></optgroup><optgroup label="发现点评对象"><option value="auto_discovery">自动发现地区和点评对象</option><option value="resume_discovery">继续地区目录任务</option><option value="related_discovery">发现餐厅周边推荐对象</option><option value="related_sight">发现景点周边推荐对象</option><option value="related_graph">沿景点推荐逐层发现</option></optgroup><optgroup label="手机 App 采集"><option value="app_page_fields">App 页面字段自选</option><option value="app_city">城市必看推荐 · Android</option><option value="app_search_products">搜索建议里的带价产品 · Android</option><option value="app_hotel_list">酒店搜索结果 · Android</option><option value="app_hotel">酒店当前详情 · Android</option><option value="app_restaurant_list">城市美食列表 · Android</option><option value="app_restaurant_detail">餐厅当前详情 · Android</option><option value="app_shopping_list">城市购物列表 · Android</option><option value="app_shopping_detail">购物地点当前详情 · Android</option><option value="app_reviews">手机评论 · Android</option><option value="app_sight_queue">景点点评队列 · Android</option><option value="restaurant_review_gallery">餐厅点评图集 · Android</option><option value="app_ai">酒店 AI 总结 · Android</option><option value="sight_ai">景点 AI 总结 · Android</option><option value="app_gallery">酒店 AI 图集 · Android</option><option value="sight_gallery">景点 AI 图集 · Android</option><option value="sight_detail">景点当前详情 · Android</option><option value="sight_guide">景点必看指南 · Android</option><option value="sight_native_media">景点图片和视频目录 · Android</option><option value="sight_policy">景点优待政策 · Android</option></optgroup><optgroup label="整理已有数据"><option value="media">下载评论图片</option><option value="video_media">下载评论视频</option><option value="capture_import">导入已筛选 App 响应</option><option value="screenshot_ocr">读取 App 截图文字</option><option value="ai_replay">重读已保存的 AI 总结</option><option value="app_review_replay">重读已保存的 App 点评</option><option value="sight_review_replay" hidden>重读景点点评原始页面</option><option value="coverage">检查本地字段覆盖</option></optgroup></select>
+<label for="mode">采集方式</label><select id="mode"><optgroup label="网页采集"><option value="reviews">对象点评 · 网络采集</option><option value="hotel_public">酒店公开样本 · 无需登录</option><option value="public_poi_profile">景点、餐饮与购物公开资料</option></optgroup><optgroup label="发现点评对象"><option value="auto_discovery">自动发现地区和点评对象</option><option value="resume_discovery">继续地区目录任务</option><option value="related_discovery">发现餐厅周边推荐对象</option><option value="related_sight">发现景点周边推荐对象</option><option value="related_graph">沿景点推荐逐层发现</option></optgroup><optgroup label="手机 App 采集"><option value="app_page_fields">App 页面文字和字段</option><option value="app_city">城市必看推荐 · Android</option><option value="app_search_products">搜索建议里的带价产品 · Android</option><option value="app_hotel_list">酒店搜索结果 · Android</option><option value="app_hotel">酒店当前详情 · Android</option><option value="app_restaurant_list">城市美食列表 · Android</option><option value="app_restaurant_detail">餐厅当前详情 · Android</option><option value="app_shopping_list">城市购物列表 · Android</option><option value="app_shopping_detail">购物地点当前详情 · Android</option><option value="app_reviews">手机评论 · Android</option><option value="app_sight_queue">景点点评队列 · Android</option><option value="restaurant_review_gallery">餐厅点评图集 · Android</option><option value="app_ai">酒店 AI 总结 · Android</option><option value="sight_ai">景点 AI 总结 · Android</option><option value="app_gallery">酒店 AI 图集 · Android</option><option value="sight_gallery">景点 AI 图集 · Android</option><option value="sight_detail">景点当前详情 · Android</option><option value="sight_guide">景点必看指南 · Android</option><option value="sight_native_media">景点图片和视频目录 · Android</option><option value="sight_policy">景点优待政策 · Android</option></optgroup><optgroup label="整理已有数据"><option value="media">下载评论图片</option><option value="video_media">下载评论视频</option><option value="capture_import">导入已筛选 App 响应</option><option value="screenshot_ocr">读取 App 截图文字</option><option value="ai_replay">重读已保存的 AI 总结</option><option value="app_review_replay">重读已保存的 App 点评</option><option value="sight_review_replay" hidden>重读景点点评原始页面</option><option value="coverage">检查本地字段覆盖</option></optgroup></select>
 </div>
 <div id="links"><label for="urls">携程详情链接</label><textarea id="urls" placeholder="每行粘贴一个酒店、景点、餐厅或购物详情链接"></textarea><p id="linksHint" class="hint">酒店完整点评可能需要在专用浏览器中登录。</p></div>
 <div id="phone" hidden>
@@ -202,14 +202,22 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <div id="pageFieldsForm" hidden>
 <label for="fieldArchiveRun">页面来源</label><select id="fieldArchiveRun"><option value="">模拟器当前页面</option></select>
 <p id="fieldSourcesNote" class="hint" role="status"></p>
+<label for="fieldCaptureText"><input type="checkbox" id="fieldCaptureText" style="width:auto" aria-describedby="fieldTextHint">保存页面可读文字</label>
+<p class="hint" id="fieldTextHint">用于公开页面。逐屏保存 App 提供的可见文字、位置和来源。</p>
+<div id="fieldArchiveStartWrap" hidden>
+  <label for="fieldArchiveStart">从第几屏开始读</label>
+  <input type="number" id="fieldArchiveStart" min="1" max="1000000" value="1" disabled>
+</div>
 <div id="fieldPagesWrap" hidden>
   <label for="fieldPages">读取屏数上限</label>
   <input id="fieldPages" type="number" min="1" max="20" value="1" aria-describedby="fieldPagesHint" disabled>
   <p id="fieldPagesHint" class="hint">多屏读取时，请从标题固定在顶部、内容可向上滚动的位置开始。</p>
 </div>
 <label for="pageFieldName">页面上显示的名称</label><input id="pageFieldName" maxlength="100" placeholder="例如：长白山西景区">
-<label for="fieldLabels">要采集的页面标签</label><textarea id="fieldLabels" placeholder="每行一个，例如游玩建议或营业时间"></textarea>
-<p class="hint">照抄标签，不用填写冒号。可以读取「标签：值」或同一小区域里的标签与值。</p>
+<div id="fieldLabelsWrap">
+  <label for="fieldLabels">要采集的页面标签</label><textarea id="fieldLabels" placeholder="每行一个，例如游玩建议或营业时间"></textarea>
+  <p class="hint">照抄标签。可以读取「标签：值」或同一小区域里的标签与值。</p>
+</div>
 </div>
 <div id="discovery" hidden><label for="discoveryKind">对象类型</label><select id="discoveryKind"><option value="sight">景点</option><option value="restaurant">餐饮</option><option value="shopping">购物</option><option value="hotel">酒店</option></select><p class="hint">从携程首页读取可见地区，逐地区查找对象。首页不代表全部地区。</p><div class="pair"><div><label for="regions">地区上限</label><input id="regions" type="number" min="1" max="1000" value="2"></div><div><label for="objects">每地区对象上限</label><input id="objects" type="number" min="1" max="1000" value="10"></div></div><label for="discoveryPages">每地区目录页数上限</label><input id="discoveryPages" type="number" min="1" max="100" value="2"><label style="display:flex;align-items:center;gap:9px"><input id="collectDiscovered" type="checkbox" style="width:auto">发现后继续采集对象点评</label><p class="hint">酒店使用公开样本，点评可能不完整。其他对象按目标条数采集。</p></div>
 <div id="resume" hidden><label for="reportFile">继续上次地区目录</label><select id="reportFile"><option value="">请先刷新文件列表</option></select><p class="hint">沿用报告中的地区和预算，已验证的地区会跳过。报告不代表全平台覆盖。</p><label style="display:flex;align-items:center;gap:9px"><input id="resumeCollect" type="checkbox" style="width:auto">续跑后采集已发现对象的点评</label></div>
@@ -277,7 +285,7 @@ $('mode').onchange=()=>{const mode=$('mode').value,appReplay=mode==='app_review_
 /* ===== 步骤2：更新操作名称；数据源：当前采集方式；操作：1) 按用途匹配名称 2) 其余模式保留采集 ===== */
 logger.info('开始绑定操作名称');
 // 2.1 只更改按钮文案，不更改任务参数或提交方式。
-$('mode').addEventListener('change',()=>{const mode=$('mode').value,labels={screenshot_ocr:'识别文字 ↗',app_page_fields:'读取字段 ↗',public_poi_profile:'读取公开资料 ↗',auto_discovery:'开始发现 ↗',resume_discovery:'继续发现 ↗',related_discovery:'开始发现 ↗',related_sight:'开始发现 ↗',related_graph:'开始发现 ↗',media:'开始下载 ↗',video_media:'开始下载 ↗',capture_import:'开始导入 ↗',ai_replay:'开始重读 ↗',app_review_replay:'开始重读 ↗',sight_review_replay:'开始重读 ↗',coverage:'开始检查 ↗'};$('start').textContent=labels[mode]||'开始采集 ↗';$('linksHint').textContent=mode==='related_discovery'?'填写一条餐饮 POI 详情链接。结果是页面推荐，不代表周边全部对象。':['related_sight','related_graph'].includes(mode)?'填写一条景点详情链接。结果是页面推荐，候选身份尚未逐个核验。':'酒店完整点评可能需要在专用浏览器中登录。';if(mode==='public_poi_profile')$('linksHint').textContent='每行一条景点、餐饮或购物详情链接，最多 20 条。这一步读取公开资料和页面样本。';if(['related_discovery','related_sight','public_poi_profile'].includes(mode)){$('limit').disabled=true;$('limitWrap').hidden=true}});
+$('mode').addEventListener('change',()=>{const mode=$('mode').value,labels={screenshot_ocr:'识别文字 ↗',app_page_fields:'读取页面 ↗',public_poi_profile:'读取公开资料 ↗',auto_discovery:'开始发现 ↗',resume_discovery:'继续发现 ↗',related_discovery:'开始发现 ↗',related_sight:'开始发现 ↗',related_graph:'开始发现 ↗',media:'开始下载 ↗',video_media:'开始下载 ↗',capture_import:'开始导入 ↗',ai_replay:'开始重读 ↗',app_review_replay:'开始重读 ↗',sight_review_replay:'开始重读 ↗',coverage:'开始检查 ↗'};$('start').textContent=labels[mode]||'开始采集 ↗';$('linksHint').textContent=mode==='related_discovery'?'填写一条餐饮 POI 详情链接。结果是页面推荐，不代表周边全部对象。':['related_sight','related_graph'].includes(mode)?'填写一条景点详情链接。结果是页面推荐，候选身份尚未逐个核验。':'酒店完整点评可能需要在专用浏览器中登录。';if(mode==='public_poi_profile')$('linksHint').textContent='每行一条景点、餐饮或购物详情链接，最多 20 条。这一步读取公开资料和页面样本。';if(['related_discovery','related_sight','public_poi_profile'].includes(mode)){$('limit').disabled=true;$('limitWrap').hidden=true}});
 function showGalleryStart(){
   const gallery=$('mode').value==='app_gallery';
   $('galleryFallbackWrap').hidden=$('galleryStartWrap').hidden=!gallery;
@@ -803,12 +811,22 @@ $('mode').addEventListener('change',()=>{
 });
 $('mode').addEventListener('change',()=>{if(!$('phone').hidden&&$('mode').value!=='app_page_fields')checkDevice()});
 function showFieldPageLimit(){
-  const live=$('mode').value==='app_page_fields'&&!$('fieldArchiveRun').value;
-  $('fieldPagesWrap').hidden=$('fieldPages').disabled=!live;
-  if($('mode').value==='app_page_fields')$('phone').hidden=!live;
+  const active=$('mode').value==='app_page_fields';
+  const live=active&&!$('fieldArchiveRun').value;
+  const text=active&&$('fieldCaptureText').checked,archiveText=text&&!live;
+  $('fieldPagesWrap').hidden=$('fieldPages').disabled=!(live||archiveText);
+  $('fieldArchiveStartWrap').hidden=$('fieldArchiveStart').disabled=!archiveText;
+  $('fieldLabelsWrap').hidden=$('fieldLabels').disabled=text;
+  $('fieldPagesHint').textContent=archiveText?'按已保存的屏号读取，可分批导出。'
+    :'多屏读取时，请从标题固定在顶部、内容可向上滚动的位置开始。';
+  if(active)$('phone').hidden=!live;
   return live;
 }
-$('fieldArchiveRun').onchange=()=>{if(showFieldPageLimit())checkDevice();};
+$('fieldCaptureText').onchange=showFieldPageLimit;
+$('fieldArchiveRun').onchange=()=>{
+  $('fieldArchiveStart').value='1';
+  if(showFieldPageLimit())checkDevice();
+};
 $('mode').addEventListener('change',async()=>{
   const live=showFieldPageLimit();
   if($('mode').value!=='app_page_fields')return;
@@ -825,7 +843,7 @@ $('mode').addEventListener('change',async()=>{
     }
     if(runs.some(run=>run.name===previous))select.value=previous;
     showFieldPageLimit();
-    note.textContent=runs.length?'选择已保存任务可离线应用同一组标签。':'当前目录没有已保存的 App 页面。';
+    note.textContent=runs.length?'选择已保存任务可离线读取。':'当前目录没有已保存的 App 页面。';
   }catch(error){note.textContent='读取页面来源失败：'+error.message}
 });
 async function api(path,body){const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||'请求失败');return data}
@@ -939,8 +957,10 @@ $('task').onsubmit=async event=>{
       ...(autoOpenSight?{auto_open_sight:true}:{}),
       ...(objectRef?{object_ref:objectRef}:{name:mode==='app_page_fields'?$('pageFieldName').value:$('name').value,resource_id:$('resourceId').value}),
       field_archive_run:mode==='app_page_fields'?$('fieldArchiveRun').value:'',
-      ...(mode==='app_page_fields'&&!$('fieldArchiveRun').value?{field_max_pages:$('fieldPages').valueAsNumber}:{}),
-      field_labels:mode==='app_page_fields'?$('fieldLabels').value.split('\n').map(label=>label.trim()).filter(Boolean):[],
+      ...(mode==='app_page_fields'&&!$('fieldPages').disabled?{field_max_pages:$('fieldPages').valueAsNumber}:{}),
+      ...(mode==='app_page_fields'&&$('fieldCaptureText').checked?{field_capture_text:true}:{}),
+      ...(mode==='app_page_fields'&&!$('fieldArchiveStart').disabled?{field_archive_start:$('fieldArchiveStart').valueAsNumber}:{}),
+      field_labels:mode==='app_page_fields'&&!$('fieldLabels').disabled?$('fieldLabels').value.split('\n').map(label=>label.trim()).filter(Boolean):[],
       limit:sample?Math.min(5,limit):limit,refresh:sample||$('refreshExisting').checked,
       expand_sight_ai:mode==='sight_ai',
       save_sight_gallery_thumbnails:mode==='sight_ai'&&$('sightGallery').checked,
@@ -1892,20 +1912,65 @@ function renderScreenshotOcr(box,result){
   }
   box.append(panel);
 }
+function downloadAppPageText(screens){
+  const encode=value=>{
+    const text=String(value);
+    const escaped=/^[\s\u0000-\u001f]*[=+@-]/u.test(text)?"'"+text:text;
+    return '"'+escaped.replaceAll('"','""')+'"';
+  };
+  const rows=screens.flatMap(frame=>frame.visible_text.map(row=>[frame.screen,row.text,...row.bounds,frame.raw_hash]));
+  const csv='\ufeffscreen,text,left,top,right,bottom,ui_sha256\r\n'+rows.map(row=>row.map(encode).join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='App页面文字.csv';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function renderAppPageText(panel,result){
+  const count=document.createElement('p');
+  count.className='hint';
+  count.textContent='已保存 '+result.visible_text_count+' 处文字'+
+    (result.visible_text_omitted?' · 达到大小上限，跳过 '+result.visible_text_omitted+' 处':'');
+  panel.append(count);
+  if(Number.isInteger(result.next_archive_screen)){
+    const resume=document.createElement('p');resume.className='hint';
+    resume.textContent='这份存档共 '+result.archive_available_screens+' 屏。下一批从第 '+result.next_archive_screen+' 屏开始。';
+    panel.append(resume);
+  }
+  if(!result.screens.length)return;
+  const download=document.createElement('button');
+  download.type='button';download.textContent='下载页面文字 CSV';download.onclick=()=>downloadAppPageText(result.screens);
+  const label=document.createElement('label'),select=document.createElement('select'),list=document.createElement('ul');
+  select.id='visibleTextScreen';label.htmlFor=select.id;label.textContent='查看页面';
+  for(const [index,screen] of result.screens.entries()){
+    select.add(new Option('第 '+screen.screen+' 屏 · '+screen.visible_text.length+' 处文字',String(index)));
+  }
+  select.onchange=()=>list.replaceChildren(...result.screens[Number(select.value)].visible_text.map(row=>{
+    const item=document.createElement('li');
+    item.textContent=row.text;item.title='坐标 '+row.bounds.join(', ');
+    return item;
+  }));
+  panel.append(download,label,select,list);select.onchange();
+}
 function renderSelectedPageFields(box,result){
-  const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','App 自选字段结果');
-  const title=document.createElement('h3');title.textContent=result.name+' · 自选字段';panel.append(title);
+  const isText=result.capture_mode==='visible_text',heading=isText?'页面可读文字':'自选字段';
+  const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','App '+heading+'结果');
+  const title=document.createElement('h3');title.textContent=result.name+' · '+heading;panel.append(title);
   const reasons={
     screen_limit:'已读到设定屏数',no_scroll_target:'当前屏未确认可继续纵向滚动',
     no_movement:'滚动后页面未变化',title_mismatch:'无法继续核对页面标题',
     page_obscured:'页面被其他窗口遮挡',operator_action_required:'携程需要手动登录或验证',
-    unreadable_screen:'无法读取这一屏',device_unavailable:'设备连接中断',cancelled:'已按请求停止'
+    private_page:'页面包含账户、订单或支付信息',unreadable_screen:'无法读取这一屏',device_unavailable:'设备连接中断',cancelled:'已按请求停止'
   };
   const coverage=document.createElement('p');coverage.className='hint';
   const skipped=result.skipped_screens.length;
   coverage.textContent=['名称匹配 '+result.matched_screens+' / '+result.total_screens+' 屏',
     skipped?'跳过 '+skipped+' 屏':'',reasons[result.reason]].filter(Boolean).join(' · ');
   panel.append(coverage);
+  if(isText){
+    renderAppPageText(panel,result);
+    box.append(panel);
+    return;
+  }
   const hasSummary=Array.isArray(result.field_summary);
   if(hasSummary||result.screens.length){
     const picker=document.createElement('select'),label=document.createElement('label'),details=document.createElement('dl');
