@@ -253,7 +253,8 @@ def cross_channel_agreement(objects, tolerance=3):
 def identity_summary(objects):
     counts = dict.fromkeys(('objects_with_phone_report', 'id_verified', 'name_verified_only',
                             'operator_declared', 'identity_unverified', 'identity_not_recorded',
-                            'identity_snapshot_title_only', 'count_corroborated'), 0)
+                            'identity_snapshot_title_only', 'count_corroborated',
+                            'identity_gap_with_data'), 0)
     for obj in objects:
         if not obj.get('latest_phone_reason'):
             continue
@@ -280,10 +281,16 @@ def identity_summary(objects):
         if (category in ('id_verified', 'name_verified_only') and identity.get('count_from_report') is True
                 and (obj.get('target') or 0) > 0 and obj['target'] == obj.get('phone_target')):
             counts['count_corroborated'] += 1
+        # 5.4.4 身份缺口只有在「这个对象确实采到了数据」时才影响数据归属；
+        #       采到 0 条的对象缺身份，不构成「数据可能记错对象」的风险。
+        if category in ('identity_not_recorded', 'identity_unverified') and (obj.get('phone_collected') or 0) > 0:
+            counts['identity_gap_with_data'] += 1
     counts['note'] = ('按最近的手机报告中明确记录的 ID、名称和声明来源分类；'
                       '报告里没有身份字段的单列 identity_not_recorded，'
                       '其中同目录已有对象快照（详情页标题核对）的单列 identity_snapshot_title_only。'
-                      '总数印证只比较同一份手机身份报告和网页证据中的展示数。')
+                      '总数印证只比较同一份手机身份报告和网页证据中的展示数；'
+                      'identity_gap_with_data 数的是「缺身份但确实采到了数据」的对象，'
+                      '这才是数据可能记错归属的风险面。')
     return counts
 
 
