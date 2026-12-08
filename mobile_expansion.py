@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from core import bounds, parse_reviews, review_ancestry_available
 
 logger = logging.getLogger(__name__)
-EXPANSION_LABELS = {'hotel': '展开', 'shopping': '全文'}
+EXPANSION_LABELS = {'hotel': '展开', 'sight': '全文', 'restaurant': '全文', 'shopping': '全文'}
 
 
 def expansion_target(rows, screen, kind='hotel'):
@@ -24,7 +24,7 @@ def card_identity(row):
     return tuple(row[key] for key in ('author', 'date', 'rating', 'date_kind'))
 
 
-def verified_review_xml(xml, root, place, scope_reader):
+def verified_review_xml(xml, root, place, scope_reader, title_reader):
     texts = {node.get('text', '') for node in root.iter('node') if node.get('package') == 'ctrip.android.view'}
     if not texts & {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}:
         if scope_reader is not None:
@@ -33,18 +33,19 @@ def verified_review_xml(xml, root, place, scope_reader):
                 parents = {child: parent for parent in root.iter() for child in parent}
                 if review_ancestry_available(scroll, parents):
                     return ET.tostring(scroll, encoding='unicode')
-        elif '全部' in texts and texts & {'好评', '差评', '有图·视频'}:
+        elif (title_reader is None or title_reader(root) == place) and (
+                '全部' in texts and texts & {'好评', '差评', '有图·视频'}):
             return xml
     raise ValueError('展开时已离开目标点评页，停止采集')
 
 
-def expand_card(adb, target, stop, *, kind='hotel', place=None, scope_reader=None):
+def expand_card(adb, target, stop, *, kind='hotel', place=None, scope_reader=None, title_reader=None):
     logger.info('开始核对待展开的%s点评', kind)
     adb.ensure_foreground()
     before = adb.snapshot()
     root = ET.fromstring(before)
     screen_node = next((node for node in root.iter('node') if node.get('package') == 'ctrip.android.view'), None)
-    before_review = verified_review_xml(before, root, place, scope_reader)
+    before_review = verified_review_xml(before, root, place, scope_reader, title_reader)
     matches = [row for row in parse_reviews(before_review, kind, locate_expansion=True)
                if card_identity(row) == card_identity(target) and row['content'] == target['content']]
     current = expansion_target(matches, bounds(screen_node), kind) if screen_node is not None and len(matches) == 1 else None
@@ -60,7 +61,7 @@ def expand_card(adb, target, stop, *, kind='hotel', place=None, scope_reader=Non
         raise InterruptedError('已停止评论展开')
     adb.ensure_foreground()
     after = adb.snapshot()
-    after_review = verified_review_xml(after, ET.fromstring(after), place, scope_reader)
+    after_review = verified_review_xml(after, ET.fromstring(after), place, scope_reader, title_reader)
     rows = parse_reviews(after_review, kind, locate_expansion=True)
     if stop.is_set():
         raise InterruptedError('已停止评论展开')

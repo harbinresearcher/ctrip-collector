@@ -109,7 +109,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
             type(gallery_start_page) is not int or not 1 <= gallery_start_page <= 1000000):
         raise ValueError('图集起始页码须为正整数')
     if mode == 'app_reviews' and (type(expand_reviews) is not bool or (expand_reviews and kind not in EXPANSION_LABELS)):
-        raise ValueError('尝试展开正文目前支持酒店和购物点评')
+        raise ValueError('尝试展开正文选项无效')
     if mode == 'app_reviews' and type(refresh) is not bool:
         raise ValueError('重新读取选项无效')
     if type(save_visible_ai) is not bool or (save_visible_ai and (mode != 'app_reviews' or kind != 'hotel')):

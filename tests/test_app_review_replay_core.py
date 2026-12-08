@@ -76,6 +76,18 @@ class AppReviewReplayTests(unittest.TestCase):
             self.assertEqual(result['kinds'], ['shopping'])
             self.assertEqual([row['kind'] for row in rows], ['shopping'])
 
+    def test_sight_full_text_entry_backfills_from_real_archived_card(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            fixture = ('云冈石窟', 'sight-review-live-yungang.xml', '20261126T020159-574b79')
+            place, source, row = archive_screen(folder, 'sight', fixture)
+            row['has_expand'] = False  # older parsing did not recognize this label
+            save_legacy(folder, 'sight', place, source, row)
+            result, rows = replay(folder, ('sight',))
+            self.assertEqual(result['matched_reviews'], 1)
+            self.assertEqual(rows[0]['full_text_entry_observed'], 'True')
+            self.assertEqual(json.loads(rows[0]['field_evidence_sources'])['full_text_entry_observed'], source)
+
     def test_identical_card_under_a_different_named_object_is_not_replayed(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)

@@ -257,7 +257,7 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   <select id="sightGalleryPending" disabled></select>
   <div class="actions"><button id="recoverSightGallery" type="button" disabled>恢复已保存照片</button></div>
 </div>
-<div id="reviewExpandWrap" hidden><label for="reviewExpand"><input id="reviewExpand" type="checkbox" style="width:auto">尝试展开长评</label><p class="hint">每屏尝试一条。核对同一卡片后单独保存展开正文，包含展开后文字一致的购物点评。补采已有点评时，请勾选重新读取。</p></div>
+<div id="reviewExpandWrap" hidden><label for="reviewExpand"><input id="reviewExpand" type="checkbox" style="width:auto">尝试展开长评</label><p class="hint">每屏尝试一条。核对同一卡片后单独保存展开正文。景点和餐饮的展开为试用功能。补采已有点评时，请勾选重新读取。</p></div>
 <div id="reviewAiWrap" hidden>
   <label for="reviewAi"><input id="reviewAi" type="checkbox" style="width:auto">同时保存首屏 AI 总结</label>
   <p class="hint">请从酒店点评顶部开始。目标按本次读到的不同点评计数。</p>
@@ -385,7 +385,7 @@ $('reviewAi').addEventListener('change',showHotelAiExpansionOption);
 function showReviewOptions(){
   const reviews=$('mode').value==='app_reviews',kind=$('appKind').value;
   const verifiedTitle=reviews&&({restaurant:'餐厅',shopping:'购物地点'})[kind];
-  $('reviewExpandWrap').hidden=!reviews||!['hotel','shopping'].includes(kind);
+  $('reviewExpandWrap').hidden=$('reviewExpand').disabled=!reviews;
   const hotelReviews=reviews&&kind==='hotel';
   $('reviewAiWrap').hidden=!hotelReviews;
   showHotelAiExpansionOption();
@@ -968,7 +968,7 @@ $('task').onsubmit=async event=>{
       save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant'].includes(kind)&&$('reviewThumbnails').checked,
       save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
       expand_first_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked&&$('reviewAiExpand').checked,
-      expand_reviews:mode==='app_reviews'&&['hotel','shopping'].includes(kind)&&$('reviewExpand').checked,
+      expand_reviews:mode==='app_reviews'&&$('reviewExpand').checked,
       gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
       gallery_display_fallback:mode==='app_gallery'&&$('galleryFallback').checked,
       resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',

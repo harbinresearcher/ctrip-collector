@@ -87,29 +87,33 @@ def restaurant_photo_badge(nodes, tile):
     return None
 
 
-def visible_restaurant_full_text(card, body, parents):
+def inline_review_body_control(card, body, parents):
     scroll = parents.get(parents.get(card))
     if (parents.get(body) is not card or body.get('class') != 'android.widget.TextView'
-            or scroll is None or scroll.get('package') != APP or scroll.get('class') != 'android.widget.ScrollView'):
-        return False
-    # The observed card places a blank shade and its label over the last line of the body.
+            or scroll is None or scroll.get('package') != APP or scroll.get('class') != 'android.widget.ScrollView'
+            or scroll.get('scrollable') != 'true'):
+        return None
+    # A blank shade and its action label occupy the last line of the same review body.
     index = list(card).index(body)
     overlay = card[index + 1:index + 3]
     if len(overlay) != 2 or any(node.get('package') != APP or len(node) for node in overlay):
-        return False
+        return None
     shade, label = overlay
+    action = label.get('text')
     if (shade.get('class') != 'android.view.View'
             or any(shade.get(key) for key in ('text', 'resource-id', 'content-desc'))
-            or label.get('class') != 'android.widget.TextView' or label.get('text') != '全文'
-            or label.get('enabled') == 'false' or label.get('visible-to-user') == 'false'):
-        return False
+            or label.get('class') != 'android.widget.TextView' or action not in ('全文', '收起')
+            or not review_ancestry_available(label, parents)):
+        return None
     left, top, right, bottom = bounds(body)
     sx, sy, sr, sb = bounds(shade)
     x, y, r, b = bounds(label)
     vx, vy, vr, vb = bounds(scroll)
-    return ((left + right) // 2 <= sx <= x < r <= sr <= right
-            and (top + bottom) // 2 <= sy <= y < b <= sb <= bottom
-            and vx <= x < r <= vr and vy <= y < b <= vb)
+    if ((left + right) // 2 <= sx <= x < r <= sr <= right
+            and (top + bottom) // 2 <= sy <= y < b <= bottom and b <= sb <= bottom + 2
+            and vx <= x < r <= vr and vy <= y < b <= vb):
+        return action, [x, y, r, b]
+    return None
 
 
 def visible_restaurant_review_tiles(card, body, parents):
@@ -394,8 +398,12 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
                     fields['media_layout_unrecognized'] = 1
             if tiles:
                 fields['media_tiles_visible'] = len(tiles)
-            has_expand = ('展开' in texts
-                          or (kind == 'restaurant' and visible_restaurant_full_text(card, body_nodes[0], parents)))
+            body_control = (inline_review_body_control(card, body_nodes[0], parents)
+                            if kind in ('sight', 'restaurant') else None)
+            full_text_entry = body_control is not None and body_control[0] == '全文'
+            if full_text_entry:
+                fields['full_text_entry_observed'] = True
+            has_expand = '展开' in texts or full_text_entry
             rows.append({'author': author, 'date': date_node.get('text'),
                          'date_kind': 'stay_month' if kind == 'hotel' else 'review_date',
                          'rating': rating, 'content': body,
@@ -405,6 +413,8 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
                 rows[-1]['review_date_bounds'] = bounds(date_node)
             if locate_media and tiles:
                 rows[-1]['media_tile_bounds'] = tiles
+            if locate_expansion and body_control is not None:
+                rows[-1]['body_control'] = body_control
             if locate_expansion and kind == 'hotel':
                 # The verified layout keeps the body and its control under the same local container.
                 node = body_nodes[0]

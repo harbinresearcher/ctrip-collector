@@ -741,7 +741,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                     attempted_cards.add(store.review_key(target))
                     expansion_stats['attempted'] += 1
                     status, post_xml, expanded = expand_card(adb, target, stop, kind=kind, place=place.strip(),
-                                                             scope_reader=review_scope_reader)
+                                                             scope_reader=review_scope_reader,
+                                                             title_reader=sight_screen_title if kind == 'sight' else None)
                     if post_xml is not None:
                         evidence = raw / f'{index:05d}-expanded.xml'
                         evidence.write_text(post_xml, encoding='utf-8')

@@ -34,7 +34,8 @@ class RestaurantReviewFullTextTests(unittest.TestCase):
 
         self.assertEqual([row['has_expand'] for row in rows], [True, False])
         self.assertEqual(rows[0]['content'], body.get('text'))
-        self.assertFalse(any('body_control' in row for row in rows))
+        self.assertEqual(rows[0]['body_control'], ('全文', [1276, 1372, 1393, 1451]))
+        self.assertNotIn('body_control', rows[1])
 
     def test_first_collection_exports_the_has_expand_flag_without_tapping(self):
         xml = FIXTURE.read_text(encoding='utf-8')
