@@ -23,6 +23,10 @@
 `no_review_entry 61 / source_capped 20 / target_reached 19 / stalled_unverified 11 /
 target_scanned 9 / arrival_failed 4 / screen_budget_reached 2 / search_not_found 1`
 
+**两个数字容易混**：`--audit` 是 127 个（目录发现的全部对象），`--coverage` 是 93 个
+（其中有 `*-object.json` 对象快照的那些）。两者不是矛盾：没有快照的对象只出现在对账里。
+两条命令的**评论行数一致**——2026-12-08 实测都是 1897。
+
 身份证据分布：`name_verified_only 52 / identity_not_recorded 75 / id_verified 0 /
 identity_unverified 0`。
 **75 不是核验失败**，是早期报告里没写身份字段；用
