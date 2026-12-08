@@ -98,7 +98,7 @@ def read_gallery_screenshot(adb):
 
 
 def capture_display_fallback(adb, screen, before, region, output, object_key, category, stop, cache_result=None,
-                             *, check_region=None):
+                             *, check_region=None, observe_viewer=None):
     logger.info('开始核对图集显示画面')
     # 两次裁剪像素必须相同；页码稳定仍可能处于异步加载中。
     if stop.is_set() or stop.wait(0.5) or stop.is_set():
@@ -111,6 +111,8 @@ def capture_display_fallback(adb, screen, before, region, output, object_key, ca
         xml = adb.snapshot()
         if gallery_position(xml, category) != position or (check_region and check_region(xml, category) != region):
             raise ValueError('截图期间图集页码或主图区发生变化')
+        if observe_viewer is not None:
+            observe_viewer(xml)
 
     check_viewer()
     frame = read_gallery_screenshot(adb)

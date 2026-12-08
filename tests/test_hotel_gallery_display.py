@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import io
 import json
@@ -51,6 +52,15 @@ class HotelGalleryDisplayTests(unittest.TestCase):
                 self.assertEqual(page['index'], 5)
                 self.assertEqual(page['sha256'], hashlib.sha256(side).hexdigest())
                 self.assertFalse(report['original_files'])
+                footer = page['review_context']
+                self.assertEqual((footer['display_author'], footer['stay_month'], footer['room_type']),
+                                 ('旅客甲', '2023年12月入住', '锦华高级房-双床'))
+                self.assertEqual(footer['text_state'], 'collapsed_preview')
+                self.assertEqual(footer['ui_sha256'], hashlib.sha256(VIEWER.encode('utf-8')).hexdigest())
+                self.assertTrue(footer['text'].startswith('房间很棒'))
+                row, = csv.DictReader(io.StringIO(archive.read('review-context.csv').decode('utf-8-sig')))
+                self.assertEqual((row['page'], row['text'], row['photo_sha256']),
+                                 ('5', footer['text'], page['sha256']))
                 with Image.open(io.BytesIO(side)) as crop:
                     self.assertEqual(crop.size, (1440, 2124))
                     self.assertEqual(crop.getpixel((1, 1)), (0, 0, 255))
@@ -78,6 +88,38 @@ class HotelGalleryDisplayTests(unittest.TestCase):
                 self.assertEqual([page['index'] for page in manifest['pages']], [5, 6])
                 self.assertEqual(manifest['unique_image_count'], 1)
                 self.assertNotIn('file', manifest['pages'][1])
+
+    def test_unstable_footer_does_not_attach_review_text_and_preserves_crop(self):
+        from hotel_gallery_archive import open_hotel_gallery_display
+
+        changed = VIEWER.replace('旅客甲', '旅客乙')
+        with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as adb, \
+                patch('gallery_batch.read_gallery_screenshot', side_effect=lambda _: screenshot()), \
+                patch('gallery_capture.read_gallery_screenshot', side_effect=lambda _: screenshot()):
+            device = adb.return_value.__enter__.return_value
+            device.snapshot.side_effect = [VIEWER, VIEWER, changed, VIEWER, VIEWER]
+            stop = Mock(is_set=lambda: False, wait=lambda _: False)
+            result = make_job(REQUEST, folder, 'adb.exe')(stop, Mock())
+            with open_hotel_gallery_display(folder, result['run_id']) as stream, ZipFile(stream) as archive:
+                report = json.loads(archive.read('manifest.json'))
+                page, = report['pages']
+                self.assertIn(page['file'], archive.namelist())
+                self.assertEqual(page['review_context_status'], 'changed')
+                self.assertNotIn('review_context', page)
+
+    def test_text_from_the_outer_window_is_excluded(self):
+        from xml.etree import ElementTree as ET
+        from hotel_gallery_review import visible_gallery_review
+        from gallery_layout import viewer_region
+
+        root = ET.fromstring(VIEWER)
+        window = root.find('node')
+        ET.SubElement(window, 'node', {'package': 'ctrip.android.view', 'text': '无关弹层',
+                                      'class': 'android.widget.TextView', 'bounds': '[45,2727][1395,2780]'})
+        amended = ET.tostring(root, encoding='unicode')
+        result = visible_gallery_review(amended, (5, 30), viewer_region(amended, 'AI优选'))
+        self.assertEqual(result['display_author'], '旅客甲')
+        self.assertNotIn('无关弹层', result['text'])
 
     def test_display_option_rejects_incompatible_request(self):
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as adb:

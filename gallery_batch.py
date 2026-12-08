@@ -11,6 +11,7 @@ from PIL import Image
 from gallery_cache import GalleryCandidateSession
 from gallery_capture import capture_current_gallery_frame, capture_display_fallback, gallery_position, read_gallery_screenshot
 from gallery_layout import viewer_region
+from hotel_gallery_review import stable_gallery_review
 
 logger = logging.getLogger(__name__)
 
@@ -72,11 +73,13 @@ def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_c
                 if display_only:
                     if stop.is_set():
                         raise InterruptedError('图集采集已取消')
+                    viewer_frames = [xml]
                     with Image.open(io.BytesIO(read_gallery_screenshot(adb))) as screen:
                         if screen.width * screen.height > 20_000_000:
                             raise ValueError('截图尺寸超出限制')
                         result = capture_display_fallback(adb, screen, xml, current_region, output, object_key,
-                                                          confirmed_category, stop, check_region=viewer_region)
+                                                          confirmed_category, stop, check_region=viewer_region,
+                                                          observe_viewer=viewer_frames.append)
                     digest = result.get('sha256')
                     if digest and digest == previous_digest:
                         result = {'status': 'display_unverified', 'display_fallback_status': 'repeated_pixels'}
@@ -88,8 +91,11 @@ def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_c
                                                            save_display_fallback=save_display_fallback,
                                                            expected_position=position)
                 adb.ensure_foreground()
-                if gallery_position(adb.snapshot(), confirmed_category) != position:
+                after = adb.snapshot()
+                if gallery_position(after, confirmed_category) != position:
                     raise ValueError('采集期间页码被外部操作改变')
+                if display_only and result['status'] == 'display_saved':
+                    result.update(stable_gallery_review([*viewer_frames, after], position, current_region))
                 if result['status'] in {'saved', 'display_saved'} and result['gallery_index'] != position[0]:
                     raise ValueError('保存图片与预期页码不一致')
                 record['pages'].append({'index': position[0], 'total': position[1], 'result': result})

@@ -1215,8 +1215,10 @@ function renderGalleryRun(box,result){
   const missing=pages.filter(page=>!['saved','display_saved'].includes(page.result?.status));
   const last=pages.at(-1), summary=document.createElement('p');summary.className='hint';
   const direct=result.capture_mode==='display_only';
+  const reviews=direct?pages.filter(page=>page.result?.review_context_status==='observed').length:0;
   summary.textContent=(last?'本次读取第 '+pages[0].index+'–'+last.index+' 页（显示总数 '+last.total+'）':'本次未读取到页面')+
-    (direct?'':' · 缓存 '+stored+' 页')+' · 裁图 '+display+' 页 · 未保存 '+missing.length+' 页';
+    (direct?'':' · 缓存 '+stored+' 页')+' · 裁图 '+display+' 页 · 未保存 '+missing.length+' 页'+
+    (reviews?' · 点评资料 '+reviews+' 页':'');
   card.append(summary);
   const actions=document.createElement('div');actions.className='graph-actions';
   if(direct&&display&&/^[a-f0-9]{32}$/.test(result.run_id||''))actions.append(hotelGalleryDisplayLink(result.run_id));

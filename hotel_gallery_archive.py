@@ -1,5 +1,7 @@
 """Export verified hotel AI gallery display crops from a saved run."""
+import csv
 import hashlib
+import io
 import json
 import os
 import re
@@ -7,6 +9,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile, ZipInfo
 
+from hotel_gallery_review import REVIEW_FIELDS, fields_are_valid
 from object_identity import read_evidence
 from workbench_result_files import open_output_file
 
@@ -60,6 +63,38 @@ def crop_entry(archive, folder, index, total, object_key, result, accepted):
     return {'file': name, 'sha256': digest, 'bytes': size, 'crop_bounds': crop, 'dimensions': dimensions}
 
 
+def include_review_context(page, result):
+    status = result.get('review_context_status')
+    if status in ('changed', 'unavailable'):
+        page['review_context_status'] = status
+    if status != 'observed':
+        return
+    review = result.get('review_context')
+    if (not isinstance(review, dict) or not fields_are_valid(review)
+            or not isinstance(review.get('ui_sha256'), str) or not PNG_HASH.fullmatch(review['ui_sha256'])):
+        page['review_context_status'] = 'unavailable'
+        return
+    page.update(review_context_status='observed', review_context={key: review[key] for key in REVIEW_FIELDS})
+
+
+def include_review_table(archive, pages):
+    table = io.StringIO(newline='')
+    writer = csv.writer(table)
+    writer.writerow(('page', 'photo_sha256', *REVIEW_FIELDS))
+    count = 0
+    for page in pages:
+        review = page.get('review_context')
+        if review is None:
+            continue
+        values = (page['index'], page['sha256'], *(review[key] for key in REVIEW_FIELDS))
+        writer.writerow(["'" + value if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@'))
+                         else value for value in values])
+        count += 1
+    if count:
+        archive.writestr(ZipInfo('review-context.csv'), table.getvalue().encode('utf-8-sig'))
+    return count
+
+
 def open_hotel_gallery_display(output, run_id):
     if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
         raise ValueError('图集编号无效')
@@ -88,6 +123,7 @@ def open_hotel_gallery_display(output, run_id):
                 if result.get('status') == 'display_saved':
                     page.update(status='display_saved',
                                 **crop_entry(archive, folder, index, total, object_key, result, accepted))
+                    include_review_context(page, result)
                 pages.append(page)
             if not accepted:
                 raise ValueError('这份报告没有已保存的图集图片')
@@ -95,6 +131,9 @@ def open_hotel_gallery_display(output, run_id):
                         'source_method': 'app_gallery_display_crop', 'identity_verification': 'operator_declared',
                         'status': status, 'display_total': total, 'original_files': False, 'complete': False,
                         'unique_image_count': len(accepted), 'pages': pages}
+            review_count = include_review_table(archive, pages)
+            if review_count:
+                manifest.update(review_context_file='review-context.csv', review_context_pages=review_count)
             archive.writestr(ZipInfo('manifest.json'), json.dumps(manifest, ensure_ascii=False, indent=2))
         stream.seek(0)
         return stream
