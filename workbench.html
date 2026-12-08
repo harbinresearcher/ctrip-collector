@@ -245,6 +245,10 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   <label for="galleryDisplayOnly"><input id="galleryDisplayOnly" type="checkbox" style="width:auto" aria-describedby="galleryDisplayOnlyHint" checked>直接保存大图画面（ZIP）</label>
   <p class="hint" id="galleryDisplayOnlyHint">逐页保存稳定的显示裁图。压缩包含页码、图片和校验值。</p>
 </div>
+<div id="hotelGalleryToEndWrap" hidden>
+  <label for="hotelGalleryToEnd"><input id="hotelGalleryToEnd" type="checkbox" style="width:auto" aria-describedby="hotelGalleryToEndHint" disabled>连续采集到图集末页</label>
+  <p class="hint" id="hotelGalleryToEndHint">每批保存后自动核对断点，再采下一批。遇到缺页或断点无法核对时暂停。</p>
+</div>
 <div id="galleryFallbackWrap" hidden><label for="galleryFallback"><input id="galleryFallback" type="checkbox" style="width:auto">缓存无法匹配时，补录稳定的图集画面</label><p class="hint">补录图片带有独立标记，只保留查看区裁图，画质取决于手机显示。</p></div>
 <div id="hotelGalleryResumeWrap" hidden>
   <label for="hotelGalleryResume">已保存的续采记录</label>
@@ -303,11 +307,13 @@ function showGalleryStart(){
   const display=gallery&&$('galleryDisplayOnly').checked;
   const resume=$('hotelGalleryResume'),option=resume.selectedOptions[0],hasResume=display&&Boolean(resume.value);
   $('galleryDisplayOnlyWrap').hidden=!gallery;
+  $('hotelGalleryToEndWrap').hidden=$('hotelGalleryToEnd').disabled=!display;
   $('galleryStartWrap').hidden=$('galleryStart').disabled=!gallery||hasResume;
   $('hotelGalleryResumeWrap').hidden=resume.disabled=!display;
   $('galleryFallbackWrap').hidden=$('galleryFallback').disabled=!gallery||display;
   $('sightGalleryWrap').hidden=$('mode').value!=='sight_ai';
   if(!gallery)return;
+  $('pagesLabel').textContent=display&&$('hotelGalleryToEnd').checked?'每批图集页数上限':'图集页数上限';
   $('phoneNameLabel').hidden=$('name').hidden=true;
   if(hasResume){
     $('resourceId').value=option.dataset.objectId;
@@ -340,6 +346,7 @@ async function loadHotelGalleryOptions(preferred=null){
 $('mode').addEventListener('change',()=>{showGalleryStart();loadHotelGalleryOptions();});
 $('galleryStart').addEventListener('input',showGalleryStart);
 $('hotelGalleryResume').addEventListener('change',showGalleryStart);
+$('hotelGalleryToEnd').addEventListener('change',showGalleryStart);
 $('galleryDisplayOnly').addEventListener('change',()=>{
   if(!$('galleryDisplayOnly').checked)$('hotelGalleryResume').value='';
   showGalleryStart();
@@ -1027,6 +1034,7 @@ $('task').onsubmit=async event=>{
       gallery_resume_run:mode==='app_gallery'&&!$('hotelGalleryResume').disabled?$('hotelGalleryResume').value:'',
       gallery_display_only:mode==='app_gallery'&&$('galleryDisplayOnly').checked,
       gallery_display_fallback:mode==='app_gallery'&&!$('galleryFallback').disabled&&$('galleryFallback').checked,
+      ...(mode==='app_gallery'?{gallery_to_end:!$('hotelGalleryToEnd').disabled&&$('hotelGalleryToEnd').checked}:{}),
       resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',
       ...(mode==='sight_gallery'?{sight_gallery_to_end:$('sightGalleryToEnd').checked}:{}),
       max_pages:Number($(mode==='restaurant_review_gallery'?'restaurantGalleryPages':'pages').value),
@@ -1265,7 +1273,17 @@ function renderGalleryRun(box,result){
   const last=pages.at(-1), summary=document.createElement('p');summary.className='hint';
   const direct=result.capture_mode==='display_only';
   const reviews=direct?pages.filter(page=>page.result?.review_context_status==='observed').length:0;
-  summary.textContent=(last?'本次读取第 '+pages[0].index+'–'+last.index+' 页（显示总数 '+last.total+'）':'本次未读取到页面')+
+  const continuous=Number.isInteger(result.continuous_batches);
+  if(continuous){
+    const note=document.createElement('p');note.className='hint';
+    const stops={end_reached:'已到 App 显示的末页',page_unverified:'有一页暂时无法核对',resume_unverified:'无法核对续采断点',
+      page_not_advanced:'图集未翻到下一页',page_changed_unexpectedly:'图集页码发生变化',cancelled:'已停止',
+      report_write_failed:'无法写入最新进度',error:'图集读取失败'};
+    note.textContent='连续采集读取 '+result.continuous_batches+' 批，保存 '+result.continuous_saved_pages+' 张 · '+
+      (stops[result.continuous_stop]||'已结束');
+    card.append(note);
+  }
+  summary.textContent=(last?(continuous?'最后一批读取第 ':'本次读取第 ')+pages[0].index+'–'+last.index+' 页（显示总数 '+last.total+'）':'本次未读取到页面')+
     (direct?'':' · 缓存 '+stored+' 页')+' · 裁图 '+display+' 页 · 未保存 '+missing.length+' 页'+
     (reviews?' · 点评资料 '+reviews+' 页':'');
   card.append(summary);
@@ -1289,12 +1307,13 @@ function renderGalleryRun(box,result){
   if(missing.length)add('填入漏采页 '+missing[0].index,missing[0].index);
   const firstGap=pages.findIndex(page=>page.result?.status!=='display_saved');
   const anchor=direct?(firstGap===-1?last:pages[firstGap-1]):null;
-  if(anchor&&anchor.index<anchor.total){
+  const resumeRun=anchor&&anchor.index<anchor.total?result.run_id:(firstGap===0&&direct?result.resume_from?.run_id:'');
+  if(resumeRun){
     const button=document.createElement('button');button.type='button';button.textContent='选择续采记录';
     button.onclick=async()=>{
       $('mode').value='app_gallery';$('mode').dispatchEvent(new Event('change'));
       $('galleryDisplayOnly').checked=true;
-      await loadHotelGalleryOptions(result.run_id);
+      await loadHotelGalleryOptions(resumeRun);
       $('hotelGalleryResume').focus();
     };
     actions.append(button);

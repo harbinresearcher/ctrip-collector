@@ -42,6 +42,8 @@ def run_settings(request):
         if isinstance(queue_id, str) and re.fullmatch(r'[0-9a-f]{32}', queue_id):
             settings['queue_id'] = queue_id
     if request.get('mode') == 'app_gallery':
+        if type(request.get('gallery_to_end')) is bool:
+            settings['gallery_to_end'] = request['gallery_to_end']
         gallery_run = request.get('gallery_resume_run')
         if isinstance(gallery_run, str) and re.fullmatch(r'[0-9a-f]{32}', gallery_run):
             settings['gallery_resume_run'] = gallery_run

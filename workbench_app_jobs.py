@@ -5,7 +5,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from ai_capture import capture_ai
-from gallery_entry import capture_ai_gallery
+from gallery_entry import capture_ai_gallery, capture_ai_gallery_to_end
 from hotel_gallery_archive import RUN_ID as HOTEL_GALLERY_RUN_ID
 from hotel_review_entry import HotelReviewEntry, checked_detail_entry, review_display_count
 from mobile_expansion import EXPANSION_LABELS
@@ -83,6 +83,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     pages = request.get('max_pages', 10)
     display_fallback = request.get('gallery_display_fallback', False)
     display_only = request.get('gallery_display_only', False)
+    gallery_to_end = request.get('gallery_to_end', False)
     gallery_start_page = request.get('gallery_start_page')
     gallery_resume_run = request.get('gallery_resume_run', '')
     expand_reviews = request.get('expand_reviews', False)
@@ -109,6 +110,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     if mode == 'app_gallery' and (type(display_fallback) is not bool or type(display_only) is not bool
                                   or (display_only and display_fallback)):
         raise ValueError('请选择一种图集画面保存方式')
+    if mode == 'app_gallery' and (type(gallery_to_end) is not bool or (gallery_to_end and not display_only)):
+        raise ValueError('连续采集需要启用直接保存大图画面')
     if mode == 'app_gallery' and (not isinstance(gallery_resume_run, str)
                                   or (gallery_resume_run and (not HOTEL_GALLERY_RUN_ID.fullmatch(gallery_resume_run)
                                                               or not display_only or gallery_start_page is not None))):
@@ -153,6 +156,10 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
                 device.connect()
                 if mode == 'app_ai':
                     result = capture_ai(device, kind, name, resource_id, folder, stop)
+                elif mode == 'app_gallery' and gallery_to_end:
+                    result = capture_ai_gallery_to_end(device, resource_id, folder, stop, emit, max_pages=pages,
+                                                       start_page=gallery_start_page,
+                                                       resume_run=gallery_resume_run or None)
                 elif mode == 'app_gallery':
                     options = {}
                     if display_fallback:

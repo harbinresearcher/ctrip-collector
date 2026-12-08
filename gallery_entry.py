@@ -3,6 +3,7 @@ import hashlib
 import io
 import logging
 import re
+import subprocess
 import xml.etree.ElementTree as ET
 
 from pathlib import Path
@@ -22,7 +23,7 @@ from workbench_result_files import open_output_file
 logger = logging.getLogger(__name__)
 
 
-def resume_gallery(adb, folder, object_key, run_id, stop, max_pages):
+def resume_gallery(adb, folder, object_key, run_id, stop, max_pages, *, stop_on_unverified=False):
     anchor = hotel_gallery_checkpoint(folder, run_id)
     if anchor['object_key'] != object_key:
         raise ValueError('所选续采记录与酒店编号不一致')
@@ -57,11 +58,12 @@ def resume_gallery(adb, folder, object_key, run_id, stop, max_pages):
     swipe_gallery_page(adb, region, stop)
     reference = {'run_id': run_id, 'confirmed_page': index, 'sha256': digest}
     return collect_gallery_pages(adb, None, None, folder, object_key, 'AI优选', stop, max_pages=max_pages,
-                                 expected_start=(index + 1, total), display_only=True, resume_from=reference)
+                                 expected_start=(index + 1, total), display_only=True, resume_from=reference,
+                                 stop_on_unverified=stop_on_unverified)
 
 
 def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_display_fallback=False, start_page=None,
-                       display_only=False, resume_run=None):
+                       display_only=False, resume_run=None, stop_on_unverified=False):
     # /* ===== 步骤1：验证网格入口；数据源：用户打开的住客图集；操作：1) 验证酒店ID 2) 点击前记录缓存 ===== */
     logger.info('开始准备AI图集采集')
     if (not isinstance(resource_id, str) or not re.fullmatch(r'[0-9]{1,20}', resource_id)
@@ -75,8 +77,11 @@ def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_dis
     if resume_run is not None:
         if not display_only or start_page is not None or save_display_fallback:
             raise ValueError('从保存记录续采时请选择直接保存大图画面')
-        return resume_gallery(adb, Path(output).resolve(), object_key, resume_run, stop, max_pages)
+        return resume_gallery(adb, Path(output).resolve(), object_key, resume_run, stop, max_pages,
+                              stop_on_unverified=stop_on_unverified)
     capture_options = {'display_only': True} if display_only else {}
+    if stop_on_unverified:
+        capture_options['stop_on_unverified'] = True
     adb.ensure_foreground()
     xml = adb.snapshot()
     if start_page is not None:
@@ -136,3 +141,38 @@ def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_dis
     return collect_gallery_pages(adb, baseline, None, output, object_key, 'AI优选', stop,
                                  max_pages=max_pages, save_display_fallback=save_display_fallback,
                                  **capture_options)
+
+
+def capture_ai_gallery_to_end(adb, resource_id, output, stop, emit, *, max_pages, start_page=None, resume_run=None):
+    folder = Path(output).resolve()
+    segment = capture_ai_gallery(adb, resource_id, folder, stop, max_pages=max_pages, start_page=start_page,
+                                 display_only=True, resume_run=resume_run, stop_on_unverified=True)
+    latest = segment
+    batches, saved_pages = 0, 0
+    while True:
+        pages = segment['pages']
+        if pages:
+            latest = segment
+            batches += 1
+            saved_pages += sum(page['result']['status'] == 'display_saved' for page in pages)
+            emit(f"已读取第 {batches} 批，本次连续采集已保存 {saved_pages} 张照片")
+        reason = 'report_write_failed' if segment.get('export_error') else segment['status']
+        if reason != 'page_limit':
+            break
+        if stop.is_set():
+            reason = 'cancelled'
+            break
+        try:
+            segment = resume_gallery(adb, folder, segment['object_key'], segment['run_id'], stop, max_pages,
+                                     stop_on_unverified=True)
+        except InterruptedError:
+            reason = 'cancelled'
+            break
+        except ValueError:
+            reason = 'resume_unverified'
+            break
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            reason = 'error'
+            break
+    return {**latest, 'continuous_batches': batches, 'continuous_saved_pages': saved_pages,
+            'continuous_stop': reason}

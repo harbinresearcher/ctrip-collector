@@ -30,7 +30,7 @@ def swipe_gallery_page(adb, region, stop):
 
 def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_category, stop, *,
                           max_pages=30, save_display_fallback=False, expected_start=None, display_only=False,
-                          resume_from=None):
+                          resume_from=None, stop_on_unverified=False):
     # /* ===== 步骤1：建立任务记录；数据源：当前已确认图集；操作：1) 限定页数 2) 创建独立进度文件 ===== */
     logger.info('开始图集分页任务')
     if not isinstance(max_pages, int) or isinstance(max_pages, bool) or not 1 <= max_pages <= 500:
@@ -115,6 +115,9 @@ def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_c
                     raise ValueError('保存图片与预期页码不一致')
                 record['pages'].append({'index': position[0], 'total': position[1], 'result': result})
                 checkpoint()
+                if stop_on_unverified and result['status'] != 'display_saved':
+                    record['status'] = 'page_unverified'
+                    break
                 if position[0] == position[1]:
                     record['status'] = 'end_reached'
                     break

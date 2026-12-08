@@ -19,7 +19,7 @@ HOTEL_KEY = re.compile(r'hotel-[1-9][0-9]{0,19}')
 PNG_HASH = re.compile(r'[a-f0-9]{64}')
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 STOP_STATES = {'running', 'end_reached', 'page_limit', 'cancelled', 'error', 'page_not_advanced',
-               'page_changed_unexpectedly'}
+               'page_changed_unexpectedly', 'page_unverified'}
 
 
 def add_crop(archive, output, digest, expected_size, name):

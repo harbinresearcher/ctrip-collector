@@ -5,7 +5,7 @@ import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 import unittest
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
@@ -203,9 +203,87 @@ class HotelGalleryDisplayTests(unittest.TestCase):
             device.run.assert_not_called()
             self.assertEqual(len(list(Path(folder).glob('gallery-run-*.json'))), 1)
 
+    def test_continuous_gallery_links_batches_and_stops_at_end_or_unverified_page(self):
+        from gallery_capture import gallery_position
+        from hotel_gallery_archive import open_hotel_gallery_series
+
+        for total, expected in ((6, 'end_reached'), (8, 'page_unverified')):
+            with (self.subTest(total=total), TemporaryDirectory() as folder,
+                  patch('workbench_app_jobs.Adb') as factory):
+                device = factory.return_value.__enter__.return_value
+                position = 5
+
+                def snapshot():
+                    xml = VIEWER.replace('5/30', f'{position}/{total}').replace('AI优选 30', f'AI优选 {total}')
+                    self.assertEqual(gallery_position(xml, 'AI优选'), (position, total))
+                    return xml
+
+                def swipe(*args):
+                    nonlocal position
+                    self.assertEqual(args[:3], ('shell', 'input', 'swipe'))
+                    position += 1
+
+                first, next_photo = screenshot(), screenshot(alternate=True)
+
+                def read_photo(_):
+                    return next_photo if position == 6 and total == 6 else first
+
+                device.snapshot.side_effect = snapshot
+                device.run.side_effect = swipe
+                stop = Mock(is_set=lambda: False, wait=lambda _: False)
+                with (patch('gallery_batch.read_gallery_screenshot', side_effect=read_photo),
+                      patch('gallery_capture.read_gallery_screenshot', side_effect=read_photo),
+                      patch('gallery_entry.read_gallery_screenshot', side_effect=read_photo)):
+                    result = make_job({**REQUEST, 'gallery_to_end': True}, folder, 'adb.exe')(stop, Mock())
+                device.run.assert_called_once()
+                self.assertEqual(result['continuous_stop'], expected)
+                self.assertEqual(result['continuous_batches'], 2)
+                self.assertEqual(result['continuous_saved_pages'], 2 if total == 6 else 1)
+                self.assertEqual(len(list(Path(folder).glob('gallery-run-*.json'))), 2)
+                with open_hotel_gallery_series(folder, result['run_id']) as stream, ZipFile(stream) as archive:
+                    manifest = json.loads(archive.read('manifest.json'))
+                    self.assertEqual([page['index'] for page in manifest['pages']], [5, 6])
+                    self.assertEqual(manifest['missing_page_ranges'],
+                                     [[1, 4]] if total == 6 else [[1, 4], [6, 8]])
+
+    def test_continuous_gallery_keeps_last_batch_if_resume_check_fails(self):
+        with (TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory,
+              patch('gallery_batch.read_gallery_screenshot', return_value=screenshot()),
+              patch('gallery_capture.read_gallery_screenshot', return_value=screenshot()),
+              patch('gallery_entry.read_gallery_screenshot', return_value=screenshot(alternate=True))):
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = VIEWER
+            stop = Mock(is_set=lambda: False, wait=lambda _: False)
+            result = make_job({**REQUEST, 'gallery_to_end': True}, folder, 'adb.exe')(stop, Mock())
+            device.run.assert_not_called()
+            self.assertEqual(result['continuous_stop'], 'resume_unverified')
+            self.assertEqual(result['continuous_saved_pages'], 1)
+            self.assertTrue(Path(result['report_file']).is_file())
+            self.assertEqual(len(list(Path(folder).glob('gallery-run-*.json'))), 1)
+
+    def test_continuous_gallery_can_stop_between_batches(self):
+        frame = screenshot()
+        with (TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory,
+              patch('gallery_batch.read_gallery_screenshot', return_value=frame),
+              patch('gallery_capture.read_gallery_screenshot', return_value=frame)):
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = VIEWER
+            stop = Event()
+
+            def emit(message):
+                if message.startswith('已读取第'):
+                    stop.set()
+
+            result = make_job({**REQUEST, 'gallery_to_end': True}, folder, 'adb.exe')(stop, emit)
+            device.run.assert_not_called()
+            self.assertEqual(result['continuous_stop'], 'cancelled')
+            self.assertEqual(result['continuous_saved_pages'], 1)
+            self.assertEqual(len(list(Path(folder).glob('gallery-run-*.json'))), 1)
+
     def test_display_option_rejects_incompatible_request(self):
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as adb:
-            for change in ({'gallery_display_only': 'yes'}, {'gallery_display_fallback': True}):
+            for change in ({'gallery_display_only': 'yes'}, {'gallery_display_fallback': True},
+                           {'gallery_to_end': 'true'}, {'gallery_to_end': True, 'gallery_display_only': False}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     make_job({**REQUEST, **change}, folder, 'adb.exe')
             adb.assert_not_called()
