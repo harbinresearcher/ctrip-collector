@@ -1646,6 +1646,26 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 工作台任务流验收：建任务 → 完成 → 结果（2026-12-08）
+
+GUI 的「点按钮建任务」等价于 `POST /api/start`。用打包版工作台跑一个纯本地的
+`coverage` 任务（不需要设备也不需要网络）：
+
+```
+POST /api/start  {"mode":"coverage"}          -> HTTP 200
+GET  /api/state                               -> status=finished, error=""
+     消息：正在统计已保存的网页和手机数据，无需连接手机 / 已统计当前目录；不同来源的评论分开计数
+     结果字段：scope, complete, invalid_object_files, objects, report_file, android, network_database
+GET  /api/export?object=sight-110142&format=observations -> HTTP 200、19378 字节
+```
+
+说明「在工作台里建任务 → 等它跑完 → 下载结果」这条链路是通的。
+
+顺带记一个**验证环境**的坑（不是产品问题）：本机沙箱不允许写系统 TEMP，Python 的
+`tempfile.gettempdir()` 会回退到当前目录，SQLite 排序时找不到可写的临时目录，
+报 `unable to open database file`。把 `TEMP/TMP/SQLITE_TMPDIR` 指到工作区内可写目录后，
+`--coverage` 与上面的任务都正常。教师机器上 TEMP 正常，不受影响。
+
 ### 工作台读路径验收：打包版能打开已有采集目录（2026-12-08）
 
 用打包版把工作台指向已有 127 个对象的采集目录（`--workbench --no-browser --port 0 --output <目录>`）：
