@@ -2,7 +2,7 @@
 
 > 面向接手的人：这份文件只写**结论、证据和下一步**。口径定义见 [GOAL.md](GOAL.md)、
 > 部署细节见 [DEPLOYMENT.md](DEPLOYMENT.md)、变更历史见 [ROADMAP.md](../ROADMAP.md)。
-> 最后更新：2026-12-08，代码版本 0.50.0，以下打包和采集统计沿用 0.48.0 的验收记录。
+> 最后更新：2026-12-08，代码版本 0.51.0，以下打包和采集统计沿用 0.48.0 的验收记录。
 
 ## 1. 一句话状态
 
@@ -46,13 +46,12 @@ identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_
 - 安装包：Inno Setup 6.7.3 编译成功，`CtripCollector-Setup-x64.exe` 68.5 MB（SHA256 见 GOAL.md）。
 - 首次运行：空目录下工作台可用（`/api/state` 等均 200），数据目录在开始任务时才创建。
 - 酒店 AI 图集：Windows Chrome 用历史第 4 至 7 页回放连续采集，模拟到达末页和截图重复。重复时回到已核对的第 6 页继续。跨批次 ZIP 可离线下载，内含缺页范围。
+- 点评研究包：Windows Chrome 回放酒店与购物点评，核对 CSV、各 3 张裁图和酒店同次采集的 3 段 AI 总结。通过历史任务下载可复现同一 ZIP。
 - 工作台任务流：`POST /api/start` → `finished` → `/api/export` 返回 4xx 万字节级文件。
 
 ## 4. 未验证（要在有设备/干净机器上补）
 
-1. **手机侧跑通一次采集**（含打包版）。本机 `HypervisorPresent=False`，模拟器报
-   `x86_64 emulation currently requires hardware acceleration`。开启 WHPX 或 AEHD 并重启后，
-   先跑 1 个对象小样，再跑 `--phone-queue --reverify-identity` 的 34 条。
+1. **实时 Android 采集**（含打包版）。本机支持硬件虚拟化，Windows 的 `HypervisorPlatform` 未启用，官方模拟器加速检查返回 6。启用 Windows 虚拟机监控程序平台后，先确认模拟器 ADB 在线，再跑 1 个对象小样和 `--phone-queue --reverify-identity` 的 34 条。
 2. **安装包双击安装**：自动化会话里 setup 进程会被拦截（数秒消失、不建目录不留日志），
    必须在普通桌面会话里双击，核对安装目录、桌面/开始菜单入口、卸载项。
 3. **干净 Windows 演练**：按 DEPLOYMENT.md 装一遍，跑「配置 → 建任务 → 下载结果」。
