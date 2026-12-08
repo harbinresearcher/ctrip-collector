@@ -8,6 +8,7 @@ from ai_capture import capture_ai
 from gallery_entry import capture_ai_gallery, capture_ai_gallery_to_end
 from hotel_gallery_archive import RUN_ID as HOTEL_GALLERY_RUN_ID
 from hotel_review_entry import HotelReviewEntry, checked_detail_entry, review_display_count
+from hotel_review_thumbnails import REVIEW_THUMBNAIL_KINDS
 from mobile_expansion import EXPANSION_LABELS
 from object_identity import positive_identity, read_evidence, resolve_object_ref
 from runner import Adb, collect
@@ -128,8 +129,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     if type(expand_first_ai) is not bool or (expand_first_ai and not save_visible_ai):
         raise ValueError('尝试展开需要同时启用保存酒店首屏 AI 总结')
     if type(save_review_thumbnails) is not bool or (save_review_thumbnails and
-                                                    (mode != 'app_reviews' or kind not in {'hotel', 'restaurant'})):
-        raise ValueError('点评图片仅用于酒店或餐厅点评任务')
+                                                    (mode != 'app_reviews' or kind not in REVIEW_THUMBNAIL_KINDS)):
+        raise ValueError('点评裁图仅用于酒店、餐厅和购物地点的点评任务')
     if type(swipes) is not int or not 1 <= swipes <= 800000:
         raise ValueError('滑动次数须为1至800000')
     name, folder = name.strip(), Path(output).resolve()

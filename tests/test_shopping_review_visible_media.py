@@ -1,17 +1,24 @@
 import csv
+import hashlib
+import io
 import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+from PIL import Image, ImageDraw
 
 from core import parse_reviews
 from mobile_scoped_store import MobileScopedStore
 from runner import collect, shopping_review_screen
 from sight_review_replay import replay_app_reviews
+from workbench_jobs import make_job
 from workbench_preview import read_scoped_mobile_preview
+from workbench_result_files import open_review_thumbnails
 
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'shopping-review-full-text-archived.xml'
@@ -66,6 +73,46 @@ class ShoppingReviewVisibleMediaTests(unittest.TestCase):
             preview, = read_scoped_mobile_preview(folder)['items']
             self.assertEqual(preview['card_fields']['media_tiles_visible'], 3)
         device.run.assert_not_called()
+
+    def test_workbench_crops_only_media_from_the_matched_shopping_review(self):
+        boxes = [(42, 1474, 367, 1799), (378, 1474, 703, 1799), (713, 1474, 1038, 1799)]
+        frame = Image.new('RGB', (1080, 2400), 'white')
+        draw = ImageDraw.Draw(frame)
+        # A non-flat area from an adjacent review must never be attributed to this review.
+        draw.rectangle((42, 369, 366, 500), fill='magenta')
+        for (left, top, right, bottom), color in zip(boxes, ('navy', 'green', 'orange'), strict=True):
+            draw.rectangle((left, top, right - 1, (top + bottom) // 2), fill=color)
+        with io.BytesIO() as png:
+            frame.save(png, format='PNG')
+            payload = png.getvalue()
+        request = {'mode': 'app_reviews', 'kind': 'shopping', 'name': NAME, 'resource_id': '4444',
+                   'limit': 1, 'max_swipes': 1, 'save_review_thumbnails': True}
+        with (TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory,
+              patch('hotel_review_thumbnails.read_gallery_screenshot', return_value=payload) as screenshot):
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = FIXTURE.read_text(encoding='utf-8')
+            result = make_job(request, folder, 'adb.exe')(Event(), Mock())
+            screenshot.assert_called_once_with(device)
+            self.assertEqual(result['review_thumbnails']['saved_count'], 3)
+            with Path(result['sample_csv']).open(encoding='utf-8-sig', newline='') as stream:
+                row, = csv.DictReader(stream)
+            stream, download = open_review_thumbnails(folder, {'status': 'finished', 'result': result},
+                                                       result['run_id'])
+            self.assertEqual(download, 'shopping-review-thumbnails.zip')
+            with stream, ZipFile(stream) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+                self.assertEqual(manifest['source'], 'shopping_review_display_crops')
+                self.assertEqual(manifest['sample_csv'], Path(result['sample_csv']).name)
+                self.assertFalse(manifest['original_files'])
+                items = manifest['thumbnails']
+                self.assertEqual([tuple(item['crop_bounds']) for item in items], boxes)
+                for item, box in zip(items, boxes, strict=True):
+                    self.assertEqual((item['review_key'], item['sample_order']), (row['key'], int(row['run_order'])))
+                    crop = archive.read(item['file'])
+                    self.assertEqual(hashlib.sha256(crop).hexdigest(), item['sha256'])
+                    with Image.open(io.BytesIO(crop)) as picture:
+                        self.assertEqual(picture.tobytes(), frame.crop(box).tobytes())
+            device.run.assert_not_called()
 
     def test_offline_replay_recovers_media_count_from_the_historical_page(self):
         with TemporaryDirectory() as folder:

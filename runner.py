@@ -16,7 +16,7 @@ from mobile_review_context import read_review_context, summarize_review_count
 from mobile_review_fields import SHOPPING_DIMENSION, SHOPPING_RATING_FIELDS
 from hotel_review_ai import save_review_summary
 from hotel_review_entry import HotelReviewEntry, review_display_count
-from hotel_review_thumbnails import ReviewThumbnails
+from hotel_review_thumbnails import REVIEW_THUMBNAIL_KINDS, ReviewThumbnails
 from layout_fingerprint import attach_layout, mobile_family, structure_fingerprint
 from review_screen import review_screen_state
 from local_locks import FileLockBusy, reserve_android_device
@@ -527,8 +527,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
         raise ValueError('首屏 AI 总结需要按对象编号保存的酒店点评任务')
     if type(expand_first_ai) is not bool or (expand_first_ai and not save_visible_ai):
         raise ValueError('展开首屏 AI 总结需要启用酒店点评任务的 AI 总结保存')
-    if save_review_thumbnails and (kind not in ('hotel', 'restaurant') or object_id is None):
-        raise ValueError('点评缩略图需要按对象编号保存的酒店或餐厅点评任务')
+    if save_review_thumbnails and (kind not in REVIEW_THUMBNAIL_KINDS or object_id is None):
+        raise ValueError('点评裁图需要按对象编号保存的酒店、餐厅或购物地点点评任务')
     # 身份来源只认固定三态；证据清单说明编号出处，但不等于与手机屏幕比对过。
     if identity_source not in IDENTITY_SOURCES:
         raise ValueError('身份来源必须是 ' + ' / '.join(IDENTITY_SOURCES))

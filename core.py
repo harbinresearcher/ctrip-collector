@@ -185,9 +185,10 @@ def review_ancestry_available(node, parents):
     return True
 
 
-def shopping_review_rows(root, *, locate_expansion=False):
+def shopping_review_rows(root, *, locate_expansion=False, locate_media=False):
     rows = []
-    parents = {child: parent for parent in root.iter() for child in parent} if locate_expansion else {}
+    locate = locate_expansion or locate_media
+    parents = {child: parent for parent in root.iter() for child in parent} if locate else {}
     for scroll in root.iter('node'):
         if (scroll.get('package') != APP or scroll.get('class') != 'android.widget.ScrollView'
                 or len(scroll) != 1 or scroll[0].get('package') != APP):
@@ -199,9 +200,10 @@ def shopping_review_rows(root, *, locate_expansion=False):
         markers = [index for index, node in enumerate(nodes) if node.get('class') == 'android.view.ViewGroup'
                    and len(node) == 0 and not (node.get('text') or node.get('content-desc'))
                    and bounds(node)[::2] == [left, right]]
-        can_locate = locate_expansion and review_ancestry_available(scroll[0], parents)
+        can_locate = locate and review_ancestry_available(scroll[0], parents)
         for start, end in zip(markers, markers[1:] + [len(nodes)]):
-            if row := shopping_review_row(nodes[start:end], viewport, locate_expansion=can_locate):
+            if row := shopping_review_row(nodes[start:end], viewport, locate_expansion=locate_expansion and can_locate,
+                                          locate_media=locate_media and can_locate):
                 rows.append(row)
     return rows
 
@@ -230,7 +232,7 @@ def shopping_full_text_control(group, body, card_bottom):
     return controls[0] if len(controls) == 1 else None
 
 
-def count_shopping_media_tiles(nodes, viewport, card, body, date):
+def shopping_media_tile_bounds(nodes, viewport, card, body, date):
     left, top, right, bottom = viewport
     media_top = max(top, card[1], bounds(body)[3])
     media_bottom = min(bottom, card[3], bounds(date)[1])
@@ -245,7 +247,7 @@ def count_shopping_media_tiles(nodes, viewport, card, body, date):
                  and (box := bounds(node))[::2] == [left, right]
                  and media_top <= box[1] < box[3] <= media_bottom]
     if len(carousels) != 1 or not visible(carousels[0][0], 'android.view.ViewGroup'):
-        return 0
+        return []
     carousel = carousels[0]
     _, carousel_top, _, carousel_bottom = bounds(carousel)
     tiles = set()
@@ -261,10 +263,10 @@ def count_shopping_media_tiles(nodes, viewport, card, body, date):
                 and .28 * (right - left) <= width <= .35 * (right - left)
                 and abs(width - (b - y)) <= max(2, width * .015)):
             tiles.add((x, y, r, b))
-    return len(tiles)
+    return sorted(tiles)
 
 
-def shopping_review_row(nodes, viewport, *, locate_expansion=False):
+def shopping_review_row(nodes, viewport, *, locate_expansion=False, locate_media=False):
     bounds_region = bounds(nodes[0])
     _, top, _, bottom = bounds_region
     width = viewport[2] - viewport[0]
@@ -303,12 +305,15 @@ def shopping_review_row(nodes, viewport, *, locate_expansion=False):
     has_expand = ((control is not None and control[0] == '全文')
                   or any(word.strip() in ('展开', '展开全文') for word in texts))
     fields = extract_card_fields('shopping', texts, content, rating)
-    if tile_count := count_shopping_media_tiles(nodes[nodes.index(group) + 1:date_index], viewport,
-                                                bounds_region, body, nodes[date_index]):
-        fields['media_tiles_visible'] = tile_count
+    tiles = shopping_media_tile_bounds(nodes[nodes.index(group) + 1:date_index], viewport,
+                                       bounds_region, body, nodes[date_index])
+    if tiles:
+        fields['media_tiles_visible'] = len(tiles)
     row = {'author': nodes[avatars[0] + 1].get('text', '').strip(), 'date': date, 'date_kind': 'review_date',
            'rating': rating, 'content': content, 'has_expand': has_expand,
            'raw_texts': texts, 'card_fields': fields}
+    if locate_media and tiles:
+        row['media_tile_bounds'] = tiles
     if locate_expansion and control and viewport[1] <= control[1][1]:
         row['body_control'] = control
     return row
@@ -340,7 +345,7 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
     if not any(n.get('package') == 'ctrip.android.view' for n in root.iter('node')):
         raise ValueError('当前界面不是携程')
     if kind == 'shopping':
-        rows = shopping_review_rows(root, locate_expansion=locate_expansion)
+        rows = shopping_review_rows(root, locate_expansion=locate_expansion, locate_media=locate_media)
         logger.info('购物页面解析完成，识别 %s 张评论卡片', len(rows))
         return rows
     parents = {child: parent for parent in root.iter() for child in parent}

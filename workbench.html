@@ -449,9 +449,9 @@ function showReviewOptions(){
   showHotelAiExpansionOption();
   $('hotelReviewEntryWrap').hidden=$('hotelReviewEntry').disabled=!hotelReviews;
   if(!hotelReviews)$('hotelReviewEntry').checked=false;
-  $('reviewThumbnailsWrap').hidden=$('reviewThumbnails').disabled=!reviews||!['hotel','restaurant'].includes(kind);
-  $('reviewThumbnailsLabel').textContent=kind==='restaurant'?'保存点评图片':'保存点评缩略图';
-  $('reviewThumbnailsHint').textContent=kind==='restaurant'
+  $('reviewThumbnailsWrap').hidden=$('reviewThumbnails').disabled=!reviews||!['hotel','restaurant','shopping'].includes(kind);
+  $('reviewThumbnailsLabel').textContent=kind==='hotel'?'保存点评缩略图':'保存点评图片';
+  $('reviewThumbnailsHint').textContent=kind!=='hotel'
     ? '核对点评和完整可见的图片位置后，从 App 画面裁图并导出 ZIP，最多 300 张。此选项按本次读到的不同点评计数。'
     : '只裁剪卡片上完整可见的格子，最多保存 300 张。此选项按本次读到的不同点评计数，采集会增加页面核对。';
   const targetType=$('mode').value==='restaurant_review_gallery'?'餐厅':verifiedTitle;
@@ -1026,7 +1026,7 @@ $('task').onsubmit=async event=>{
       expand_sight_ai:mode==='sight_ai',
       save_sight_gallery_thumbnails:mode==='sight_ai'&&$('sightGallery').checked,
       ...(mode==='sight_native_media'?{save_native_media_crops:$('nativeMediaCrops').checked}:{}),
-      save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant'].includes(kind)&&$('reviewThumbnails').checked,
+      save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant','shopping'].includes(kind)&&$('reviewThumbnails').checked,
       save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
       expand_first_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked&&$('reviewAiExpand').checked,
       expand_reviews:mode==='app_reviews'&&$('reviewExpand').checked,
@@ -1912,7 +1912,7 @@ function renderMobileSampling(box,result){
   const firstAi=result.first_screen_ai;
   const thumbnails=result.review_thumbnails;
   if(thumbnails){
-    const imageLabel=result.kind==='restaurant'?'点评图片裁图':'点评缩略图';
+    const imageLabel=result.kind==='hotel'?'点评缩略图':'点评图片裁图';
     line(imageLabel+'：已保存 '+thumbnails.saved_count+' 张'+(thumbnails.skipped_screens?' · '+thumbnails.skipped_screens+' 屏未能完整保存':'')+(thumbnails.limit_reached?' · 达到保存上限':'')+'。');
     if(thumbnails.archive){
       const crops=document.createElement('a'),row=document.createElement('p');

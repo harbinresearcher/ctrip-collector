@@ -13,12 +13,13 @@ from gallery_capture import read_gallery_screenshot
 
 logger = logging.getLogger(__name__)
 MAX_TILES = 300
+REVIEW_THUMBNAIL_KINDS = ('hotel', 'restaurant', 'shopping')
 
 
 class ReviewThumbnails:
     def __init__(self, folder, run_id, *, kind='hotel'):
-        if kind not in ('hotel', 'restaurant'):
-            raise ValueError('点评缩略图仅支持酒店和餐厅')
+        if kind not in REVIEW_THUMBNAIL_KINDS:
+            raise ValueError('点评裁图仅支持酒店、餐厅和购物地点')
         self.path = Path(folder) / f'{kind}-review-thumbnails-{run_id}.zip'
         self.kind = kind
         self.run_id = run_id

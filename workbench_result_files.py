@@ -7,6 +7,7 @@ import stat
 from pathlib import Path
 from zipfile import is_zipfile
 
+from hotel_review_thumbnails import REVIEW_THUMBNAIL_KINDS
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ def open_review_thumbnails(output, snapshot, run):
             or not isinstance(run, str) or not MOBILE_REVIEW_RUN_ID.fullmatch(run)):
         raise ValueError('当前任务没有对应的点评图片')
     kind = result.get('kind')
-    if kind not in ('hotel', 'restaurant'):
+    if kind not in REVIEW_THUMBNAIL_KINDS:
         raise ValueError('当前任务不支持点评图片下载')
     name = f'{kind}-review-thumbnails-{run}.zip'
     metadata = result.get('review_thumbnails')
