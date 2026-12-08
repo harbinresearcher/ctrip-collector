@@ -67,8 +67,13 @@ def write_coverage_report(folder, *, include_android=False):
     # /* ===== 步骤2：统计评论字段；数据源：SQLite快照；操作：1) 区分缺失和非空 2) 保留错误行数量 ===== */
     logger.info('开始统计评论字段')
     if network_available:
-        with closing(sqlite3.connect(database.as_uri()+'?mode=ro',uri=True)) as db:
-            count_fields(db.execute('SELECT object_key,data FROM network_reviews ORDER BY object_key,rowid'), get)
+        # 2.1 数据库损坏时要明确说「读不了」，不能让崩溃栈直接甩给使用者，
+        #     也不能把它当成功、显示成「采了 0 条」。
+        try:
+            with closing(sqlite3.connect(database.as_uri()+'?mode=ro',uri=True)) as db:
+                count_fields(db.execute('SELECT object_key,data FROM network_reviews ORDER BY object_key,rowid'), get)
+        except sqlite3.Error as exc:
+            raise ValueError(f'网络数据库无法读取（{database.name}）：{exc}') from exc
     # 2.2 手机数据的手填身份和网页对象身份是不同依据，来源和计数始终分开。
     report_path=folder/('coverage-'+uuid.uuid4().hex+'.json')
     report={'scope':'local_network_database_only','complete':False,'invalid_object_files':invalid_objects,
