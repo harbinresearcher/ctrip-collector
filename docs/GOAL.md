@@ -1646,6 +1646,27 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 首次运行验收：数据目录不存在时工作台照常可用（2026-12-08）
+
+安装包的桌面快捷方式带 `--workbench --output "%LOCALAPPDATA%\CtripCollector\data"`，
+而干净机器上这个目录**并不存在**。用打包版在空目录上实跑：
+
+| 检查 | 结果 |
+| --- | --- |
+| `--workbench --no-browser --port 0 --output <不存在目录>` | 正常监听（本次自动选 13044） |
+| `GET /` | **HTTP 200**、177195 字节 |
+| `GET /api/state` | 200，`{"status": "idle", ...}` |
+| `GET /api/task-history` | 200，`{"runs": []}` |
+| `GET /api/android-readiness` | 200，`{"state": "disconnected"}` |
+| 数据目录是否被提前创建 | **否**——`WorkbenchRunHistory.reserve()` 在**开始任务时**才 `mkdir(parents=True)` |
+
+结论：老师第一次双击不会因为目录缺失而报错，目录在开始第一个任务时创建。
+
+顺带明确一条使用说明：`--audit` 要求目录已存在（不存在时报「输出目录不存在，无法对账」并退出 1），
+这是有意的——对账不该凭空创出空目录让人误以为「采了 0 条」。
+
+**未验证**：从这个空目录真正启动一个任务（需要设备或真实网络采集）。
+
 ### 交付前置条件：浏览器走系统 Edge/Chrome，包里不打包 Chromium（2026-12-08）
 
 部署手册写着「需要 Playwright 自带浏览器的任务随包提供 Chromium」。核查下来**我们的任务不需要**：
