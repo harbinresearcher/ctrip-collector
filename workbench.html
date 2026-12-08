@@ -183,6 +183,14 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   <label for="autoSight"><input id="autoSight" type="checkbox" style="width:auto" aria-describedby="autoSightHint" disabled>自动打开景点点评</label>
   <p class="hint" id="autoSightHint">将模拟器停在携程首页或该景点的点评页。自动搜索需要本地景点快照保存了地址。</p>
 </div>
+<div id="hotelReviewEntryWrap" hidden>
+  <label for="hotelReviewEntry"><input id="hotelReviewEntry" type="checkbox" style="width:auto" aria-describedby="hotelReviewEntryHint" disabled>从酒店详情打开点评（试验功能）</label>
+  <p id="hotelReviewEntryHint" class="hint">将模拟器停在酒店详情顶部。程序会比对名称、完整地址和显示的点评条数。</p>
+  <div id="hotelDetailAddressWrap" hidden>
+    <label for="hotelDetailAddress">酒店详情显示的完整地址</label>
+    <input id="hotelDetailAddress" maxlength="160" disabled>
+  </div>
+</div>
 <label for="name" id="phoneNameLabel">对象名称</label><input id="name" placeholder="与手机页面标题完全一致"><p class="hint" id="phoneHint">保持手机解锁并打开对应页面。</p><div id="appDetails" hidden><div id="idField"><label for="resourceId">携程对象数字 ID</label><input id="resourceId" inputmode="numeric" placeholder="酒店或景点详情链接中的数字 ID"><p class="hint" id="resourceIdHint">ID 用于隔离不同对象，由操作者核对。程序尚不能确认当前手机页面属于该 ID。</p></div><div id="swipesField"><label for="swipes">手机评论滚动次数上限</label><input id="swipes" type="number" min="1" max="10000" value="1500"></div><div id="restaurantGalleryPagesWrap" hidden><label for="restaurantGalleryPages">点评图集页数上限</label><input id="restaurantGalleryPages" type="number" min="1" max="50" value="10" disabled></div></div></div>
 <div id="ocrForm" hidden>
 <label for="ocrFile">携程截图</label><input id="ocrFile" type="file" accept="image/png,image/jpeg">
@@ -344,11 +352,23 @@ $('sightGalleryResume').onchange=()=>{
   if(name)$('name').value=name;
   showSightGalleryResume();
 };
+function showHotelDetailAddress(){
+  const useDetail=!$('hotelReviewEntry').disabled&&$('hotelReviewEntry').checked;
+  $('hotelDetailAddressWrap').hidden=$('hotelDetailAddress').disabled=!useDetail;
+  $('hotelDetailAddress').required=useDetail;
+  if(!$('hotelReviewEntry').disabled)$('phoneHint').textContent=useDetail
+    ?'将模拟器停在酒店详情顶部，让酒店名称、地址和点评条数同时可见。'
+    :'打开该酒店的全部点评列表，并核对名称和数字 ID。';
+}
+$('hotelReviewEntry').addEventListener('change',showHotelDetailAddress);
 function showReviewOptions(){
   const reviews=$('mode').value==='app_reviews',kind=$('appKind').value;
   const verifiedTitle=reviews&&({restaurant:'餐厅',shopping:'购物地点'})[kind];
   $('reviewExpandWrap').hidden=!reviews||!['hotel','shopping'].includes(kind);
-  $('reviewAiWrap').hidden=!reviews||kind!=='hotel';
+  const hotelReviews=reviews&&kind==='hotel';
+  $('reviewAiWrap').hidden=!hotelReviews;
+  $('hotelReviewEntryWrap').hidden=$('hotelReviewEntry').disabled=!hotelReviews;
+  if(!hotelReviews)$('hotelReviewEntry').checked=false;
   $('reviewThumbnailsWrap').hidden=$('reviewThumbnails').disabled=!reviews||!['hotel','restaurant'].includes(kind);
   $('reviewThumbnailsLabel').textContent=kind==='restaurant'?'保存点评图片':'保存点评缩略图';
   $('reviewThumbnailsHint').textContent=kind==='restaurant'
@@ -357,6 +377,7 @@ function showReviewOptions(){
   const targetType=$('mode').value==='restaurant_review_gallery'?'餐厅':verifiedTitle;
   $('resourceId').placeholder=targetType?'已核对的'+targetType+'点评对象数字 ID':'酒店或景点详情链接中的数字 ID';
   if(reviews)$('phoneHint').textContent=verifiedTitle?'在手机或模拟器打开该'+verifiedTitle+'的全部点评。程序会核对页面标题，数字 ID 需由你核对。':'打开该对象的全部点评列表，并核对名称和数字 ID。';
+  showHotelDetailAddress();
 }
 $('mode').addEventListener('change',showReviewOptions);$('appKind').addEventListener('change',showReviewOptions);
 const objectOption=$('objectOption'),objectQuery=$('objectQuery');
@@ -895,8 +916,12 @@ $('task').onsubmit=async event=>{
       throw Error('请粘贴一条携程详情链接。多条链接可以在「高级方式」中提交。');
     const objectRef=selectedObjectRef(),kind=$('appKind').value,limit=Number($('limit').value);
     const autoOpenSight=mode==='app_reviews'&&kind==='sight'&&objectRef&&$('autoSight').checked;
+    const openHotelReviews=mode==='app_reviews'&&kind==='hotel'&&$('hotelReviewEntry').checked;
+    const hotelDetailAddress=$('hotelDetailAddress').value.trim();
+    if(openHotelReviews&&hotelDetailAddress.length<5)throw Error('请填写酒店详情显示的完整地址。');
     await api('/api/start',{
       mode,urls,
+      ...(openHotelReviews?{open_hotel_reviews:true,hotel_detail_address:hotelDetailAddress}:{}),
       ...(autoOpenSight?{auto_open_sight:true}:{}),
       ...(objectRef?{object_ref:objectRef}:{name:mode==='app_page_fields'?$('pageFieldName').value:$('name').value,resource_id:$('resourceId').value}),
       field_archive_run:mode==='app_page_fields'?$('fieldArchiveRun').value:'',
@@ -1685,7 +1710,8 @@ function renderMobileSampling(box,result){
   if(identityEvidence)line(identityEvidence);
   if(result.sight_navigation==='opened')line('已核对景点名称和地址，并打开 App 点评。');
   if(result.sight_navigation==='already_open')line('已在目标点评页，核对名称后直接采集。');
-  const reasons={target_reached:'达到设置的条数',screen_budget_reached:'达到滚动次数上限',stalled_unverified:'页面重复或连续未识别点评，无法确认已到底',stopped_by_user:'收到停止请求',identity_unverified:'无法确认点评页面名称',review_filter_changed:'检测到页面筛选切换',review_screen_changed:'截图前后页面发生变化，已保留之前的结果',requires_manual_action:'页面需要手动处理',error:'读取中断'};
+  if(result.hotel_review_entry)line('已核对酒店详情名称和地址，两页均显示 '+result.hotel_review_entry.matched_display_count+' 条点评。App 对象编号仍需手动核对。');
+  const reasons={target_reached:'达到设置的条数',screen_budget_reached:'达到滚动次数上限',stalled_unverified:'页面重复或连续未识别点评，无法确认已到底',stopped_by_user:'收到停止请求',identity_unverified:'无法确认点评页面名称',hotel_review_entry_mismatch:'酒店点评页面布局或显示条数变化',review_filter_changed:'检测到页面筛选切换',review_screen_changed:'截图前后页面发生变化，已保留之前的结果',requires_manual_action:'页面需要手动处理',error:'读取中断'};
   if(reasons[result.reason])line('停止原因：'+reasons[result.reason]+'。');
   if(check){
     line([Number.isInteger(check.current_run_unique)?'本次读到 '+check.current_run_unique+' 条不同点评':'', '本次新增 '+result.new_count+' 条','本地累计 '+result.count+' 条'].filter(Boolean).join(' · '));

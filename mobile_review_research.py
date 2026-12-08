@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
@@ -141,6 +142,14 @@ def _add_report_context(output, manifest):
         manifest['identity_verification'] = report['identity_verification']
     if type(report.get('identity_id_verified')) is bool:
         manifest['identity_id_verified'] = report['identity_id_verified']
+    if manifest['kind'] == 'hotel' and isinstance(entry := report.get('hotel_review_entry'), dict):
+        count, address, digest = (entry.get(key) for key in
+                                  ('matched_display_count', 'detail_address', 'detail_ui_sha256'))
+        if (type(count) is int and 1 <= count < 10**12 and isinstance(address, str)
+                and 1 <= len(address) <= 160 and address.isprintable()
+                and isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest)):
+            manifest['hotel_review_entry'] = {'matched_display_count': count, 'detail_address': address,
+                                              'detail_ui_sha256': digest}
     manifest['coverage'] = display_coverage(report, {**manifest['reviews'], 'stop_reason': manifest['stop_reason']},
                                             manifest['sampling_context'].get('selected_filter'))
 

@@ -224,10 +224,7 @@ def room_cards(root, parents):
     return cards
 
 
-def parse_hotel_snapshot(xml, expected_name):
-    logger.info('开始核对手机酒店详情及房型')
-    root = ET.fromstring(xml)
-    parents = {child: parent for parent in root.iter() for child in parent}
+def hotel_header(root, parents, expected_name):
     detail = one(nodes(root, DETAIL_PREFIX))
     if detail is None:
         raise ValueError('没有识别到携程酒店详情页')
@@ -239,9 +236,23 @@ def parse_hotel_snapshot(xml, expected_name):
             or address_parent.get('package') != APP
             or (address_parent is not header and parents.get(address_parent) is not header)):
         raise ValueError('未识别到酒店名称所在的资料卡，请回到酒店详情顶部')
-    title = next(iter(texts(header)), '').replace('\ufffc', '').strip()
+    title_node = next((node for node in nodes(header) if node.get('text', '').strip()), None)
+    title = title_node.get('text').replace('\ufffc', '').strip() if title_node is not None else ''
     if not expected_name or title != expected_name:
         raise ValueError('酒店名称与详情页抬头不一致')
+    return detail, header, title_node, title, address, review
+
+
+def hotel_address(labels):
+    return one(text for text in labels if text != '地图' and not text.startswith('距')
+               and any(char.isalnum() for char in text))
+
+
+def parse_hotel_snapshot(xml, expected_name):
+    logger.info('开始核对手机酒店详情及房型')
+    root = ET.fromstring(xml)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    detail, header, _, title, address, review = hotel_header(root, parents, expected_name)
     report = {'name': title, 'source_method': SOURCE, 'identity_verification': 'screen_header_name_only',
               'raw_hash': hashlib.sha256(xml.encode('utf-8')).hexdigest(), 'complete': False,
               'limitations': ['仅读取已显示的酒店资料和房型，未核对平台对象编号。',
@@ -260,9 +271,7 @@ def parse_hotel_snapshot(xml, expected_name):
     if distance := one(text for text in address_labels
                        if re.fullmatch(r'距.+?\d+(?:\.\d+)?\s*(?:公里|千米|米)', text)):
         report['distance_display'] = distance
-    addresses = [text for text in address_labels if text != '地图' and not text.startswith('距')
-                 and any(char.isalnum() for char in text)]
-    if addr := one(addresses):
+    if addr := hotel_address(address_labels):
         report['address_text'] = addr
     facilities = nodes(header, 'htl_hoteldetail_hotelInfoCard_FacilityRecommend_qrjsxf')
     report['facility_highlights'] = list(dict.fromkeys(

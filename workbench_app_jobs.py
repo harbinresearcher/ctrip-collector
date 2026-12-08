@@ -2,13 +2,15 @@
 import logging
 import re
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 from ai_capture import capture_ai
 from gallery_entry import capture_ai_gallery
+from hotel_review_entry import HotelReviewEntry, checked_detail_entry, review_display_count
 from mobile_expansion import EXPANSION_LABELS
 from object_identity import positive_identity, read_evidence, resolve_object_ref
 from runner import Adb, collect
-from sight_review_navigation import open_sight_reviews
+from sight_review_navigation import open_sight_reviews, read_screen, tap, wait_for
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,21 @@ def sight_navigation_address(folder, evidence):
     return address
 
 
+def open_hotel_review_entry(device, name, address, stop):
+    entry, count, shown, detail_hash = checked_detail_entry(read_screen(device, stop), name, address)
+    tap(device, entry, stop)
+
+    def confirm(root):
+        visible_count = review_display_count(root)
+        if visible_count is None:
+            return None
+        if visible_count != count:
+            raise ValueError('酒店详情与点评列表显示的条数不一致，请手动核对。')
+        return HotelReviewEntry(ET.tostring(root, encoding='unicode'), count, shown, detail_hash)
+
+    return wait_for(device, stop, confirm, '未识别到酒店的全部点评，请在 App 打开后手动采集。')
+
+
 def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     # /* ===== 步骤1：核对手机任务；数据源：工作台表单；操作：1) 验证模式和身份 2) 固定采集预算 ===== */
     logger.info('开始核对手机采集参数')
@@ -70,6 +87,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     save_visible_ai = request.get('save_visible_ai', False)
     save_review_thumbnails = request.get('save_review_thumbnails', False)
     auto_open_sight = request.get('auto_open_sight', False)
+    open_hotel = request.get('open_hotel_reviews', False)
+    hotel_address = request.get('hotel_detail_address', '')
     swipes = request.get('max_swipes', max(1500, limit * 8) if type(limit) is int else 1500)
     if mode not in {'app_ai', 'app_gallery', 'app_reviews'} or kind not in {'hotel', 'sight', 'restaurant', 'shopping'}:
         raise ValueError('请选择支持的手机采集类型')
@@ -103,6 +122,11 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     if type(auto_open_sight) is not bool or (auto_open_sight and (evidence is None or kind != 'sight')):
         raise ValueError('请从本地目录选择景点后启用自动打开点评。')
     address = sight_navigation_address(folder, evidence) if auto_open_sight else None
+    if type(open_hotel) is not bool or (open_hotel and (mode != 'app_reviews' or kind != 'hotel')):
+        raise ValueError('从详情打开点评仅适用于酒店点评任务。')
+    if open_hotel and (not isinstance(hotel_address, str) or not 5 <= len(hotel_address.strip()) <= 160
+                       or not hotel_address.strip().isprintable()):
+        raise ValueError('请填写酒店详情显示的完整地址。')
     logger.info('手机采集参数核对完成')
 
     def job(stop, emit):
@@ -131,6 +155,9 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
                     if address is not None:
                         emit('正在核对景点地址并打开 App 点评')
                         options['sight_navigation'] = open_sight_reviews(device, name, address, stop)
+                    if open_hotel:
+                        emit('正在核对酒店名称、地址与点评条数')
+                        options['hotel_entry'] = open_hotel_review_entry(device, name, hotel_address, stop)
                     if expand_reviews:
                         options['expand_reviews'] = True
                     if refresh:

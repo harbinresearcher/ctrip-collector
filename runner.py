@@ -15,6 +15,7 @@ from mobile_expansion import EXPANSION_LABELS, expand_card, expansion_target
 from mobile_review_context import read_review_context, summarize_review_count
 from mobile_review_fields import SHOPPING_DIMENSION, SHOPPING_RATING_FIELDS
 from ai_capture import parse_ai, persist_app_ai_summary
+from hotel_review_entry import HotelReviewEntry, review_display_count
 from hotel_review_thumbnails import ReviewThumbnails
 from layout_fingerprint import attach_layout, mobile_family, structure_fingerprint
 from review_screen import review_screen_state
@@ -509,7 +510,8 @@ def scroll_distance(unchanged):
 
 def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, progress=None, object_id=None,
             *, expand_reviews=False, refresh=False, save_visible_ai=False, save_review_thumbnails=False,
-            identity_source=OPERATOR_DECLARED, identity_evidence=None, sight_navigation=None, run_id=None):
+            identity_source=OPERATOR_DECLARED, identity_evidence=None, sight_navigation=None, hotel_entry=None,
+            run_id=None):
     # /* ================================================================
     # 步骤3：按屏幕顺序采集并持久化
     # 目标：当前对象；操作：1) 保存 XML 和评论 2) 小幅滑动保留卡片重叠
@@ -533,6 +535,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
         raise ValueError('证据身份需要按对象编号保存的手机点评任务')
     if sight_navigation is not None and (kind != 'sight' or sight_navigation not in ('opened', 'already_open')):
         raise ValueError('景点点评导航状态无效')
+    if hotel_entry is not None and (kind != 'hotel' or object_id is None or not isinstance(hotel_entry, HotelReviewEntry)):
+        raise ValueError('酒店详情入口需要按对象编号保存')
     stop = stop or threading.Event()
     progress = progress or (lambda message: logger.info('%s', message))
     folder = Path(folder)
@@ -585,7 +589,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 reason = 'target_reached'
                 break
             adb.ensure_foreground()
-            xml = adb.snapshot()
+            xml = hotel_entry.initial_xml if index == 0 and hotel_entry is not None else adb.snapshot()
             early_retry = False
             if early_read:
                 review_pacing['early_reads'] += 1
@@ -601,7 +605,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                     break
                 xml = adb.snapshot()
             source = raw / f'{index:05d}.xml'
-            if review_scope_reader is None:
+            if review_scope_reader is None and hotel_entry is None:
                 source.write_text(xml, encoding='utf-8')
             screens += 1
             root = ET.fromstring(xml)
@@ -610,6 +614,12 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             if REVIEW_ACTION_REQUIRED.intersection(texts):
                 reason = 'requires_manual_action'
                 break
+            if hotel_entry is not None:
+                if review_display_count(root) != hotel_entry.display_count:
+                    reason = 'hotel_review_entry_mismatch'
+                    error = '酒店点评标记或全部点评条数发生变化，已保留此前读取的结果。'
+                    break
+                source.write_text(xml, encoding='utf-8')
             # 3.1 景点必须逐屏核对标题；无法确认时不解析或写入该屏评论。
             review_xml = xml
             context = None
@@ -854,6 +864,9 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 report['first_screen_ai'] = first_screen_ai
             if sight_navigation is not None:
                 report['sight_navigation'] = sight_navigation
+            if hotel_entry is not None:
+                report['hotel_review_entry'] = hotel_entry.evidence()
+                report['limitations'][5] = '已核对起始详情的酒店名称、地址和两页显示的点评条数；列表未显示酒店名称或编号。'
             if contexts:
                 report['sampling_context'] = {'selected_filter': selected_filter, 'sort_order': sort_order,
                                               'observations': contexts, 'rejected_context': rejected_context,

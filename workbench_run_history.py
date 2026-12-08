@@ -18,7 +18,7 @@ COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'pages', 'max_regions', 'max
                 'discovery_pages', 'hotel_max_pages', 'restaurant_max_pages', 'shopping_max_pages', 'search_max_pages',
                 'field_max_pages')
 FLAG_FIELDS = ('refresh', 'auto_open_sight', 'collect_discovered', 'save_ai_summary', 'gap_plan',
-               'sight_gallery_to_end')
+               'sight_gallery_to_end', 'open_hotel_reviews')
 
 
 def run_settings(request):
