@@ -357,7 +357,11 @@ def write_coverage_audit(folder, *, persist=True):
     logger.info('开始对账已落盘采集证据')
     folder = Path(folder).resolve()
     if not folder.is_dir():
-        raise ValueError('输出目录不存在，无法对账')
+        # 3.0.1 路径存在但不是目录（例如误传了一个文件名）要单独说清，
+        #       否则「不存在」会让人去查有没有建成，而不是查自己传错了。
+        if folder.exists():
+            raise ValueError(f'输出路径不是目录，无法对账：{folder}')
+        raise ValueError(f'输出目录不存在，无法对账：{folder}')
     evidence = {}
     directories = []
     invalid_files = 0
