@@ -97,19 +97,26 @@ def read_gallery_screenshot(adb):
     return result.stdout
 
 
-def capture_display_fallback(adb, screen, before, region, output, object_key, category, stop, cache_result):
+def capture_display_fallback(adb, screen, before, region, output, object_key, category, stop, cache_result=None,
+                             *, check_region=None, observe_viewer=None):
     logger.info('开始核对图集显示画面')
     # 两次裁剪像素必须相同；页码稳定仍可能处于异步加载中。
     if stop.is_set() or stop.wait(0.5) or stop.is_set():
         raise InterruptedError('图集采集已取消')
     position = gallery_position(before, category)
-    adb.ensure_foreground()
-    if gallery_position(adb.snapshot(), category) != position:
-        raise ValueError('图集显示补录前页码发生变化')
+    base = {'status': 'display_unverified'} if cache_result is None else cache_result
+
+    def check_viewer():
+        adb.ensure_foreground()
+        xml = adb.snapshot()
+        if gallery_position(xml, category) != position or (check_region and check_region(xml, category) != region):
+            raise ValueError('截图期间图集页码或主图区发生变化')
+        if observe_viewer is not None:
+            observe_viewer(xml)
+
+    check_viewer()
     frame = read_gallery_screenshot(adb)
-    adb.ensure_foreground()
-    if gallery_position(adb.snapshot(), category) != position:
-        raise ValueError('图集显示补录后页码发生变化')
+    check_viewer()
     if stop.is_set():
         raise InterruptedError('图集采集已取消')
     left, top, right, bottom = region
@@ -119,10 +126,10 @@ def capture_display_fallback(adb, screen, before, region, output, object_key, ca
     with Image.open(io.BytesIO(frame)) as confirmation:
         if confirmation.size != screen.size or crop.tobytes() != confirmation.crop(region).convert('RGB').tobytes():
             logger.info('图集显示画面仍在变化，未补录')
-            return {**cache_result, 'display_fallback_status': 'unstable'}
+            return {**base, 'display_fallback_status': 'unstable'}
     if sum(ImageStat.Stat(crop.resize((64, 64), Image.Resampling.LANCZOS)).stddev) / 3 < 12:
         logger.info('图集显示画面细节不足，未补录')
-        return {**cache_result, 'display_fallback_status': 'insufficient_detail'}
+        return {**base, 'display_fallback_status': 'insufficient_detail'}
     # 单存裁图，不保留截图元数据或界面其余区域。
     buffer = io.BytesIO()
     Image.frombytes('RGB', crop.size, crop.tobytes()).save(buffer, format='PNG')
@@ -140,7 +147,8 @@ def capture_display_fallback(adb, screen, before, region, output, object_key, ca
     finally:
         temporary.unlink(missing_ok=True)
     logger.info('图集显示画面补录完成：第%s页', position[0])
-    return {**cache_result, 'status': 'display_saved', 'cache_status': cache_result['status'],
+    cache = {} if cache_result is None else {'cache_status': cache_result['status']}
+    return {**base, **cache, 'status': 'display_saved',
             'source_method': 'app_gallery_display_crop', 'file': filename, 'sha256': digest, 'bytes': len(payload),
             'dimensions': list(crop.size), 'crop_bounds': list(region), 'object_key': object_key,
             'identity_verification': 'operator_declared', 'category': category,

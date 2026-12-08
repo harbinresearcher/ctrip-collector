@@ -18,7 +18,8 @@ COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'pages', 'max_regions', 'max
                 'discovery_pages', 'hotel_max_pages', 'restaurant_max_pages', 'shopping_max_pages', 'search_max_pages',
                 'field_max_pages', 'field_archive_start')
 FLAG_FIELDS = ('refresh', 'auto_open_sight', 'collect_discovered', 'save_ai_summary', 'gap_plan',
-               'sight_gallery_to_end', 'open_hotel_reviews', 'save_visible_ai', 'expand_first_ai', 'field_capture_text', 'expand_reviews')
+               'sight_gallery_to_end', 'open_hotel_reviews', 'save_visible_ai', 'expand_first_ai',
+               'field_capture_text', 'expand_reviews', 'gallery_display_only')
 
 
 def run_settings(request):
@@ -40,6 +41,10 @@ def run_settings(request):
         queue_id = request.get('queue_id')
         if isinstance(queue_id, str) and re.fullmatch(r'[0-9a-f]{32}', queue_id):
             settings['queue_id'] = queue_id
+    if request.get('mode') == 'app_gallery':
+        gallery_run = request.get('gallery_resume_run')
+        if isinstance(gallery_run, str) and re.fullmatch(r'[0-9a-f]{32}', gallery_run):
+            settings['gallery_resume_run'] = gallery_run
     if request.get('mode') == 'app_review_replay':
         kinds = request.get('review_kinds', APP_REPLAY_KINDS)
         if isinstance(kinds, (list, tuple)):

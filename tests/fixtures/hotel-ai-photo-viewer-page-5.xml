@@ -1,0 +1,126 @@
+<hierarchy>
+  <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,0][1440,3200]">
+    <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,0][1440,3200]">
+      <node class="android.widget.ImageView" package="ctrip.android.view" bounds="[0,0][1440,3200]" />
+    </node>
+    <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[0,0][1440,3140]">
+      <node resource-id="android:id/content" class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+          <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+              <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[0,161][1440,3140]" />
+              <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                  <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                    <node class="android.widget.ImageView" package="ctrip.android.view" bounds="[0,161][1440,3140]" />
+                    <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]" />
+                    <node class="android.view.View" package="ctrip.android.view" bounds="[0,161][1440,3140]" />
+                  </node>
+                </node>
+              </node>
+              <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                  <node class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                    <node class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                      <node resource-id="ctrip.android.view:id/a" class="androidx.recyclerview.widget.RecyclerView" package="ctrip.android.view" bounds="[0,2443][1440,3140]">
+                        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,2443][177,2631]">
+                          <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[0,2443][177,2631]" />
+                          <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[0,2443][177,2631]" />
+                        </node>
+                        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[207,2443][395,2631]">
+                          <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[207,2443][395,2631]" />
+                          <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[207,2443][395,2631]" />
+                        </node>
+                        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[424,2443][612,2631]">
+                          <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[424,2443][612,2631]" />
+                          <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[424,2443][612,2631]" />
+                        </node>
+                        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[641,2443][829,2631]">
+                          <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[641,2443][829,2631]" />
+                          <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[641,2443][829,2631]" />
+                        </node>
+                        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[859,2443][1047,2631]">
+                          <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[859,2443][1047,2631]" />
+                          <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[859,2443][1047,2631]" />
+                        </node>
+                        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[1076,2443][1264,2631]">
+                          <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[1076,2443][1264,2631]" />
+                          <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[1076,2443][1264,2631]" />
+                        </node>
+                        <node class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[1293,2443][1440,2631]">
+                          <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[1293,2443][1440,2631]" />
+                          <node resource-id="ctrip.android.view:id/a" class="android.view.View" package="ctrip.android.view" bounds="[1293,2443][1440,2631]" />
+                        </node>
+                      </node>
+                      <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[0,2725][1440,3140]">
+                        <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[0,2725][1440,3084]">
+                          <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[45,2725][1395,3084]">
+                            <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[45,2725][1395,2792]" text="旅客甲" />
+                            <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[45,2823][1395,2903]">
+                              <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[45,2823][1279,2903]">
+                                <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[45,2823][1279,2903]">
+                                  <node class="android.widget.TextView" package="ctrip.android.view" bounds="[45,2823][133,2903]" text="5.0" />
+                                  <node class="android.view.View" package="ctrip.android.view" bounds="[156,2837][160,2887]" />
+                                  <node class="android.widget.TextView" package="ctrip.android.view" bounds="[183,2823][636,2903]" text="2023年12月入住" />
+                                  <node class="android.view.View" package="ctrip.android.view" bounds="[659,2837][663,2887]" />
+                                  <node class="android.widget.TextView" package="ctrip.android.view" bounds="[685,2823][1219,2903]" text="锦华高级房-双床" />
+                                </node>
+                              </node>
+                              <node text="5/30" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[1279,2833][1395,2903]" />
+                            </node>
+                            <node resource-id="ctrip.android.view:id/a" class="android.widget.ScrollView" package="ctrip.android.view" bounds="[45,2933][1395,3084]">
+                              <node resource-id="ctrip.android.view:id/a" class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[45,2933][1395,3084]">
+                                <node class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[45,2933][1395,3084]">
+                                  <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[45,2933][1395,3084]" text="房间很棒，特别是日出的时候，真的很漂亮。&#10;唯一缺点是汉拿山温泉，不是很推荐，澡堂里..." />
+                                  <node resource-id="ctrip.android.view:id/a" class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[1237,3008][1395,3084]">
+                                    <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[1237,3008][1349,3084]" text="全部" />
+                                    <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[1349,3023][1395,3068]" />
+                                  </node>
+                                </node>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                      </node>
+                    </node>
+                  </node>
+                </node>
+                <node resource-id="ctrip.android.view:id/a" class="androidx.viewpager.widget.ViewPager" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                  <node class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,3140]" />
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[0,161][1440,2992]" />
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+          <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[0,161][1440,929]" />
+          <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[0,199][1440,319]">
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.ImageView" package="ctrip.android.view" bounds="[31,199][151,319]" />
+            <node resource-id="ctrip.android.view:id/a" class="android.widget.FrameLayout" package="ctrip.android.view" bounds="[196,199][1380,319]">
+              <node class="android.widget.RelativeLayout" package="ctrip.android.view" bounds="[196,199][1380,319]">
+                <node class="androidx.recyclerview.widget.RecyclerView" package="ctrip.android.view" bounds="[196,213][1380,304]">
+                  <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[201,213][484,304]">
+                    <node text="AI优选 30" resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[216,213][484,304]" />
+                  </node>
+                  <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[484,213][719,304]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[499,213][719,304]" />
+                  </node>
+                  <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[719,213][944,304]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[733,213][944,304]" />
+                  </node>
+                  <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[944,213][1267,304]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[959,213][1267,304]" />
+                  </node>
+                  <node class="android.widget.LinearLayout" package="ctrip.android.view" bounds="[1267,213][1380,304]">
+                    <node resource-id="ctrip.android.view:id/a" class="android.widget.TextView" package="ctrip.android.view" bounds="[1281,213][1380,304]" />
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+        </node>
+      </node>
+    </node>
+  </node>
+</hierarchy>
