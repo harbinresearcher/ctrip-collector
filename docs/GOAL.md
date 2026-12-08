@@ -1772,6 +1772,24 @@ PyInstaller 每次构建都会告警 `Failed to collect submodules for 'uiautoma
 
 拒绝两种危险目标：备份目录是源目录本身或它的子目录、目标已存在且非空。
 
+### 重打包回归：当前 main 仍可打包，新命令已进包（2026-12-08）
+
+从 0.48.0 的 HEAD 重新走一遍打包链路，确认「main 可打包」这条交付门槛没被后续改动破坏：
+
+| 检查 | 结果 |
+| --- | --- |
+| `PyInstaller --noconfirm CtripCollector.spec` | 退出码 0（告警仍是 `uiautomator2.ext.info`，已判定无关） |
+| 打包版 `--audit` | 127 对象、网页 1897/4510、手机 1826，与源码一致 |
+| 打包版 `--phone-queue --reverify-identity` | 正常输出 `needs_reverify` |
+| 打包版 `--backup` + `--verify-backup` | `ok=true`、`files=1329`、`databases=3`、`problems=0` |
+| `ISCC /DCollectorVersion=0.48.0` | **Successful compile (7.7s)** |
+| 安装包 | `dist/installer/CtripCollector-Setup-x64.exe`，68,498,415 字节 |
+| SHA256 | `04DD80845FD797C8EAFB9BF922B7EFFB84C1B0923977936E78535FC5E002184F` |
+
+顺带记一个构建坑：中文语言文件 `ChineseSimplified.isl` **不在仓库里**，是构建时按
+[DEPLOYMENT.md](DEPLOYMENT.md) 从 issrc 取的外部文件。清理临时目录时把它一起删了，
+导致 `ISCC` 报 `Parameter "MessagesFile" is empty`。重建前先确认这个文件在位。
+
 ### 安装包重建：0.48.0 打包与安装包均已产出（2026-12-08）
 
 上一版记录停在 0.43.0。这一版按当前 `main`（0.48.0）重跑整条打包链路：
