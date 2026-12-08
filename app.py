@@ -321,6 +321,8 @@ def main():
     parser.add_argument('--verify-backup', metavar='目录', help='按清单核对备份目录的文件摘要与表行数')
     parser.add_argument('--phone-queue', action='store_true',
                         help='只读：读对账与手机库，列出下一步该在手机上采哪个对象及可直接复制的命令')
+    parser.add_argument('--reverify-identity', action='store_true',
+                        help='配合 --phone-queue：只列「最近报告没有身份证据」的对象，给出重扫命令')
     parser.add_argument('--collect-gaps', action='store_true', help='按对账缺口续采：只处理目标已知、缺口最大且有链接的对象')
     parser.add_argument('--gap-limit', type=int, default=10, help='--collect-gaps / --drive 每轮最多处理几个对象，默认 10')
     parser.add_argument('--drive', action='store_true', help='无人值守驱动循环：只在首轮发现目录，之后按缺口续采直到轮数用完或没有进展')
@@ -427,7 +429,9 @@ def main():
             parser.error('--phone-queue 不能与采集任务、覆盖统计、对账或设备自检同时使用')
         if args.max_objects < 1:
             parser.error('max-objects 必须大于零')
-        print(json.dumps(write_phone_queue(args.output, args.max_objects), ensure_ascii=False, indent=2))
+        print(json.dumps(write_phone_queue(args.output, args.max_objects,
+                                          reverify_identity=args.reverify_identity),
+                         ensure_ascii=False, indent=2))
         return
     # 3.0.1 备份与核对只碰输出目录，不采集；与所有采集入口互斥。
     if args.backup or args.verify_backup:

@@ -112,6 +112,36 @@ def skip_reason(obj, phone):
     return None
 
 
+def build_identity_queue(folder, audit, max_objects=None):
+    # /* ===== 步骤6：身份补核验队列；数据源：对账的 phone_identity；操作：1) 挑出最近报告没有身份字段的对象 2) 给出重扫命令 ===== */
+    # 6.1 这些对象的采数可能已经到位，但「采的是哪个对象」没有页面证据；
+    #     重扫一次详情页就能补上名称/编号核对，与缺口大小无关，所以不按 missing 过滤。
+    queue = []
+    for obj in audit['objects']:
+        key = obj.get('object_key')
+        if not isinstance(key, str) or not OBJECT_KEY.fullmatch(key):
+            continue
+        if not obj.get('latest_phone_reason'):
+            continue
+        identity = obj.get('phone_identity') or {}
+        if identity.get('verification'):
+            continue
+        queue.append({'object_key': key, 'place': obj.get('name'), 'kind': obj.get('kind'),
+                      'url': obj.get('url'), 'latest_reason': obj.get('latest_phone_reason'),
+                      'phone_collected': obj.get('phone_collected'), 'target': obj.get('target'),
+                      'command': f'python app.py --phone-target --auto-open --object-ref {key} '
+                                 f'--output {folder}'})
+    queue.sort(key=lambda entry: (entry['latest_reason'] or '', entry['object_key']))
+    queue = queue[:max_objects] if max_objects else queue
+    report = {'scope': 'identity_reverify_queue_readonly', 'output': str(folder),
+              'max_objects': max_objects, 'queue': queue,
+              'summary': {'objects': len(audit['objects']), 'needs_reverify': len(queue)},
+              'limitations': ['不连接设备、不访问网络；只读对账结果。',
+                              '队列含义是「最近一份手机报告没有记录身份证据」，不是「身份核验失败」。']}
+    logger.info('身份补核验队列完成：%d 个待重扫', len(queue))
+    return report
+
+
 def queue_order(entry):
     # never_collected 在前；其余按手机缺口降序，未知缺口排在有数缺口之后；
     # 缺手机目标时退到网页缺口（web_missing）降序；最后按对象键升序保证可复现。
@@ -122,16 +152,19 @@ def queue_order(entry):
             entry['object_key'])
 
 
-def write_phone_queue(folder, max_objects=DEFAULT_MAX_OBJECTS):
+def write_phone_queue(folder, max_objects=DEFAULT_MAX_OBJECTS, reverify_identity=False):
     if type(max_objects) is not int or max_objects < 1:
         raise ValueError('对象上限必须是正整数')
     folder = Path(folder).resolve()
     # 5.0 对账只读落盘证据；它本身会把本次汇总追加到 audit-history.jsonl。
-    return build_phone_queue(folder, write_coverage_audit(folder), max_objects)
+    return build_phone_queue(folder, write_coverage_audit(folder), max_objects,
+                             reverify_identity=reverify_identity)
 
 
-def build_phone_queue(folder, audit, max_objects=None):
+def build_phone_queue(folder, audit, max_objects=None, reverify_identity=False):
     """Rank App review gaps from an existing audit and local evidence."""
+    if reverify_identity:
+        return build_identity_queue(folder, audit, max_objects)
     logger.info('开始生成手机侧缺口队列')
     counts, database_state = phone_review_counts(folder)
     evidence = phone_evidence(folder)
