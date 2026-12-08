@@ -2,7 +2,7 @@
 
 > 面向接手的人：这份文件只写**结论、证据和下一步**。口径定义见 [GOAL.md](GOAL.md)、
 > 部署细节见 [DEPLOYMENT.md](DEPLOYMENT.md)、变更历史见 [ROADMAP.md](../ROADMAP.md)。
-> 最后更新：2026-12-08，代码版本 0.48.0。
+> 最后更新：2026-12-08，代码版本 0.49.0，以下打包和采集统计沿用 0.48.0 的验收记录。
 
 ## 1. 一句话状态
 
@@ -45,6 +45,7 @@ identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_
 - 打包：PyInstaller 目录包 173 MB，`--audit` 与源码同口径；`--workbench` 返回 HTTP 200。
 - 安装包：Inno Setup 6.7.3 编译成功，`CtripCollector-Setup-x64.exe` 68.5 MB（SHA256 见 GOAL.md）。
 - 首次运行：空目录下工作台可用（`/api/state` 等均 200），数据目录在开始任务时才创建。
+- 酒店 AI 图集续采：Windows Chrome 回放两次独立保存的历史第 4 页画面，核对后从第 5 页继续采集。旧批次 ZIP 可继续下载。
 - 工作台任务流：`POST /api/start` → `finished` → `/api/export` 返回 4xx 万字节级文件。
 
 ## 4. 未验证（要在有设备/干净机器上补）
@@ -69,7 +70,7 @@ identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_
 
 ## 6. 下一步（按优先级）
 
-1. 开虚拟化 → 补手机侧：75 个身份证据 + 9 个只扫未采的对象。
+1. 在支持硬件加速的模拟器上做实时小样，优先核验酒店 AI 图集续采及缺少手机端身份证据的 34 个对象。
 2. 双击安装包 → 记一条安装验收（装到哪、入口在哪、能否卸载）。
 3. 干净机演练 → 出一份「教师视角」的验收记录，附一份已验证的数据样例。
 4. 交付归档：安装包 + SHA256 + 数据样例 + 本文件。
