@@ -110,6 +110,8 @@ def validate_queue(queue, queue_id):
     queue_time(queue.get('updated_at'))
     if type(queue.get('save_ai_summary', False)) is not bool:
         raise ValueError('景点 AI 总结采集设置无效')
+    if type(queue.get('expand_reviews', False)) is not bool:
+        raise ValueError('景点长评补采设置无效')
     gap_plan = queue.get('gap_plan', False)
     if type(gap_plan) is not bool:
         raise ValueError('景点待补清单设置无效')
@@ -158,7 +160,8 @@ def validate_queue(queue, queue_id):
                 raise ValueError('景点点评结果的任务编号无效')
 
 
-def create_sight_queue(output, items, limit, max_swipes, *, save_ai_summary=False, gap_plan=False):
+def create_sight_queue(output, items, limit, max_swipes, *, save_ai_summary=False, gap_plan=False,
+                       expand_reviews=False):
     if not isinstance(items, (tuple, list)) or any(not isinstance(item, dict) for item in items):
         raise ValueError('请选择 1 至 20 个景点')
     now = datetime.now(timezone.utc).isoformat()
@@ -170,6 +173,10 @@ def create_sight_queue(output, items, limit, max_swipes, *, save_ai_summary=Fals
                        for item in items]}
     if gap_plan:
         queue['gap_plan'] = gap_plan
+    if type(expand_reviews) is not bool:
+        raise ValueError('景点长评补采设置无效')
+    if expand_reviews:
+        queue['expand_reviews'] = True
     save_sight_queue(output, queue)
     return queue
 
@@ -240,6 +247,8 @@ def list_sight_queues(output, *, include_gallery=False):
                                       and item['gallery_last_page'] == item.get('gallery_total'))}
                 for item in items
             ]
+        if queue.get('expand_reviews'):
+            summary['expand_reviews'] = True
         if queue.get('save_ai_summary'):
             summary['ai_saved_count'] = sum((item.get('ai_summary') or {}).get('status') == 'saved' for item in items)
         summaries.append(summary)

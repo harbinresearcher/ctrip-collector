@@ -178,6 +178,8 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   </div>
   <label for="sightQueueSaveAi"><input id="sightQueueSaveAi" type="checkbox" style="width:auto" aria-describedby="sightQueueAiHint" disabled>同时保存景点 AI 总结</label>
   <p id="sightQueueAiHint" class="hint">逐个尝试展开并保存可见的总结。结果会说明是展开后的内容、预览，还是本次未读取到。</p>
+  <label for="sightQueueExpand"><input id="sightQueueExpand" type="checkbox" style="width:auto" aria-describedby="sightQueueExpandHint" disabled>补采长评</label>
+  <p id="sightQueueExpandHint" class="hint">重新读取目标范围的点评。已保存的展开正文会直接复用。</p>
 </div>
 <div id="autoSightWrap" hidden>
   <label for="autoSight"><input id="autoSight" type="checkbox" style="width:auto" aria-describedby="autoSightHint" disabled>自动打开景点点评</label>
@@ -427,6 +429,7 @@ function showSightQueueForm(){
   const active=sightQueueMode(), resume=active&&Boolean(sightQueueResume.value);
   $('sightQueueSetup').hidden=!active;
   $('sightQueueDraft').hidden=sightQueueLimit.disabled=$('sightQueueSwipes').disabled=$('sightQueueSaveAi').disabled=!active||resume;
+  $('sightQueueExpand').disabled=!active||resume;
   const aiSaved=resume&&sightQueueResume.selectedOptions[0]?.dataset.aiSaved==='true';
   for(const [id,path,available] of [
     ['sightQueueSavedResearch','/api/sight-queue-research',resume],
@@ -548,7 +551,8 @@ async function loadSightQueueOptions(){
       }
       const time=Date.parse(queue.updated_at||queue.created_at);
       const stamp=Number.isFinite(time)?new Date(time).toLocaleString('zh-CN'):'';
-      const label=[queue.recorded_count+'/'+queue.item_count+' 个已有记录',sightQueueReason(queue.reason),stamp];
+      const label=[queue.recorded_count+'/'+queue.item_count+' 个已有记录',sightQueueReason(queue.reason),
+        queue.expand_reviews===true?'补采长评':'',stamp];
       const option=new Option(label.filter(Boolean).join(' · '),queue.queue_id);
       if(queue.ai_saved_count>0)option.dataset.aiSaved='true';
       return option;
@@ -628,6 +632,7 @@ function sightQueueRequest(){
     limit:sightQueueLimit.valueAsNumber,max_swipes:Number($('sightQueueSwipes').value),
     ...(sightGapActive()?{gap_plan:true}:{}),
     ...($('sightQueueSaveAi').checked?{save_ai_summary:true}:{}),
+    ...($('sightQueueExpand').checked?{expand_reviews:true}:{}),
   };
 }
 let objectMatches=new Map(),selectedObject=null,manualObjectDraft=null,objectRequest=0,objectSearchTimer;
@@ -2054,11 +2059,12 @@ function renderSightQueue(box,result){
   const saveAi=result.save_ai_summary===true;
   const aiSaved=saveAi?result.items.filter(item=>item.ai_summary?.status==='saved').length:0;
   if(saveAi)summary.textContent+=' · 已保存 '+aiSaved+' 份 AI 总结';
+  const refreshReviews=result.expand_reviews===true;
   const list=document.createElement('ol');
   list.className='sight-queue-list';
   const states={pending:'待采集',running:'采集中',recorded:'已留档',retry:'等待重试'};
   const reasons={
-    target_reached:'达到设定的本地条数',screen_budget_reached:'达到滚动次数上限',
+    target_reached:refreshReviews?'达到本次读取目标':'达到设定的本地条数',screen_budget_reached:'达到滚动次数上限',
     stalled_unverified:'页面停滞，采集范围待核对',stopped_by_user:'收到停止请求',
     requires_manual_action:'页面需要手动处理',identity_unverified:'未确认点评页面',
   };
@@ -2066,13 +2072,19 @@ function renderSightQueue(box,result){
     const row=document.createElement('li'),name=document.createElement('strong'),detail=document.createElement('small');
     name.textContent=item.name||item.object_ref;
     const run=item.result,parts=[states[item.status]||'请查看报告详情'];
-    if(Number.isInteger(item.review_target))parts.push('累计目标 '+item.review_target+' 条');
+    if(Number.isInteger(item.review_target))parts.push((refreshReviews?'本次读取目标 ':'累计目标 ')+item.review_target+' 条');
     if(run){
       if(reasons[run.reason])parts.push(reasons[run.reason]);
       if(Number.isInteger(run.new_count))parts.push('新增 '+run.new_count+' 条');
       if(Number.isInteger(run.count))parts.push('本地累计 '+run.count+' 条');
       if(Number.isInteger(run.sample_csv_count))parts.push((run.sample_run_id?'已保存样本 ':'本轮样本 ')+run.sample_csv_count+' 条');
       if(Number.isInteger(run.screens))parts.push('读取 '+run.screens+' 屏');
+      const expansion=run.review_expansion;
+      if(expansion){
+        if(expansion.attempted>0)parts.push('核对长评 '+expansion.accepted+' / '+expansion.attempted+' 条');
+        if(expansion.reused>0)parts.push('复用 '+expansion.reused+' 条长评');
+        if(!expansion.attempted&&!expansion.reused)parts.push('未找到可核对的长评入口');
+      }
     }
     detail.textContent=parts.join(' · ');
     row.append(name,detail);

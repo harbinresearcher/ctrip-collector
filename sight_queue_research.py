@@ -11,6 +11,7 @@ from tempfile import SpooledTemporaryFile
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from coverage_audit import phone_comparison_total
+from mobile_expansion import checked_expansion_counts
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_sight_queue import load_sight_queue
 from object_identity import read_evidence
@@ -130,6 +131,9 @@ def sample_context(output, run_id, item, review):
         if isinstance(labels, list) and all(isinstance(label, str) for label in labels):
             evidence['display_count_labels'] = labels
         result['review_count_check'] = evidence
+    if review['stop_reason'] and report.get('reason') == review['stop_reason']:
+        if expansion := checked_expansion_counts(report.get('review_expansion')):
+            result['review_expansion'] = expansion
     result['coverage'] = display_coverage(report, review, result['sampling_context'].get('selected_filter'))
     return result
 
@@ -293,7 +297,7 @@ def open_sight_queue_research(output, queue_id):
                 'created_at': queue['created_at'],
                 'checkpoint_at': queue['updated_at'], 'default_review_budget': queue['limit'],
                 'swipe_budget': queue['max_swipes'], 'app_version': None, 'media_files': 'not_in_queue_scope',
-                'ai_requested': enabled, 'items': []}
+                'ai_requested': enabled, 'review_expansion_requested': queue.get('expand_reviews', False), 'items': []}
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     remaining = MAX_BUNDLE_BYTES
     try:

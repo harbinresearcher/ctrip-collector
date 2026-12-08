@@ -1,4 +1,6 @@
+import csv
 import http.client
+import io
 import json
 import tempfile
 import unittest
@@ -6,12 +8,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import Event, Thread
 from unittest.mock import Mock, patch
+from zipfile import ZipFile
 
 from core import parse_reviews
 from mobile_review_recovery import open_saved_review_sample
 from mobile_scoped_store import MobileScopedStore
 from mobile_sight_queue import create_sight_queue, load_sight_queue, save_sight_queue
 from runner import collect as collect_reviews
+from sight_queue_research import open_sight_queue_research
+from test_sight_restaurant_expansion import replay_expansion
 from workbench_jobs import make_job
 from workbench_server import create_server
 
@@ -66,6 +71,67 @@ def interrupted_queue(folder, *, final_reason=None, report_identity='4'):
 
 
 class SightQueueWorkbenchTests(unittest.TestCase):
+    def test_long_review_option_survives_resume_without_restarting_recorded_objects(self):
+        counters = {'attempted': 1, 'accepted': 1, 'unverified': 0}
+        with tempfile.TemporaryDirectory() as folder, patch('app_sight_queue_jobs.Adb'), \
+                patch('app_sight_queue_jobs.open_sight_reviews', return_value='opened'), \
+                patch('app_sight_queue_jobs.return_from_sight_reviews', return_value='search'), \
+                patch('app_sight_queue_jobs.collect', side_effect=[
+                    {**review_result(1), 'review_expansion': counters}, RuntimeError('暂时无法读取'),
+                    {**review_result(2), 'review_expansion': counters},
+                ]) as collector:
+            refs = [write_sight(folder, number) for number in (1, 2)]
+            request = {'mode': 'app_sight_queue', 'object_refs': refs, 'limit': 2, 'expand_reviews': True}
+            first = make_job(request, folder, 'adb.exe')(Event(), Mock())
+            saved = load_sight_queue(folder, first['queue_id'])
+            self.assertTrue(saved['expand_reviews'])
+            self.assertEqual(first['reason'], 'needs_attention')
+            self.assertEqual(first['items'][0]['result']['review_expansion'], counters)
+            resume = {'mode': 'app_sight_queue', 'queue_id': first['queue_id']}
+            with self.assertRaisesRegex(ValueError, '沿用'):
+                make_job({**resume, 'expand_reviews': False}, folder, 'adb.exe')
+            second = make_job(resume, folder, 'adb.exe')(Event(), Mock())
+            self.assertEqual(second['reason'], 'queue_recorded')
+            self.assertEqual([call.args[2] for call in collector.call_args_list], ['景点1', '景点2', '景点2'])
+            self.assertTrue(all(call.kwargs['expand_reviews'] and call.kwargs['refresh']
+                                for call in collector.call_args_list))
+
+    def test_long_review_queue_rereads_existing_reviews_and_exports_verified_expansion(self):
+        name, ref = '云冈石窟', 'sight-10'
+        fixture = Path(__file__).parent / 'fixtures' / 'sight-review-live-yungang.xml'
+        before = fixture.read_text(encoding='utf-8')
+        after, text = replay_expansion(before, 'sight')
+        with tempfile.TemporaryDirectory() as folder, patch('app_sight_queue_jobs.Adb') as adb, \
+                patch('app_sight_queue_jobs.open_sight_reviews', return_value='opened'):
+            output = Path(folder)
+            (output / f'{ref}-object.json').write_text(json.dumps({
+                'kind': 'sight', 'resource_id': '10', 'name': name, 'details': {'address': '山西省大同市云冈区'},
+            }), encoding='utf-8')
+            device = adb.return_value.__enter__.return_value
+            device.snapshot.return_value = before
+            seeded = collect_reviews(device, 'sight', name, output, limit=1, max_swipes=0, object_id='10')
+            self.assertEqual(seeded['count'], 1)
+            device.snapshot.side_effect = [before, before, after]
+            stop = Mock(is_set=lambda: False, wait=lambda _: False)
+            request = {'mode': 'app_sight_queue', 'object_refs': [ref], 'limit': 1, 'expand_reviews': True}
+            result = make_job(request, output, 'adb.exe')(stop, Mock())
+            review = result['items'][0]['result']
+            self.assertEqual(review['new_count'], 0)
+            self.assertEqual(review['sample_csv_count'], 1)
+            self.assertEqual(review['review_expansion']['accepted'], 1)
+            with open_sight_queue_research(output, result['queue_id']) as stream, ZipFile(stream) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+                self.assertTrue(manifest['review_expansion_requested'])
+                packaged = manifest['items'][0]['review']
+                self.assertEqual(packaged['review_expansion'], review['review_expansion'])
+                rows = list(csv.DictReader(io.StringIO(archive.read(packaged['file']).decode('utf-8-sig'))))
+                self.assertEqual(rows[0]['expanded_content'], text)
+            device.snapshot.side_effect = [before]
+            device.run.reset_mock()
+            repeated = make_job(request, output, 'adb.exe')(stop, Mock())
+            self.assertEqual(repeated['items'][0]['result']['review_expansion']['reused'], 1)
+            device.run.assert_not_called()
+
     def test_gap_plan_stores_and_reuses_per_object_cumulative_targets(self):
         preview = {'items': [
             {'object_ref': 'sight-1', 'name': '景点1', 'collected': 10, 'target': None,

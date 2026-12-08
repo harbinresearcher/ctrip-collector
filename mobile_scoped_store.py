@@ -173,6 +173,11 @@ class MobileScopedStore:
                                  ensure_ascii=False)
         return hashlib.sha256(fingerprint.encode('utf-8')).hexdigest()
 
+    def has_expansion(self, review_key):
+        found = self.db.execute('SELECT 1 FROM reviews_scoped_expansions WHERE review_key=?',
+                                (review_key,)).fetchone()
+        return found is not None
+
     def save_expansion(self, row, expanded, source):
         logger.info('保存已核对的长评补采结果')
         key = self.review_key(row)

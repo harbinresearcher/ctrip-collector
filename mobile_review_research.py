@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
 
+from mobile_expansion import checked_expansion_counts
 from mobile_review_context import COUNT
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID, write_review_csv
@@ -138,12 +139,8 @@ def _add_report_context(output, manifest):
     for key in ('target', 'screens'):
         if type(report.get(key)) is int and report[key] >= 0:
             manifest[key] = report[key]
-    expansion = report.get('review_expansion')
-    counters = ('attempted', 'accepted', 'unverified')
-    if isinstance(expansion, dict) and all(type(expansion.get(key)) is int and expansion[key] >= 0
-                                           for key in counters):
-        if expansion['accepted'] + expansion['unverified'] <= expansion['attempted']:
-            manifest['review_expansion'] = {key: expansion[key] for key in counters}
+    if expansion := checked_expansion_counts(report.get('review_expansion')):
+        manifest['review_expansion'] = expansion
     if isinstance(report.get('identity_verification'), str):
         manifest['identity_verification'] = report['identity_verification']
     if type(report.get('identity_id_verified')) is bool:

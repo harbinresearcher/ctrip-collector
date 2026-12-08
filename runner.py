@@ -512,7 +512,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             *, expand_reviews=False, refresh=False, save_visible_ai=False, expand_first_ai=False,
             save_review_thumbnails=False,
             identity_source=OPERATOR_DECLARED, identity_evidence=None, sight_navigation=None, hotel_entry=None,
-            run_id=None):
+            run_id=None, reuse_expansions=False):
     # /* ================================================================
     # 步骤3：按屏幕顺序采集并持久化
     # 目标：当前对象；操作：1) 保存 XML 和评论 2) 小幅滑动保留卡片重叠
@@ -734,7 +734,18 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                         rows = parse_reviews(restored, kind, locate_expansion=True)
             if expand_reviews:
                 screen_node = next((node for node in root.iter('node') if node.get('package') == 'ctrip.android.view'), None)
-                untried = [row for row in rows if 'body_control' in row and store.review_key(row) not in attempted_cards]
+                untried = []
+                for row in rows:
+                    if row.get('body_control', ('',))[0] != EXPANSION_LABELS[kind]:
+                        continue
+                    key = store.review_key(row)
+                    if key in attempted_cards:
+                        continue
+                    if reuse_expansions and store.has_expansion(key):
+                        attempted_cards.add(key)
+                        expansion_stats['reused'] = expansion_stats.get('reused', 0) + 1
+                    else:
+                        untried.append(row)
                 target = expansion_target(untried, bounds(screen_node), kind) if screen_node is not None else None
                 if target is not None:
                     expansion_attempted = True

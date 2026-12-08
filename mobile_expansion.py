@@ -9,6 +9,18 @@ logger = logging.getLogger(__name__)
 EXPANSION_LABELS = {'hotel': '展开', 'sight': '全文', 'restaurant': '全文', 'shopping': '全文'}
 
 
+def checked_expansion_counts(expansion):
+    keys = ('attempted', 'accepted', 'unverified')
+    if (not isinstance(expansion, dict)
+            or any(type(expansion.get(key)) is not int or expansion[key] < 0 for key in keys)
+            or expansion['accepted'] + expansion['unverified'] > expansion['attempted']):
+        return None
+    result = {key: expansion[key] for key in keys}
+    if type(expansion.get('reused')) is int and expansion['reused'] > 0:
+        result['reused'] = expansion['reused']
+    return result
+
+
 def expansion_target(rows, screen, kind='hotel'):
     for row in rows:
         control = row.get('body_control')
