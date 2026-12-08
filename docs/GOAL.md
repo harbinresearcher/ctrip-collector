@@ -1646,6 +1646,25 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 安装包重建：0.48.0 打包与安装包均已产出（2026-12-08）
+
+上一版记录停在 0.43.0。这一版按当前 `main`（0.48.0）重跑整条打包链路：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `PyInstaller --noconfirm CtripCollector.spec` | 退出码 0（仅 `uiautomator2.ext.info` 子模块告警，与上版相同） |
+| 便携包 `CtripCollector.exe --audit` | 127 个对象、网页 **1897/4510**、手机 **1826** |
+| 源码同一目录 `--audit` | 同上三项完全一致 |
+| 便携包 `--workbench --port 0` | 自动选到 3707，`GET /` 返回 **HTTP 200**、177195 字节 |
+| `ISCC /DCollectorVersion=0.48.0` | **Successful compile (8.5s)** |
+| 安装包 | `dist/installer/CtripCollector-Setup-x64.exe`，68,492,687 字节 |
+| SHA256 | `2351CD58D52AEF7DD44E21ADC7B2633A37138CDD80621C0720A7BF07FBB8E339` |
+
+**仍未验证**：静默安装。本轮又试了三次（`/VERYSILENT`、加 `/CURRENTUSER`、
+以及把 `/DIR` 指到工作区内的 `.test-tmp\install-test`），setup 进程都在数秒内消失、
+既不建目录也不留日志。据此判断是当前自动化会话不允许安装器落地，**不是安装包报错**。
+需要在普通桌面会话里双击一次，核对安装目录、桌面入口、卸载项。
+
 ### 安装包验收记录：已构建成功，静默安装未验证（2026-12-07）
 
 **已验证**：
