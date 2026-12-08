@@ -13,7 +13,8 @@ from gallery_layout import viewer_region
 logger = logging.getLogger(__name__)
 
 
-def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_display_fallback=False, start_page=None):
+def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_display_fallback=False, start_page=None,
+                       display_only=False):
     # /* ===== 步骤1：验证网格入口；数据源：用户打开的住客图集；操作：1) 验证酒店ID 2) 点击前记录缓存 ===== */
     logger.info('开始准备AI图集采集')
     if (not isinstance(resource_id, str) or not re.fullmatch(r'[0-9]{1,20}', resource_id)
@@ -23,6 +24,7 @@ def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_dis
         raise ValueError('起始页码须为正整数')
     if stop.is_set():
         raise InterruptedError('图集采集已取消')
+    capture_options = {'display_only': True} if display_only else {}
     adb.ensure_foreground()
     xml = adb.snapshot()
     if start_page is not None:
@@ -30,17 +32,17 @@ def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_dis
         if position[0] != start_page:
             raise ValueError(f'手机当前页码为 {position[0]}/{position[1]}，与填写的起始页不一致')
         viewer_region(xml, 'AI优选')
-        baseline = cache_snapshot(adb)
+        baseline = None if display_only else cache_snapshot(adb)
         logger.info('AI图集从已打开的大图第%s页开始读取', position[0])
         return collect_gallery_pages(adb, baseline, None, output, 'hotel-' + str(int(resource_id)), 'AI优选',
                                      stop, max_pages=max_pages, save_display_fallback=save_display_fallback,
-                                     expected_start=position)
+                                     expected_start=position, **capture_options)
     metadata = parse_gallery(xml)
     nodes = [node for node in ET.fromstring(xml).iter('node') if node.get('package') == 'ctrip.android.view']
     labels = [n for n in nodes if n.get('text', '').strip() == f"AI优选 {metadata['selected_count']}"]
     if len(labels) != 1:
         raise ValueError('请打开住客晒图网格，并让AI优选分类可见')
-    baseline = cache_snapshot(adb)
+    baseline = None if display_only else cache_snapshot(adb)
     # 1.1 按当前文字节点点击分类，不沿用历史坐标。
     def tap(box):
         if stop.is_set():
@@ -80,4 +82,5 @@ def capture_ai_gallery(adb, resource_id, output, stop, *, max_pages=30, save_dis
         raise ValueError('打开的不是AI图集首张，请回到网格顶部后重试')
     logger.info('AI图集首张已打开')
     return collect_gallery_pages(adb, baseline, None, output, 'hotel-' + str(int(resource_id)), 'AI优选', stop,
-                                 max_pages=max_pages, save_display_fallback=save_display_fallback)
+                                 max_pages=max_pages, save_display_fallback=save_display_fallback,
+                                 **capture_options)

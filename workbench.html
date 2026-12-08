@@ -241,6 +241,10 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <div id="shoppingPagesWrap" hidden><label for="shoppingPages">购物列表读取屏数上限</label><input id="shoppingPages" type="number" min="1" max="20" value="1" disabled><p class="hint">设为 1 只读当前屏。读取多屏时，保持城市和筛选条件一致。</p></div>
 <label id="refreshWrap" style="display:flex;align-items:center;gap:9px"><input id="refreshExisting" type="checkbox" style="width:auto">重新读取已达到目标的对象</label>
 <p id="refreshHint" class="hint">勾选后按本次读取的不同评论计数；已有记录去重，并保留新的字段观察。</p>
+<div id="galleryDisplayOnlyWrap" hidden>
+  <label for="galleryDisplayOnly"><input id="galleryDisplayOnly" type="checkbox" style="width:auto" aria-describedby="galleryDisplayOnlyHint" checked>直接保存大图画面（ZIP）</label>
+  <p class="hint" id="galleryDisplayOnlyHint">逐页保存稳定的显示裁图。压缩包含页码、图片和校验值。</p>
+</div>
 <div id="galleryFallbackWrap" hidden><label for="galleryFallback"><input id="galleryFallback" type="checkbox" style="width:auto">缓存无法匹配时，补录稳定的图集画面</label><p class="hint">补录图片带有独立标记，只保留查看区裁图，画质取决于手机显示。</p></div>
 <div id="galleryStartWrap" hidden><label for="galleryStart">从哪一页开始</label><input id="galleryStart" type="number" min="1" max="1000000" placeholder="留空则从网格顶部开始"><p class="hint" id="galleryStartHint">如果已在大图查看页，填写手机显示的当前页码。</p></div>
 <div id="sightGalleryResumeWrap" hidden><label for="sightGalleryResume">图集起点</label><select id="sightGalleryResume" disabled><option value="">从图集第一页开始</option></select></div>
@@ -290,11 +294,14 @@ logger.info('开始绑定操作名称');
 $('mode').addEventListener('change',()=>{const mode=$('mode').value,labels={screenshot_ocr:'识别文字 ↗',app_page_fields:'读取页面 ↗',public_poi_profile:'读取公开资料 ↗',auto_discovery:'开始发现 ↗',resume_discovery:'继续发现 ↗',related_discovery:'开始发现 ↗',related_sight:'开始发现 ↗',related_graph:'开始发现 ↗',media:'开始下载 ↗',video_media:'开始下载 ↗',capture_import:'开始导入 ↗',ai_replay:'开始重读 ↗',app_review_replay:'开始重读 ↗',sight_review_replay:'开始重读 ↗',coverage:'开始检查 ↗'};$('start').textContent=labels[mode]||'开始采集 ↗';$('linksHint').textContent=mode==='related_discovery'?'填写一条餐饮 POI 详情链接。结果是页面推荐，不代表周边全部对象。':['related_sight','related_graph'].includes(mode)?'填写一条景点详情链接。结果是页面推荐，候选身份尚未逐个核验。':'酒店完整点评可能需要在专用浏览器中登录。';if(mode==='public_poi_profile')$('linksHint').textContent='每行一条景点、餐饮或购物详情链接，最多 20 条。这一步读取公开资料和页面样本。';if(['related_discovery','related_sight','public_poi_profile'].includes(mode)){$('limit').disabled=true;$('limitWrap').hidden=true}});
 function showGalleryStart(){
   const gallery=$('mode').value==='app_gallery';
-  $('galleryFallbackWrap').hidden=$('galleryStartWrap').hidden=!gallery;
+  const display=gallery&&$('galleryDisplayOnly').checked;
+  $('galleryDisplayOnlyWrap').hidden=$('galleryStartWrap').hidden=!gallery;
+  $('galleryFallbackWrap').hidden=$('galleryFallback').disabled=!gallery||display;
   $('sightGalleryWrap').hidden=$('mode').value!=='sight_ai';
   if(gallery)$('phoneHint').textContent=$('galleryStart').value?'在手机打开 AI 优选大图，停在填写的页码。':'打开酒店 AI 优选住客晒图，停在网格顶部。';
 }
 $('mode').addEventListener('change',showGalleryStart);$('galleryStart').addEventListener('input',showGalleryStart);
+$('galleryDisplayOnly').addEventListener('change',showGalleryStart);
 const sightGalleryEntryHint='在安卓设备或模拟器打开景点的「用户点评」，收起 AI 总结，保持 AI 优选晒图可见。';
 function showSightGalleryResume(){
   const active=$('mode').value==='sight_gallery',field=$('sightGalleryResume');
@@ -975,7 +982,8 @@ $('task').onsubmit=async event=>{
       expand_first_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked&&$('reviewAiExpand').checked,
       expand_reviews:mode==='app_reviews'&&$('reviewExpand').checked,
       gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
-      gallery_display_fallback:mode==='app_gallery'&&$('galleryFallback').checked,
+      gallery_display_only:mode==='app_gallery'&&$('galleryDisplayOnly').checked,
+      gallery_display_fallback:mode==='app_gallery'&&!$('galleryFallback').disabled&&$('galleryFallback').checked,
       resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',
       ...(mode==='sight_gallery'?{sight_gallery_to_end:$('sightGalleryToEnd').checked}:{}),
       max_pages:Number($(mode==='restaurant_review_gallery'?'restaurantGalleryPages':'pages').value),
@@ -1087,6 +1095,17 @@ function renderCoverage(box,result){
     const display=total(app.gallery_runs,'display_assets_present');
     const pages=app.gallery_runs.reduce((sum,run)=>sum+Object.values(run.page_statuses).reduce((count,n)=>count+n,0),0);
     row('AI 图集',app.gallery_runs.length+' 次任务 · '+(present-display)+' 页有缓存文件 · '+display+' 页有显示裁图 · '+(pages-saved)+' 页未保存 · '+(saved-present)+' 页文件缺失或大小不符');
+    const hotelDisplays=app.gallery_runs.filter(run=>/^[a-f0-9]{32}$/.test(run.display_run_id||''));
+    if(hotelDisplays.length){
+      const galleryArchive=document.createElement('details'),heading=document.createElement('summary'),items=document.createElement('ul');
+      heading.textContent='下载已保存的酒店 AI 图集画面';
+      for(const run of hotelDisplays){
+        const item=document.createElement('li'),link=hotelGalleryDisplayLink(run.display_run_id);
+        link.textContent=run.declared_object_key+' · '+run.display_assets_present+' 页';
+        item.append(link);items.append(item);
+      }
+      galleryArchive.append(heading,items);list.lastElementChild.append(galleryArchive);
+    }
     row('景点资料',app.sight_details.length+' 份详情 · '+app.sight_policies.length+' 份优待政策 · '+total(app.sight_details,'ticket_card_count')+' 条票品展示记录');
     if(app.sight_ai_summaries?.length){
       const images=total(app.sight_ai_summaries,'display_thumbnails_with_archive');
@@ -1182,6 +1201,12 @@ function renderCoverage(box,result){
   box.append(index);
   logger.info('本地覆盖概览展示完成');
 }
+function hotelGalleryDisplayLink(runId){
+  const link=document.createElement('a');
+  link.href='/api/hotel-gallery-display?'+new URLSearchParams({run:runId});
+  link.download='';link.textContent='下载酒店 AI 图集画面（ZIP）';
+  return link;
+}
 function renderGalleryRun(box,result){
   const card=document.createElement('section');card.className='graph-index';card.setAttribute('aria-label','图集采集结果');
   const title=document.createElement('h3');title.textContent='图集采集结果';card.append(title);
@@ -1189,10 +1214,23 @@ function renderGalleryRun(box,result){
   const display=pages.filter(page=>page.result?.status==='display_saved').length;
   const missing=pages.filter(page=>!['saved','display_saved'].includes(page.result?.status));
   const last=pages.at(-1), summary=document.createElement('p');summary.className='hint';
-  summary.textContent=(last?'本次读取第 '+pages[0].index+'–'+last.index+' 页（显示总数 '+last.total+'）':'本次未读取到页面')+' · 缓存 '+stored+' 页 · 裁图 '+display+' 页 · 未保存 '+missing.length+' 页';
+  const direct=result.capture_mode==='display_only';
+  summary.textContent=(last?'本次读取第 '+pages[0].index+'–'+last.index+' 页（显示总数 '+last.total+'）':'本次未读取到页面')+
+    (direct?'':' · 缓存 '+stored+' 页')+' · 裁图 '+display+' 页 · 未保存 '+missing.length+' 页';
   card.append(summary);
   const actions=document.createElement('div');actions.className='graph-actions';
-  const add=(label,index)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{$('mode').value='app_gallery';$('mode').dispatchEvent(new Event('change'));$('resourceId').value=String(result.object_key).replace(/^hotel-/,'');$('galleryStart').value=index;showGalleryStart();$('galleryStart').focus()};actions.append(button)};
+  if(direct&&display&&/^[a-f0-9]{32}$/.test(result.run_id||''))actions.append(hotelGalleryDisplayLink(result.run_id));
+  const add=(label,index)=>{
+    const button=document.createElement('button');
+    button.type='button';button.textContent=label;
+    button.onclick=()=>{
+      $('mode').value='app_gallery';$('mode').dispatchEvent(new Event('change'));
+      $('resourceId').value=String(result.object_key).replace(/^hotel-/,'');
+      $('galleryDisplayOnly').checked=direct;
+      $('galleryStart').value=index;showGalleryStart();$('galleryStart').focus();
+    };
+    actions.append(button);
+  };
   if(missing.length)add('填入漏采页 '+missing[0].index,missing[0].index);
   if(last&&last.index<last.total)add('填入下一页 '+(last.index+1),last.index+1);
   card.append(actions);box.append(card);

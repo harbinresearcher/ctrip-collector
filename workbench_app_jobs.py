@@ -81,6 +81,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     limit = request.get('limit', 500)
     pages = request.get('max_pages', 10)
     display_fallback = request.get('gallery_display_fallback', False)
+    display_only = request.get('gallery_display_only', False)
     gallery_start_page = request.get('gallery_start_page')
     expand_reviews = request.get('expand_reviews', False)
     refresh = request.get('refresh', False)
@@ -103,8 +104,9 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
         raise ValueError('目标评论条数须为1至100000')
     if type(pages) is not int or not 1 <= pages <= 500:
         raise ValueError('图集页数须为1至500')
-    if mode == 'app_gallery' and type(display_fallback) is not bool:
-        raise ValueError('图集画面补录选项必须为开或关')
+    if mode == 'app_gallery' and (type(display_fallback) is not bool or type(display_only) is not bool
+                                  or (display_only and display_fallback)):
+        raise ValueError('请选择一种图集画面保存方式')
     if mode == 'app_gallery' and gallery_start_page is not None and (
             type(gallery_start_page) is not int or not 1 <= gallery_start_page <= 1000000):
         raise ValueError('图集起始页码须为正整数')
@@ -149,6 +151,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
                     options = {}
                     if display_fallback:
                         options['save_display_fallback'] = True
+                    if display_only:
+                        options['display_only'] = True
                     if gallery_start_page is not None:
                         options['start_page'] = gallery_start_page
                     result = capture_ai_gallery(device, resource_id, folder, stop, max_pages=pages,

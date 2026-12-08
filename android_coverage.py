@@ -12,7 +12,8 @@ AI_FILE = re.compile(r'hotel-(\d{1,20})-\d{8}T\d{12}Z\.json')
 HOTEL_KEY = re.compile(r'hotel-0*([1-9][0-9]{0,19})')
 ASSET_FILE = re.compile(r'([a-f0-9]{64})\.(?:jpg|jpeg|png|webp|avif|gif)')
 DISPLAY_FILE = re.compile(r'display-([a-f0-9]{64})\.png')
-GALLERY_STATUSES = frozenset({'saved', 'display_saved', 'no_match', 'ambiguous', 'oversize', 'unavailable', 'error'})
+GALLERY_STATUSES = frozenset({'saved', 'display_saved', 'display_unverified', 'no_match', 'ambiguous',
+                              'oversize', 'unavailable', 'error'})
 RUN_STATUSES = frozenset({'running', 'cancelled', 'error', 'partial', 'expanded_visible',
                           'page_limit', 'end_reached', 'page_not_advanced',
                           'page_changed_unexpectedly', 'repeated_screen'})
@@ -140,9 +141,14 @@ def summarize_artifact(path, source, record, gallery_groups=None):
             group['seen'].update(seen)
             for index, status, digest in verified_files:
                 group['files'][index, status].add(digest)
-        return {'declared_object_key': 'hotel-' + key[1], 'identity_verification': 'operator_declared_unverified',
-                'page_statuses': dict(statuses), 'saved_assets_present': len(assets),
-                'display_assets_present': display_assets, 'asset_check': 'name_and_size_only'}
+        entry = {'declared_object_key': 'hotel-' + key[1], 'identity_verification': 'operator_declared_unverified',
+                 'page_statuses': dict(statuses), 'saved_assets_present': len(assets),
+                 'display_assets_present': display_assets, 'asset_check': 'name_and_size_only'}
+        run_id = path.stem.removeprefix('gallery-run-')
+        if (record.get('capture_mode') == 'display_only' and record.get('run_id') == run_id
+                and display_assets > 0 and display_assets == statuses['display_saved']):
+            entry['display_run_id'] = run_id
+        return entry
     if source == 'screenshot_ocr_runs' and record.get('source_method') == 'local_screenshot_ocr':
         return {'line_count': len(list_field(record, 'lines'))}
     if source == 'page_field_runs' and record.get('source_method') == 'android_selected_page_fields':
