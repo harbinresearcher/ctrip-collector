@@ -2,7 +2,7 @@
 
 > 面向接手的人：这份文件只写**结论、证据和下一步**。口径定义见 [GOAL.md](GOAL.md)、
 > 部署细节见 [DEPLOYMENT.md](DEPLOYMENT.md)、变更历史见 [ROADMAP.md](../ROADMAP.md)。
-> 最后更新：2026-12-08，代码版本 0.49.0，以下打包和采集统计沿用 0.48.0 的验收记录。
+> 最后更新：2026-12-08，代码版本 0.50.0，以下打包和采集统计沿用 0.48.0 的验收记录。
 
 ## 1. 一句话状态
 
@@ -45,7 +45,7 @@ identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_
 - 打包：PyInstaller 目录包 173 MB，`--audit` 与源码同口径；`--workbench` 返回 HTTP 200。
 - 安装包：Inno Setup 6.7.3 编译成功，`CtripCollector-Setup-x64.exe` 68.5 MB（SHA256 见 GOAL.md）。
 - 首次运行：空目录下工作台可用（`/api/state` 等均 200），数据目录在开始任务时才创建。
-- 酒店 AI 图集续采：Windows Chrome 回放两次独立保存的历史第 4 页画面，核对后从第 5 页继续采集。旧批次 ZIP 可继续下载。
+- 酒店 AI 图集：Windows Chrome 用历史第 4 至 7 页回放连续采集，模拟到达末页和截图重复。重复时回到已核对的第 6 页继续。跨批次 ZIP 可离线下载，内含缺页范围。
 - 工作台任务流：`POST /api/start` → `finished` → `/api/export` 返回 4xx 万字节级文件。
 
 ## 4. 未验证（要在有设备/干净机器上补）
