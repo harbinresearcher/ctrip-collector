@@ -1646,6 +1646,25 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 打包告警复核：`uiautomator2.ext.info` 收集失败与我们的用法无关（2026-12-08）
+
+PyInstaller 每次构建都会告警 `Failed to collect submodules for 'uiautomator2.ext.info'`。
+这一条一直挂在那里，需要说清它到底影响什么：
+
+| 检查 | 结果 |
+| --- | --- |
+| 代码里用到的 uiautomator2 入口 | 只有 `runner.py` 的 `uiautomator2.connect(serial)` |
+| 是否引用 `uiautomator2.ext.info` / `UIAutomatorServer` | **没有**（全仓库 0 处） |
+| 冻结包里是否含 uiautomator2 | `_internal/uiautomator2/__init__.py`、`_internal/uiautomator2/assets/u2.jar` 都在 |
+| `warn-CtripCollector.txt` 里与我们相关的缺失 | 只有 `pwd`/`grp` 这类 POSIX 专用模块（Windows 上本就该缺），没有我们的模块 |
+| 打包版 `--check` | 走到「Android 设备未连接」并退出 1，**没有抛 ImportError** |
+
+结论：这条告警来自一个我们从不调用的子模块，不影响设备通道。
+
+**仍未验证**：打包版在真实设备上跑通一次采集。本机
+`HypervisorPresent=False`、模拟器报 `x86_64 emulation currently requires hardware acceleration`，
+设备侧验证暂时无路可走——需要在开启 WHPX/AEHD 之后补这一次。
+
 ### 迁移验收：`--backup` / `--verify-backup`（2026-12-08）
 
 部署手册要求「SQLite 用在线备份而不是直接复制」，但命令行一直没有入口，迁移只能手工敲。
