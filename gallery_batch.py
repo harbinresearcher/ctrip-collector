@@ -16,8 +16,21 @@ from hotel_gallery_review import stable_gallery_review
 logger = logging.getLogger(__name__)
 
 
+def swipe_gallery_page(adb, region, stop):
+    if stop.is_set():
+        raise InterruptedError('图集采集已取消')
+    adb.ensure_foreground()
+    left, top, right, bottom = region
+    mid = str((top + bottom) // 2)
+    adb.run('shell', 'input', 'swipe', str(round(left + (right - left) * .8)), mid,
+            str(round(left + (right - left) * .2)), mid, '350')
+    if stop.wait(2):
+        raise InterruptedError('图集采集已取消')
+
+
 def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_category, stop, *,
-                          max_pages=30, save_display_fallback=False, expected_start=None, display_only=False):
+                          max_pages=30, save_display_fallback=False, expected_start=None, display_only=False,
+                          resume_from=None):
     # /* ===== 步骤1：建立任务记录；数据源：当前已确认图集；操作：1) 限定页数 2) 创建独立进度文件 ===== */
     logger.info('开始图集分页任务')
     if not isinstance(max_pages, int) or isinstance(max_pages, bool) or not 1 <= max_pages <= 500:
@@ -38,6 +51,8 @@ def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_c
         record['display_fallback_enabled'] = True
     if display_only:
         record.update(capture_mode='display_only', run_id=path.stem.removeprefix('gallery-run-'))
+    if resume_from is not None:
+        record.update(resume_from=resume_from, entry_mode='verified_previous_viewer')
     # 1.1 原子替换进度；不覆盖之前任务，不将显示总数当作已采数量。
     def checkpoint():
         temporary = path.with_suffix('.part')
@@ -53,7 +68,8 @@ def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_c
     logger.info('开始连续读取图集')
     try:
         with (nullcontext() if display_only else GalleryCandidateSession(adb, baseline)) as session:
-            previous = previous_digest = None
+            previous = None
+            previous_digest = resume_from['sha256'] if resume_from else None
             for _ in range(max_pages):
                 if stop.is_set():
                     raise InterruptedError('图集采集已取消')
@@ -65,7 +81,6 @@ def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_c
                 if previous is None and display_only and expected_start is None and position[0] != 1:
                     raise ValueError('从网格启动时应读取图集第一页')
                 current_region = viewer_region(xml, confirmed_category) if region is None else region
-                left, top, right, bottom = current_region
                 if previous is not None and position != (previous[0] + 1, previous[1]):
                     record['status'] = 'page_not_advanced' if position == previous else 'page_changed_unexpectedly'
                     break
@@ -107,13 +122,7 @@ def collect_gallery_pages(adb, baseline, region, output, object_key, confirmed_c
                     record['status'] = 'page_limit'
                     break
                 # 2.2 只在当前已核验主图区内横向滑动，取消或切出携程即停止。
-                if stop.is_set():
-                    raise InterruptedError('图集采集已取消')
-                adb.ensure_foreground()
-                adb.run('shell', 'input', 'swipe', str(round(left + (right - left) * .8)), str((top + bottom) // 2),
-                        str(round(left + (right - left) * .2)), str((top + bottom) // 2), '350')
-                if stop.wait(2):
-                    raise InterruptedError('图集采集已取消')
+                swipe_gallery_page(adb, current_region, stop)
                 previous = position
     except InterruptedError:
         record['status'] = 'cancelled'

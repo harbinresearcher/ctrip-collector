@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 
 from ai_capture import capture_ai
 from gallery_entry import capture_ai_gallery
+from hotel_gallery_archive import RUN_ID as HOTEL_GALLERY_RUN_ID
 from hotel_review_entry import HotelReviewEntry, checked_detail_entry, review_display_count
 from mobile_expansion import EXPANSION_LABELS
 from object_identity import positive_identity, read_evidence, resolve_object_ref
@@ -83,6 +84,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     display_fallback = request.get('gallery_display_fallback', False)
     display_only = request.get('gallery_display_only', False)
     gallery_start_page = request.get('gallery_start_page')
+    gallery_resume_run = request.get('gallery_resume_run', '')
     expand_reviews = request.get('expand_reviews', False)
     refresh = request.get('refresh', False)
     save_visible_ai = request.get('save_visible_ai', False)
@@ -96,7 +98,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
         raise ValueError('请选择支持的手机采集类型')
     if mode in {'app_ai', 'app_gallery'} and kind != 'hotel':
         raise ValueError('AI总结和图集当前仅支持酒店')
-    if not isinstance(name, str) or not name.strip() or not adb_path:
+    if not isinstance(name, str) or (mode != 'app_gallery' and not name.strip()) or not adb_path:
         raise ValueError('手机采集需要对象名称和ADB路径')
     if not isinstance(resource_id, str) or not re.fullmatch(r'[0-9]{1,20}', resource_id) or int(resource_id) <= 0:
         raise ValueError('请填写正整数对象 ID')
@@ -107,6 +109,10 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     if mode == 'app_gallery' and (type(display_fallback) is not bool or type(display_only) is not bool
                                   or (display_only and display_fallback)):
         raise ValueError('请选择一种图集画面保存方式')
+    if mode == 'app_gallery' and (not isinstance(gallery_resume_run, str)
+                                  or (gallery_resume_run and (not HOTEL_GALLERY_RUN_ID.fullmatch(gallery_resume_run)
+                                                              or not display_only or gallery_start_page is not None))):
+        raise ValueError('请选择有效的图集续采记录')
     if mode == 'app_gallery' and gallery_start_page is not None and (
             type(gallery_start_page) is not int or not 1 <= gallery_start_page <= 1000000):
         raise ValueError('图集起始页码须为正整数')
@@ -155,6 +161,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
                         options['display_only'] = True
                     if gallery_start_page is not None:
                         options['start_page'] = gallery_start_page
+                    if gallery_resume_run:
+                        options['resume_run'] = gallery_resume_run
                     result = capture_ai_gallery(device, resource_id, folder, stop, max_pages=pages,
                                                 **options)
                 else:

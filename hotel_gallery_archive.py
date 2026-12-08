@@ -40,7 +40,7 @@ def add_crop(archive, output, digest, expected_size, name):
             raise ValueError('图集图片校验值与报告不符')
 
 
-def crop_entry(archive, folder, index, total, object_key, result, accepted):
+def display_crop_metadata(index, total, object_key, result):
     digest, size = result.get('sha256'), result.get('bytes')
     crop, dimensions = result.get('crop_bounds'), result.get('dimensions')
     if (result.get('source_method') != 'app_gallery_display_crop'
@@ -54,13 +54,19 @@ def crop_entry(archive, folder, index, total, object_key, result, accepted):
     left, top, right, bottom = crop
     if not (left < right and top < bottom and dimensions == [right - left, bottom - top]):
         raise ValueError('图集图片尺寸与裁图区域不一致')
-    name = f'photos/{digest}.png'
+    return {'file': f'photos/{digest}.png', 'sha256': digest, 'bytes': size,
+            'crop_bounds': crop, 'dimensions': dimensions}
+
+
+def crop_entry(archive, folder, index, total, object_key, result, accepted):
+    entry = display_crop_metadata(index, total, object_key, result)
+    digest, size, dimensions, name = (entry[key] for key in ('sha256', 'bytes', 'dimensions', 'file'))
     if digest not in accepted:
         add_crop(archive, folder, digest, size, name)
         accepted[digest] = size, dimensions
     if accepted[digest] != (size, dimensions):
         raise ValueError('图集图片证据不一致')
-    return {'file': name, 'sha256': digest, 'bytes': size, 'crop_bounds': crop, 'dimensions': dimensions}
+    return entry
 
 
 def include_review_context(page, result):
@@ -95,7 +101,7 @@ def include_review_table(archive, pages):
     return count
 
 
-def open_hotel_gallery_display(output, run_id):
+def read_display_report(output, run_id):
     if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
         raise ValueError('图集编号无效')
     folder = Path(output).resolve()
@@ -108,17 +114,75 @@ def open_hotel_gallery_display(output, run_id):
             or type(total) is not int or total < 1 or not isinstance(status, str) or status not in STOP_STATES
             or not isinstance(source_pages, list) or not 1 <= len(source_pages) <= 500):
         raise ValueError('这份报告没有酒店 AI 图集画面')
+    previous = None
+    for row in source_pages:
+        if not isinstance(row, dict):
+            raise ValueError('图集页记录无效')
+        index = row.get('index')
+        if (type(index) is not int or not 1 <= index <= total or row.get('total') != total
+                or (previous is not None and index != previous + 1) or not isinstance(row.get('result'), dict)):
+            raise ValueError('图集页码不连续或记录有误')
+        previous = index
+    return folder, report
+
+
+def hotel_gallery_checkpoint(output, run_id):
+    folder, report = read_display_report(output, run_id)
+    total, object_key = report['display_total'], report['object_key']
+    latest = None
+    for row in report['pages']:
+        result = row['result']
+        if result.get('status') != 'display_saved':
+            break
+        index = row['index']
+        try:
+            crop = display_crop_metadata(index, total, object_key, result)
+            with open_output_file(folder, folder / result['file']) as saved:
+                if os.fstat(saved.fileno()).st_size != crop['bytes']:
+                    break
+        except (OSError, ValueError):
+            break
+        latest = {'run_id': run_id, 'object_key': object_key, 'confirmed_page': index,
+                  'display_total': total, **crop}
+        include_review_context(latest, result)
+    if latest is None or latest['confirmed_page'] == total:
+        raise ValueError('这次图集没有可续采的页码')
+    return latest
+
+
+def list_hotel_gallery_checkpoints(output):
+    folder = Path(output).resolve()
+    paths = []
+    for path in folder.glob('gallery-run-*.json'):
+        run_id = path.stem.removeprefix('gallery-run-')
+        if not RUN_ID.fullmatch(run_id):
+            continue
+        try:
+            paths.append((path.stat().st_mtime, run_id))
+        except OSError:
+            continue
+    options = []
+    for modified, run_id in sorted(paths, reverse=True):
+        try:
+            checkpoint = hotel_gallery_checkpoint(folder, run_id)
+        except (OSError, ValueError):
+            continue
+        keys = ('run_id', 'object_key', 'confirmed_page', 'display_total')
+        options.append({**{key: checkpoint[key] for key in keys}, 'modified': modified})
+        if len(options) == 50:
+            break
+    return options
+
+
+def open_hotel_gallery_display(output, run_id):
+    folder, report = read_display_report(output, run_id)
+    object_key, total, status = (report[key] for key in ('object_key', 'display_total', 'status'))
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     pages, accepted = [], {}
     try:
         with ZipFile(stream, 'w') as archive:
-            for row in source_pages:
-                if not isinstance(row, dict):
-                    raise ValueError('图集页记录无效')
-                index, result = row.get('index'), row.get('result')
-                if (type(index) is not int or not 1 <= index <= total or row.get('total') != total
-                        or (pages and index != pages[-1]['index'] + 1) or not isinstance(result, dict)):
-                    raise ValueError('图集页码不连续或记录有误')
+            for row in report['pages']:
+                index, result = row['index'], row['result']
                 page = {'index': index, 'status': 'display_unverified'}
                 if result.get('status') == 'display_saved':
                     page.update(status='display_saved',
@@ -131,6 +195,13 @@ def open_hotel_gallery_display(output, run_id):
                         'source_method': 'app_gallery_display_crop', 'identity_verification': 'operator_declared',
                         'status': status, 'display_total': total, 'original_files': False, 'complete': False,
                         'unique_image_count': len(accepted), 'pages': pages}
+            resume = report.get('resume_from')
+            if isinstance(resume, dict) and resume.get('confirmed_page') == pages[0]['index'] - 1:
+                previous, digest = resume.get('run_id'), resume.get('sha256')
+                if (isinstance(previous, str) and RUN_ID.fullmatch(previous)
+                        and isinstance(digest, str) and PNG_HASH.fullmatch(digest)):
+                    manifest['resume_from'] = {'run_id': previous, 'confirmed_page': resume['confirmed_page'],
+                                               'sha256': digest}
             review_count = include_review_table(archive, pages)
             if review_count:
                 manifest.update(review_context_file='review-context.csv', review_context_pages=review_count)

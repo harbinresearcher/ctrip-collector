@@ -18,9 +18,9 @@ REQUEST = {'mode': 'app_gallery', 'kind': 'hotel', 'name': '长白山万达锦�
            'gallery_start_page': 5, 'gallery_display_only': True, 'max_pages': 1}
 
 
-def screenshot():
+def screenshot(alternate=False):
     frame = Image.new('RGB', (1440, 3200), 'white')
-    frame.paste('blue', (0, 319, 720, 2443))
+    frame.paste('green' if alternate else 'blue', (0, 319, 720, 2443))
     frame.paste('yellow', (720, 319, 1440, 2443))
     with io.BytesIO() as buffer:
         frame.save(buffer, format='PNG')
@@ -71,7 +71,7 @@ class HotelGalleryDisplayTests(unittest.TestCase):
                 open_hotel_gallery_display(folder, result['run_id'])
 
     def test_repeated_crop_is_not_counted_as_a_verified_second_page(self):
-        from hotel_gallery_archive import open_hotel_gallery_display
+        from hotel_gallery_archive import list_hotel_gallery_checkpoints, open_hotel_gallery_display
 
         next_page = VIEWER.replace('5/30', '6/30')
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as adb, \
@@ -88,6 +88,9 @@ class HotelGalleryDisplayTests(unittest.TestCase):
                 self.assertEqual([page['index'] for page in manifest['pages']], [5, 6])
                 self.assertEqual(manifest['unique_image_count'], 1)
                 self.assertNotIn('file', manifest['pages'][1])
+            checkpoint, = list_hotel_gallery_checkpoints(folder)
+            self.assertEqual(checkpoint['confirmed_page'], 5)
+            self.assertEqual(checkpoint['run_id'], result['run_id'])
 
     def test_unstable_footer_does_not_attach_review_text_and_preserves_crop(self):
         from hotel_gallery_archive import open_hotel_gallery_display
@@ -120,6 +123,48 @@ class HotelGalleryDisplayTests(unittest.TestCase):
         result = visible_gallery_review(amended, (5, 30), viewer_region(amended, 'AI优选'))
         self.assertEqual(result['display_author'], '旅客甲')
         self.assertNotIn('无关弹层', result['text'])
+
+    def test_resume_confirms_saved_crop_then_collects_next_page(self):
+        from hotel_gallery_archive import open_hotel_gallery_display
+
+        with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory, \
+                patch('gallery_batch.read_gallery_screenshot', side_effect=lambda _: screenshot()), \
+                patch('gallery_capture.read_gallery_screenshot', side_effect=lambda _: screenshot()), \
+                patch('gallery_entry.read_gallery_screenshot', create=True, side_effect=lambda _: screenshot()):
+            device = factory.return_value.__enter__.return_value
+            stop = Mock(is_set=lambda: False, wait=lambda _: False)
+            device.snapshot.return_value = VIEWER
+            first = make_job(REQUEST, folder, 'adb.exe')(stop, Mock())
+            next_page = VIEWER.replace('5/30', '6/30')
+            device.snapshot.side_effect = [VIEWER, VIEWER] + [next_page] * 4
+            resume = {**REQUEST, 'gallery_start_page': None, 'gallery_resume_run': first['run_id'], 'name': ''}
+            with patch('gallery_batch.read_gallery_screenshot', return_value=screenshot(alternate=True)), \
+                    patch('gallery_capture.read_gallery_screenshot', return_value=screenshot(alternate=True)):
+                resumed = make_job(resume, folder, 'adb.exe')(stop, Mock())
+            self.assertEqual([row['index'] for row in resumed['pages']], [6])
+            device.run.assert_called_once_with('shell', 'input', 'swipe', '1152', '1381', '288', '1381', '350')
+            with open_hotel_gallery_display(folder, resumed['run_id']) as stream, ZipFile(stream) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+                self.assertEqual(manifest['resume_from']['run_id'], first['run_id'])
+                self.assertEqual(manifest['resume_from']['confirmed_page'], 5)
+
+    def test_resume_rejects_a_different_photo_on_the_same_page(self):
+        with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory, \
+                patch('gallery_batch.read_gallery_screenshot', side_effect=lambda _: screenshot()), \
+                patch('gallery_capture.read_gallery_screenshot', side_effect=lambda _: screenshot()):
+            device = factory.return_value.__enter__.return_value
+            stop = Mock(is_set=lambda: False, wait=lambda _: False)
+            device.snapshot.return_value = VIEWER
+            first = make_job(REQUEST, folder, 'adb.exe')(stop, Mock())
+            changed = Image.new('RGB', (1440, 3200), 'black')
+            data = io.BytesIO()
+            changed.save(data, format='PNG')
+            resume = {**REQUEST, 'gallery_start_page': None, 'gallery_resume_run': first['run_id']}
+            with patch('gallery_entry.read_gallery_screenshot', create=True, return_value=data.getvalue()):
+                with self.assertRaisesRegex(ValueError, '图片.*不一致'):
+                    make_job(resume, folder, 'adb.exe')(stop, Mock())
+            device.run.assert_not_called()
+            self.assertEqual(len(list(Path(folder).glob('gallery-run-*.json'))), 1)
 
     def test_display_option_rejects_incompatible_request(self):
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as adb:

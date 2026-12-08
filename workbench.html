@@ -246,6 +246,11 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   <p class="hint" id="galleryDisplayOnlyHint">逐页保存稳定的显示裁图。压缩包含页码、图片和校验值。</p>
 </div>
 <div id="galleryFallbackWrap" hidden><label for="galleryFallback"><input id="galleryFallback" type="checkbox" style="width:auto">缓存无法匹配时，补录稳定的图集画面</label><p class="hint">补录图片带有独立标记，只保留查看区裁图，画质取决于手机显示。</p></div>
+<div id="hotelGalleryResumeWrap" hidden>
+  <label for="hotelGalleryResume">已保存的续采记录</label>
+  <select id="hotelGalleryResume" disabled><option value="">新任务</option></select>
+  <p class="hint" id="hotelGalleryResumeHint" role="status"></p>
+</div>
 <div id="galleryStartWrap" hidden><label for="galleryStart">从哪一页开始</label><input id="galleryStart" type="number" min="1" max="1000000" placeholder="留空则从网格顶部开始"><p class="hint" id="galleryStartHint">如果已在大图查看页，填写手机显示的当前页码。</p></div>
 <div id="sightGalleryResumeWrap" hidden><label for="sightGalleryResume">图集起点</label><select id="sightGalleryResume" disabled><option value="">从图集第一页开始</option></select></div>
 <div id="sightGalleryFullWrap" hidden>
@@ -292,16 +297,53 @@ $('mode').onchange=()=>{const mode=$('mode').value,appReplay=mode==='app_review_
 logger.info('开始绑定操作名称');
 // 2.1 只更改按钮文案，不更改任务参数或提交方式。
 $('mode').addEventListener('change',()=>{const mode=$('mode').value,labels={screenshot_ocr:'识别文字 ↗',app_page_fields:'读取页面 ↗',public_poi_profile:'读取公开资料 ↗',auto_discovery:'开始发现 ↗',resume_discovery:'继续发现 ↗',related_discovery:'开始发现 ↗',related_sight:'开始发现 ↗',related_graph:'开始发现 ↗',media:'开始下载 ↗',video_media:'开始下载 ↗',capture_import:'开始导入 ↗',ai_replay:'开始重读 ↗',app_review_replay:'开始重读 ↗',sight_review_replay:'开始重读 ↗',coverage:'开始检查 ↗'};$('start').textContent=labels[mode]||'开始采集 ↗';$('linksHint').textContent=mode==='related_discovery'?'填写一条餐饮 POI 详情链接。结果是页面推荐，不代表周边全部对象。':['related_sight','related_graph'].includes(mode)?'填写一条景点详情链接。结果是页面推荐，候选身份尚未逐个核验。':'酒店完整点评可能需要在专用浏览器中登录。';if(mode==='public_poi_profile')$('linksHint').textContent='每行一条景点、餐饮或购物详情链接，最多 20 条。这一步读取公开资料和页面样本。';if(['related_discovery','related_sight','public_poi_profile'].includes(mode)){$('limit').disabled=true;$('limitWrap').hidden=true}});
+let hotelGalleryOptionsRequest=0;
 function showGalleryStart(){
   const gallery=$('mode').value==='app_gallery';
   const display=gallery&&$('galleryDisplayOnly').checked;
-  $('galleryDisplayOnlyWrap').hidden=$('galleryStartWrap').hidden=!gallery;
+  const resume=$('hotelGalleryResume'),option=resume.selectedOptions[0],hasResume=display&&Boolean(resume.value);
+  $('galleryDisplayOnlyWrap').hidden=!gallery;
+  $('galleryStartWrap').hidden=$('galleryStart').disabled=!gallery||hasResume;
+  $('hotelGalleryResumeWrap').hidden=resume.disabled=!display;
   $('galleryFallbackWrap').hidden=$('galleryFallback').disabled=!gallery||display;
   $('sightGalleryWrap').hidden=$('mode').value!=='sight_ai';
-  if(gallery)$('phoneHint').textContent=$('galleryStart').value?'在手机打开 AI 优选大图，停在填写的页码。':'打开酒店 AI 优选住客晒图，停在网格顶部。';
+  if(!gallery)return;
+  $('phoneNameLabel').hidden=$('name').hidden=true;
+  if(hasResume){
+    $('resourceId').value=option.dataset.objectId;
+    $('phoneHint').textContent='在同一酒店的 AI 优选图集中打开第 '+option.dataset.page+' / '+option.dataset.total+' 页。';
+  }else{
+    $('phoneHint').textContent=$('galleryStart').value?'在手机打开 AI 优选大图，停在填写的页码。':'打开酒店 AI 优选住客晒图，停在网格顶部。';
+  }
 }
-$('mode').addEventListener('change',showGalleryStart);$('galleryStart').addEventListener('input',showGalleryStart);
-$('galleryDisplayOnly').addEventListener('change',showGalleryStart);
+async function loadHotelGalleryOptions(preferred=null){
+  if($('mode').value!=='app_gallery')return;
+  const request=++hotelGalleryOptionsRequest,select=$('hotelGalleryResume'),hint=$('hotelGalleryResumeHint');
+  try{
+    const {runs}=await api('/api/hotel-gallery-resume');
+    if(request!==hotelGalleryOptionsRequest||$('mode').value!=='app_gallery')return;
+    const selected=preferred??select.value;
+    select.replaceChildren(new Option('新任务',''));
+    for(const run of runs){
+      const option=new Option(run.object_key+' · 已核对至第 '+run.confirmed_page+' / '+run.display_total+' 页',run.run_id);
+      option.dataset.objectId=run.object_key.slice('hotel-'.length);
+      option.dataset.page=run.confirmed_page;option.dataset.total=run.display_total;
+      select.add(option);
+    }
+    select.value=runs.some(run=>run.run_id===selected)?selected:'';
+    hint.textContent=!runs.length?'当前目录没有可续采的图集。':'';
+    showGalleryStart();
+  }catch(error){
+    if(request===hotelGalleryOptionsRequest&&$('mode').value==='app_gallery')hint.textContent='暂时无法读取已保存的图集记录。';
+  }
+}
+$('mode').addEventListener('change',()=>{showGalleryStart();loadHotelGalleryOptions();});
+$('galleryStart').addEventListener('input',showGalleryStart);
+$('hotelGalleryResume').addEventListener('change',showGalleryStart);
+$('galleryDisplayOnly').addEventListener('change',()=>{
+  if(!$('galleryDisplayOnly').checked)$('hotelGalleryResume').value='';
+  showGalleryStart();
+});
 const sightGalleryEntryHint='在安卓设备或模拟器打开景点的「用户点评」，收起 AI 总结，保持 AI 优选晒图可见。';
 function showSightGalleryResume(){
   const active=$('mode').value==='sight_gallery',field=$('sightGalleryResume');
@@ -981,7 +1023,8 @@ $('task').onsubmit=async event=>{
       save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
       expand_first_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked&&$('reviewAiExpand').checked,
       expand_reviews:mode==='app_reviews'&&$('reviewExpand').checked,
-      gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
+      gallery_start_page:mode==='app_gallery'&&!$('galleryStart').disabled&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
+      gallery_resume_run:mode==='app_gallery'&&!$('hotelGalleryResume').disabled?$('hotelGalleryResume').value:'',
       gallery_display_only:mode==='app_gallery'&&$('galleryDisplayOnly').checked,
       gallery_display_fallback:mode==='app_gallery'&&!$('galleryFallback').disabled&&$('galleryFallback').checked,
       resume_sight_gallery_run:mode==='sight_gallery'?$('sightGalleryResume').value:'',
@@ -1226,15 +1269,27 @@ function renderGalleryRun(box,result){
     const button=document.createElement('button');
     button.type='button';button.textContent=label;
     button.onclick=()=>{
+      $('hotelGalleryResume').value='';
+      $('galleryDisplayOnly').checked=direct;
       $('mode').value='app_gallery';$('mode').dispatchEvent(new Event('change'));
       $('resourceId').value=String(result.object_key).replace(/^hotel-/,'');
-      $('galleryDisplayOnly').checked=direct;
       $('galleryStart').value=index;showGalleryStart();$('galleryStart').focus();
     };
     actions.append(button);
   };
   if(missing.length)add('填入漏采页 '+missing[0].index,missing[0].index);
-  if(last&&last.index<last.total)add('填入下一页 '+(last.index+1),last.index+1);
+  const firstGap=pages.findIndex(page=>page.result?.status!=='display_saved');
+  const anchor=direct?(firstGap===-1?last:pages[firstGap-1]):null;
+  if(anchor&&anchor.index<anchor.total){
+    const button=document.createElement('button');button.type='button';button.textContent='选择续采记录';
+    button.onclick=async()=>{
+      $('mode').value='app_gallery';$('mode').dispatchEvent(new Event('change'));
+      $('galleryDisplayOnly').checked=true;
+      await loadHotelGalleryOptions(result.run_id);
+      $('hotelGalleryResume').focus();
+    };
+    actions.append(button);
+  }else if(last&&last.index<last.total)add('填入下一页 '+(last.index+1),last.index+1);
   card.append(actions);box.append(card);
 }
 function renderRestaurantReviewGallery(box,result){

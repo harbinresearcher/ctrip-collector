@@ -32,7 +32,7 @@ from workbench_result_files import (open_hotel_report, open_task_csv, open_revie
                                     open_restaurant_review_gallery, open_sight_gallery, open_sight_photo_gallery, open_sight_replay_csv,
                                     open_app_replay_csv, open_output_file, open_search_product_report,
                                     open_sight_native_media_crops)
-from hotel_gallery_archive import open_hotel_gallery_display
+from hotel_gallery_archive import list_hotel_gallery_checkpoints, open_hotel_gallery_display
 from hotel_review_bundle import open_hotel_review_bundle
 
 
@@ -456,6 +456,8 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.send_header('X-Content-Type-Options', 'nosniff')
                     self.end_headers()
                     shutil.copyfileobj(stream, self.wfile, length=65536)
+            elif self.path == '/api/hotel-gallery-resume':
+                self.reply(200, {'runs': list_hotel_gallery_checkpoints(output)})
             elif urlsplit(self.path).path == '/api/hotel-gallery-display':
                 try:
                     params = parse_qs(urlsplit(self.path).query, strict_parsing=True, max_num_fields=1)
