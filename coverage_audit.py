@@ -252,7 +252,8 @@ def cross_channel_agreement(objects, tolerance=3):
 
 def identity_summary(objects):
     counts = dict.fromkeys(('objects_with_phone_report', 'id_verified', 'name_verified_only',
-                            'operator_declared', 'identity_unverified', 'count_corroborated'), 0)
+                            'operator_declared', 'identity_unverified', 'identity_not_recorded',
+                            'count_corroborated'), 0)
     for obj in objects:
         if not obj.get('latest_phone_reason'):
             continue
@@ -264,6 +265,10 @@ def identity_summary(objects):
             category = 'operator_declared'
         elif identity.get('verification') == 'screen_title_name_only':
             category = 'name_verified_only'
+        elif not identity.get('verification'):
+            # 5.4.2 早期报告没有写身份字段：这是「没记录」，不等于「记录为未核验」，
+            #       两者混在一起会让账面上看不出到底还差多少要补核验的证据。
+            category = 'identity_not_recorded'
         else:
             category = 'identity_unverified'
         counts[category] += 1
@@ -271,7 +276,8 @@ def identity_summary(objects):
         if (category in ('id_verified', 'name_verified_only') and identity.get('count_from_report') is True
                 and (obj.get('target') or 0) > 0 and obj['target'] == obj.get('phone_target')):
             counts['count_corroborated'] += 1
-    counts['note'] = ('按最近的手机报告中明确记录的 ID、名称和声明来源分类。'
+    counts['note'] = ('按最近的手机报告中明确记录的 ID、名称和声明来源分类；'
+                      '报告里没有身份字段的单列 identity_not_recorded。'
                       '总数印证只比较同一份手机身份报告和网页证据中的展示数。')
     return counts
 

@@ -60,7 +60,10 @@ class IdentitySummaryTests(unittest.TestCase):
         ])
         self.assertEqual(result['id_verified'], 0)
         self.assertEqual(result['name_verified_only'], 0)
-        self.assertEqual(result['identity_unverified'], 3)
+        # 没有身份字段的是「没记录」，与「记录为未核验」分开计数：
+        # 前者 2 个（verification=None），后者 1 个（operator_declared_unverified）。
+        self.assertEqual(result['identity_not_recorded'], 2)
+        self.assertEqual(result['identity_unverified'], 1)
 
     def test_audit_keeps_same_report_provenance_for_count_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
