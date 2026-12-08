@@ -1646,6 +1646,24 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 交付前置条件：浏览器走系统 Edge/Chrome，包里不打包 Chromium（2026-12-08）
+
+部署手册写着「需要 Playwright 自带浏览器的任务随包提供 Chromium」。核查下来**我们的任务不需要**：
+
+| 检查 | 结果 |
+| --- | --- |
+| 代码里的浏览器启动 | 只有 `browser_context.py` 一处，两次 `launch_persistent_context` **都带 `channel=`**（先 `msedge`，缺失回退 `chrome`）|
+| 是否有无 channel 的裸 Chromium 启动 | **没有** |
+| 打包目录 `_internal/playwright` | 只有 driver（`node.exe` 等 119 个文件），**没有 Chromium** |
+| 本机系统浏览器 | `msedge.exe` 存在；`chrome.exe` 存在 |
+
+所以对教师机器的**前置条件**是「装有 Edge 或 Chrome」，而不是「包里带 Chromium」。
+这条要写进交付说明：干净系统上 Windows 自带 Edge，一般无需另装；若被精简掉 Edge，
+需要装 Chrome，否则酒店/浏览器通道会在启动时报 `distribution 'msedge' is not found`
+并回退到 `chrome`，两者都没有才失败。
+
+**未验证**：在只有 Edge、没有 Chrome 的干净机器上跑一次酒店通道（本机两者都有，区分不出来）。
+
 ### 打包告警复核：`uiautomator2.ext.info` 收集失败与我们的用法无关（2026-12-08）
 
 PyInstaller 每次构建都会告警 `Failed to collect submodules for 'uiautomator2.ext.info'`。
