@@ -316,6 +316,9 @@ def main():
     parser.add_argument('--gui-smoke', action='store_true')
     parser.add_argument('--coverage', action='store_true', help='统计输出目录内已有网络评论及字段覆盖')
     parser.add_argument('--audit', action='store_true', help='对账输出目录内已有证据：平台目标数、已采数与缺口原因')
+    parser.add_argument('--backup', metavar='目录',
+                        help='把输出目录备份到指定目录：SQLite 用 VACUUM INTO，其余证据原样复制并写摘要清单')
+    parser.add_argument('--verify-backup', metavar='目录', help='按清单核对备份目录的文件摘要与表行数')
     parser.add_argument('--phone-queue', action='store_true',
                         help='只读：读对账与手机库，列出下一步该在手机上采哪个对象及可直接复制的命令')
     parser.add_argument('--collect-gaps', action='store_true', help='按对账缺口续采：只处理目标已知、缺口最大且有链接的对象')
@@ -425,6 +428,22 @@ def main():
         if args.max_objects < 1:
             parser.error('max-objects 必须大于零')
         print(json.dumps(write_phone_queue(args.output, args.max_objects), ensure_ascii=False, indent=2))
+        return
+    # 3.0.1 备份与核对只碰输出目录，不采集；与所有采集入口互斥。
+    if args.backup or args.verify_backup:
+        if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions,
+                args.hotel_public, args.shopping_district is not None, args.collect, args.capture_ai,
+                args.import_capture, args.download_media, args.coverage, args.collect_gaps, args.drive,
+                args.audit, args.phone_queue, args.check)):
+            parser.error('--backup 和 --verify-backup 不能与采集、对账或其它模式同时使用')
+        if args.backup and args.verify_backup:
+            parser.error('--backup 和 --verify-backup 一次只能用一个')
+        from backup_data import backup_output, verify_backup
+
+        if args.backup:
+            print(json.dumps(backup_output(args.output, args.backup), ensure_ascii=False, indent=2))
+        else:
+            print(json.dumps(verify_backup(args.verify_backup), ensure_ascii=False, indent=2))
         return
     # 3.0.2 覆盖对账只读取落盘证据；与采集任务、覆盖统计互斥，避免参数混用。
     if args.audit:
