@@ -9,6 +9,7 @@ from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
 
 from mobile_expansion import checked_expansion_counts
+from mobile_review_attachments import add_review_attachments
 from mobile_review_context import COUNT
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID, write_review_csv
@@ -69,12 +70,13 @@ def open_mobile_review_research(output, run_id):
                         'status': 'finalized' if stop_reason else 'unfinalized', 'complete': False,
                         'reviews': {'rows_observed': len(members), 'rows_in_storage': len(available),
                                     'rows_in_csv': 0}}
-            _add_report_context(output, manifest)
+            report = _add_report_context(output, manifest)
             _stage_sample(output, db, manifest, scope, sample, members, available)
-        return _review_archive(manifest, sample)
+        exported = members if manifest['reviews'].get('source') == 'original_sample_csv' else available
+        return _review_archive(output, manifest, sample, report, members, exported)
 
 
-def _review_archive(manifest, sample):
+def _review_archive(output, manifest, sample, report, members, exported):
     stream = SpooledTemporaryFile(max_size=SPOOL_BYTES)
     try:
         with ZipFile(stream, 'w') as archive:
@@ -82,6 +84,8 @@ def _review_archive(manifest, sample):
                 # The sample is staged independently before the database snapshot closes.
                 sample.seek(0)
                 manifest['reviews'].update(artifact_info('reviews.csv', sample, archive))
+            if report is not None:
+                add_review_attachments(output, archive, manifest, report, members, exported)
             with io.BytesIO(json_bytes(manifest)) as metadata:
                 artifact_info('manifest.json', metadata, archive)
         stream.seek(0)
@@ -155,6 +159,7 @@ def _add_report_context(output, manifest):
                                               'detail_ui_sha256': digest}
     manifest['coverage'] = display_coverage(report, {**manifest['reviews'], 'stop_reason': manifest['stop_reason']},
                                             manifest['sampling_context'].get('selected_filter'))
+    return report
 
 
 def _visible_all_count_labels(observations):

@@ -13,6 +13,7 @@ from zipfile import ZipFile
 from PIL import Image, ImageDraw
 
 from core import parse_reviews
+from mobile_review_research import open_mobile_review_research
 from mobile_scoped_store import MobileScopedStore
 from runner import collect, shopping_review_screen
 from sight_review_replay import replay_app_reviews
@@ -112,6 +113,27 @@ class ShoppingReviewVisibleMediaTests(unittest.TestCase):
                     self.assertEqual(hashlib.sha256(crop).hexdigest(), item['sha256'])
                     with Image.open(io.BytesIO(crop)) as picture:
                         self.assertEqual(picture.tobytes(), frame.crop(box).tobytes())
+                source_files = {name: archive.read(name) for name in archive.namelist()}
+
+            with open_mobile_review_research(folder, result['run_id']) as stream, ZipFile(stream) as research:
+                metadata = json.loads(research.read('manifest.json'))
+                self.assertEqual(research.read('reviews.csv'), Path(result['sample_csv']).read_bytes())
+                media = metadata['review_images']
+                self.assertEqual((media['status'], media['included_count']), ('included', 3))
+                self.assertFalse(media['original_files'])
+                for item, original in zip(media['items'], items, strict=True):
+                    self.assertEqual((item['review_key'], item['sample_order']), (row['key'], int(row['run_order'])))
+                    self.assertEqual(research.read(item['file']), source_files[original['file']])
+
+            source_files[items[0]['file']] += b'changed'
+            with ZipFile(Path(folder) / result['review_thumbnails']['archive'], 'w') as damaged:
+                for name, data in source_files.items():
+                    damaged.writestr(name, data)
+            with open_mobile_review_research(folder, result['run_id']) as stream, ZipFile(stream) as research:
+                metadata = json.loads(research.read('manifest.json'))
+                self.assertEqual((metadata['review_images']['status'], metadata['review_images']['included_count']),
+                                 ('partial', 2))
+                self.assertEqual(research.read('reviews.csv'), Path(result['sample_csv']).read_bytes())
             device.run.assert_not_called()
 
     def test_offline_replay_recovers_media_count_from_the_historical_page(self):

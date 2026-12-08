@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ai_capture import capture_ai
 from hotel_review_bundle import open_hotel_review_bundle
+from mobile_review_research import open_mobile_review_research
 from runner import collect
 from workbench_app_jobs import prepare_app_job
 
@@ -44,9 +45,18 @@ class HotelReviewBundleTests(unittest.TestCase):
                     ai = json.loads(saved.read('ai-summary.json'))
                     self.assertEqual(ai['source_file'], archive.name)
                     self.assertEqual(len(ai['sections']), 1)
+            with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as research:
+                manifest = json.loads(research.read('manifest.json'))
+                self.assertEqual(manifest['ai_summary']['status'], 'included')
+                self.assertTrue(manifest['ai_summary']['same_review_run'])
+                self.assertEqual(json.loads(research.read('ai-summary.json')), ai)
             archive.unlink()
             with self.assertRaises(LookupError):
                 open_hotel_review_bundle(folder, {'status': 'finished', 'result': report})
+            with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as research:
+                manifest = json.loads(research.read('manifest.json'))
+                self.assertEqual(manifest['ai_summary']['status'], 'unavailable')
+                self.assertEqual(set(research.namelist()), {'manifest.json', 'reviews.csv'})
 
     def test_missing_summary_keeps_review_sample_but_does_not_substitute_history(self):
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory:

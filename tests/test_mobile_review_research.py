@@ -8,6 +8,8 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from PIL import Image
+
 from core import parse_reviews
 from mobile_review_research import open_mobile_review_research
 from mobile_scoped_store import MobileScopedStore
@@ -117,6 +119,42 @@ class MobileReviewResearchTests(unittest.TestCase):
             self.assertEqual(manifest['reviews']['source'], 'recovered_committed_rows')
             self.assertEqual(manifest['reviews']['rows_in_csv'], 1)
             self.assertTrue(sample)
+
+    def test_image_order_tracks_the_recovered_csv_when_an_earlier_item_is_missing(self):
+        kind, place, fixture = CASES[0]
+        reviews = [parse_reviews((FIXTURES / name).read_bytes(), kind)[0]
+                   for name in ('hotel-comments.xml', fixture)]
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            store = MobileScopedStore(folder, kind, '123')
+            try:
+                store.start_run(RUN, place)
+                observed = {}
+                store.save(place, reviews, RAW, observed_keys=observed, run_id=RUN)
+                first, second = observed
+                store.finish_run(RUN, 'target_reached')
+                with store.db:
+                    store.db.execute('DELETE FROM reviews_scoped WHERE key=?', (first,))
+            finally:
+                store.close()
+            with io.BytesIO() as frame:
+                Image.new('RGB', (8, 8), 'blue').save(frame, format='PNG')
+                contents = frame.getvalue()
+            filename = f'hotel-review-thumbnails-{RUN}.zip'
+            item = {'file': 'thumbnails/00002-0001.png', 'sample_order': 2, 'review_key': second,
+                    'screen': 2, 'crop_bounds': [10, 10, 18, 18], 'sha256': hashlib.sha256(contents).hexdigest()}
+            evidence = {'run_id': RUN, 'source': 'hotel_review_display_crops', 'original_files': False,
+                        'sample_csv': f'hotel-sample-{RUN}.csv', 'thumbnails': [item]}
+            with ZipFile(folder / filename, 'w') as archive:
+                archive.writestr('manifest.json', json.dumps(evidence))
+                archive.writestr(item['file'], contents)
+            save_report(folder, kind, place, review_thumbnails={'archive': filename, 'saved_count': 1})
+            _, report, sample, _ = unpack(folder)
+            self.assertEqual(report['reviews']['source'], 'recovered_committed_rows')
+            review, = csv.DictReader(io.StringIO(sample.decode('utf-8-sig')))
+            cropped, = report['review_images']['items']
+            self.assertEqual((cropped['review_key'], cropped['sample_order']), (review['key'], int(review['run_order'])))
+            self.assertEqual((review['key'], review['run_order']), (second, '1'))
 
     def test_oversize_sample_is_excluded_explicitly(self):
         with TemporaryDirectory() as tmp:
