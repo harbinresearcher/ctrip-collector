@@ -1646,6 +1646,26 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 首次运行验收续：打包版从零采一次能出数据（2026-12-08）
+
+接着上一节，用打包版在**不存在**的输出目录上真跑一次网页采集：
+
+```
+CtripCollector.exe --url https://you.ctrip.com/sight/fusong2479/110142.html --limit 5 --output <新目录>
+```
+
+| 检查 | 结果 |
+| --- | --- |
+| 输出目录 | **自动创建**（此前确认工作台不会提前建，采集会） |
+| 采集结果 | `new_count: 3`、停止原因 `empty_page`、`queue_exhausted` |
+| 落盘产物 | `sight-110142.csv`、`.jsonl`、`-object.json`、`-observations.jsonl`、`-report-*.json`、`batch.sqlite3`、`network.sqlite3`、`batch-report.json` |
+| 新目录 `--audit` | 1 个对象、网页 **3/23**、手机 0——与刚采到的条数一致 |
+
+顺带纠正一处用法：`--collect` 是手机模式，与 `--url` 互斥；网页采集就是 `--url`，
+`--collect` 只配 `--object-ref` 用（互斥检查会直接报错，不会静默只跑一个）。
+
+**未验证**：从空目录启动**手机**采集（需要设备）。
+
 ### 首次运行验收：数据目录不存在时工作台照常可用（2026-12-08）
 
 安装包的桌面快捷方式带 `--workbench --output "%LOCALAPPDATA%\CtripCollector\data"`，
