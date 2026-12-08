@@ -145,9 +145,12 @@ def summarize_artifact(path, source, record, gallery_groups=None):
                  'page_statuses': dict(statuses), 'saved_assets_present': len(assets),
                  'display_assets_present': display_assets, 'asset_check': 'name_and_size_only'}
         run_id = path.stem.removeprefix('gallery-run-')
-        if (record.get('capture_mode') == 'display_only' and record.get('run_id') == run_id
-                and display_assets > 0 and display_assets == statuses['display_saved']):
-            entry['display_run_id'] = run_id
+        if seen and record.get('capture_mode') == 'display_only' and record.get('run_id') == run_id:
+            entry.update(display_first_page=min(seen), display_last_page=max(seen))
+            if display_assets > 0 and display_assets == statuses['display_saved']:
+                entry['display_run_id'] = run_id
+            if isinstance(record.get('resume_from'), dict):
+                entry['display_series_run_id'] = run_id
         return entry
     if source == 'screenshot_ocr_runs' and record.get('source_method') == 'local_screenshot_ocr':
         return {'line_count': len(list_field(record, 'lines'))}

@@ -32,7 +32,7 @@ from workbench_result_files import (open_hotel_report, open_task_csv, open_revie
                                     open_restaurant_review_gallery, open_sight_gallery, open_sight_photo_gallery, open_sight_replay_csv,
                                     open_app_replay_csv, open_output_file, open_search_product_report,
                                     open_sight_native_media_crops)
-from hotel_gallery_archive import list_hotel_gallery_checkpoints, open_hotel_gallery_display
+from hotel_gallery_archive import list_hotel_gallery_checkpoints, open_hotel_gallery_display, open_hotel_gallery_series
 from hotel_review_bundle import open_hotel_review_bundle
 
 
@@ -458,21 +458,25 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     shutil.copyfileobj(stream, self.wfile, length=65536)
             elif self.path == '/api/hotel-gallery-resume':
                 self.reply(200, {'runs': list_hotel_gallery_checkpoints(output)})
-            elif urlsplit(self.path).path == '/api/hotel-gallery-display':
+            elif urlsplit(self.path).path in {'/api/hotel-gallery-display', '/api/hotel-gallery-series'}:
+                request_url = urlsplit(self.path)
+                series = request_url.path == '/api/hotel-gallery-series'
                 try:
-                    params = parse_qs(urlsplit(self.path).query, strict_parsing=True, max_num_fields=1)
+                    params = parse_qs(request_url.query, strict_parsing=True, max_num_fields=1)
                     if set(params) != {'run'} or len(params['run']) != 1:
                         raise ValueError('请选择一份酒店图集')
-                    stream = open_hotel_gallery_display(output, params['run'][0])
+                    open_zip = open_hotel_gallery_series if series else open_hotel_gallery_display
+                    stream = open_zip(output, params['run'][0])
                 except (ValueError, OSError):
-                    self.reply(404, {'error': '这份酒店图集的裁图暂不可用'})
+                    self.reply(404, {'error': '无法核对图集的续采记录或裁图' if series else '这份酒店图集的裁图暂不可用'})
                     return
                 with stream:
                     size = stream.seek(0, os.SEEK_END)
                     stream.seek(0)
+                    name = 'hotel-ai-gallery-series.zip' if series else 'hotel-ai-gallery.zip'
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/zip')
-                    self.send_header('Content-Disposition', 'attachment; filename="hotel-ai-gallery.zip"')
+                    self.send_header('Content-Disposition', f'attachment; filename="{name}"')
                     self.send_header('Content-Length', str(size))
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('X-Content-Type-Options', 'nosniff')

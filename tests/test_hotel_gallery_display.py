@@ -1,9 +1,11 @@
 import csv
 import hashlib
+import http.client
 import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 import unittest
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
@@ -147,6 +149,41 @@ class HotelGalleryDisplayTests(unittest.TestCase):
                 manifest = json.loads(archive.read('manifest.json'))
                 self.assertEqual(manifest['resume_from']['run_id'], first['run_id'])
                 self.assertEqual(manifest['resume_from']['confirmed_page'], 5)
+
+            from workbench_server import create_server
+
+            with create_server(folder, port=0) as server:
+                worker = Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+                url = f"/api/hotel-gallery-series?run={resumed['run_id']}"
+                try:
+                    conn.request('GET', url)
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    with ZipFile(io.BytesIO(response.read())) as series:
+                        combined = json.loads(series.read('manifest.json'))
+                        self.assertEqual(combined['run_ids'], [first['run_id'], resumed['run_id']])
+                        self.assertEqual(combined['missing_page_ranges'], [[1, 4], [7, 30]])
+                        self.assertEqual(combined['display_verified_pages'], 2)
+                        self.assertFalse(combined['display_complete'])
+                        self.assertFalse(combined['original_files'])
+                        self.assertEqual([(page['index'], page['run_id']) for page in combined['pages']],
+                                         [(5, first['run_id']), (6, resumed['run_id'])])
+                        self.assertEqual(combined['review_context_pages'], 2)
+                        for page in combined['pages']:
+                            self.assertEqual(hashlib.sha256(series.read(page['file'])).hexdigest(), page['sha256'])
+                    report_file = Path(resumed['report_file'])
+                    resumed['resume_from']['sha256'] = '0' * 64
+                    report_file.write_text(json.dumps(resumed), encoding='utf-8')
+                    conn.request('GET', url)
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 404)
+                    response.read()
+                finally:
+                    conn.close()
+                    server.shutdown()
+                    worker.join(3)
 
     def test_resume_rejects_a_different_photo_on_the_same_page(self):
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory, \

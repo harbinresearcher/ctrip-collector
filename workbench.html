@@ -1138,14 +1138,19 @@ function renderCoverage(box,result){
     const display=total(app.gallery_runs,'display_assets_present');
     const pages=app.gallery_runs.reduce((sum,run)=>sum+Object.values(run.page_statuses).reduce((count,n)=>count+n,0),0);
     row('AI 图集',app.gallery_runs.length+' 次任务 · '+(present-display)+' 页有缓存文件 · '+display+' 页有显示裁图 · '+(pages-saved)+' 页未保存 · '+(saved-present)+' 页文件缺失或大小不符');
-    const hotelDisplays=app.gallery_runs.filter(run=>/^[a-f0-9]{32}$/.test(run.display_run_id||''));
+    const hotelDisplays=app.gallery_runs.filter(run=>run.display_run_id||run.display_series_run_id)
+      .sort((left,right)=>left.declared_object_key.localeCompare(right.declared_object_key)||
+        right.display_last_page-left.display_last_page);
     if(hotelDisplays.length){
       const galleryArchive=document.createElement('details'),heading=document.createElement('summary'),items=document.createElement('ul');
       heading.textContent='下载已保存的酒店 AI 图集画面';
       for(const run of hotelDisplays){
-        const item=document.createElement('li'),link=hotelGalleryDisplayLink(run.display_run_id);
-        link.textContent=run.declared_object_key+' · '+run.display_assets_present+' 页';
-        item.append(link);items.append(item);
+        const item=document.createElement('li'),actions=document.createElement('div');actions.className='graph-actions';
+        const range=run.display_first_page===run.display_last_page?run.display_first_page:run.display_first_page+'–'+run.display_last_page;
+        item.textContent=run.declared_object_key+' · 本批读取第 '+range+' 页 · 保存 '+run.display_assets_present+' 页';
+        if(run.display_run_id)actions.append(hotelGalleryDisplayLink(run.display_run_id));
+        if(run.display_series_run_id)actions.append(hotelGalleryDisplayLink(run.display_series_run_id,true));
+        item.append(actions);items.append(item);
       }
       galleryArchive.append(heading,items);list.lastElementChild.append(galleryArchive);
     }
@@ -1244,10 +1249,11 @@ function renderCoverage(box,result){
   box.append(index);
   logger.info('本地覆盖概览展示完成');
 }
-function hotelGalleryDisplayLink(runId){
+function hotelGalleryDisplayLink(runId,series=false){
   const link=document.createElement('a');
-  link.href='/api/hotel-gallery-display?'+new URLSearchParams({run:runId});
-  link.download='';link.textContent='下载酒店 AI 图集画面（ZIP）';
+  const path=series?'/api/hotel-gallery-series':'/api/hotel-gallery-display';
+  link.href=path+'?'+new URLSearchParams({run:runId});
+  link.download='';link.textContent=series?'合并下载续采批次（ZIP）':'下载酒店 AI 图集画面（ZIP）';
   return link;
 }
 function renderGalleryRun(box,result){
@@ -1264,7 +1270,10 @@ function renderGalleryRun(box,result){
     (reviews?' · 点评资料 '+reviews+' 页':'');
   card.append(summary);
   const actions=document.createElement('div');actions.className='graph-actions';
-  if(direct&&display&&/^[a-f0-9]{32}$/.test(result.run_id||''))actions.append(hotelGalleryDisplayLink(result.run_id));
+  if(direct&&/^[a-f0-9]{32}$/.test(result.run_id||'')){
+    if(display)actions.append(hotelGalleryDisplayLink(result.run_id));
+    if(last&&result.resume_from)actions.append(hotelGalleryDisplayLink(result.run_id,true));
+  }
   const add=(label,index)=>{
     const button=document.createElement('button');
     button.type='button';button.textContent=label;

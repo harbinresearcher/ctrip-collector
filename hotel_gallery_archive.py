@@ -1,4 +1,4 @@
-"""Export verified hotel AI gallery display crops from a saved run."""
+"""Export verified hotel AI gallery display crops from saved runs."""
 import csv
 import hashlib
 import io
@@ -174,6 +174,25 @@ def list_hotel_gallery_checkpoints(output):
     return options
 
 
+def display_resume_reference(report):
+    resume = report.get('resume_from')
+    if not isinstance(resume, dict):
+        return None
+    previous, index, digest = (resume.get(key) for key in ('run_id', 'confirmed_page', 'sha256'))
+    if (isinstance(previous, str) and RUN_ID.fullmatch(previous) and type(index) is int
+            and index == report['pages'][0]['index'] - 1 and index >= 1
+            and isinstance(digest, str) and PNG_HASH.fullmatch(digest)):
+        return {'run_id': previous, 'confirmed_page': index, 'sha256': digest}
+    return None
+
+
+def write_display_manifest(archive, manifest):
+    review_count = include_review_table(archive, manifest['pages'])
+    if review_count:
+        manifest.update(review_context_file='review-context.csv', review_context_pages=review_count)
+    archive.writestr(ZipInfo('manifest.json'), json.dumps(manifest, ensure_ascii=False, indent=2))
+
+
 def open_hotel_gallery_display(output, run_id):
     folder, report = read_display_report(output, run_id)
     object_key, total, status = (report[key] for key in ('object_key', 'display_total', 'status'))
@@ -195,17 +214,78 @@ def open_hotel_gallery_display(output, run_id):
                         'source_method': 'app_gallery_display_crop', 'identity_verification': 'operator_declared',
                         'status': status, 'display_total': total, 'original_files': False, 'complete': False,
                         'unique_image_count': len(accepted), 'pages': pages}
-            resume = report.get('resume_from')
-            if isinstance(resume, dict) and resume.get('confirmed_page') == pages[0]['index'] - 1:
-                previous, digest = resume.get('run_id'), resume.get('sha256')
-                if (isinstance(previous, str) and RUN_ID.fullmatch(previous)
-                        and isinstance(digest, str) and PNG_HASH.fullmatch(digest)):
-                    manifest['resume_from'] = {'run_id': previous, 'confirmed_page': resume['confirmed_page'],
-                                               'sha256': digest}
-            review_count = include_review_table(archive, pages)
-            if review_count:
-                manifest.update(review_context_file='review-context.csv', review_context_pages=review_count)
-            archive.writestr(ZipInfo('manifest.json'), json.dumps(manifest, ensure_ascii=False, indent=2))
+            resume = display_resume_reference(report)
+            if resume is not None:
+                manifest['resume_from'] = resume
+            write_display_manifest(archive, manifest)
+        stream.seek(0)
+        return stream
+    except BaseException:
+        stream.close()
+        raise
+
+
+def linked_display_runs(folder, report):
+    key, total = report['object_key'], report['display_total']
+    batches = [(report, report['pages'])]
+    visited = {report['run_id']}
+    while 'resume_from' in report:
+        reference = display_resume_reference(report)
+        if reference is None or reference['run_id'] in visited:
+            raise ValueError('图集续采记录无效')
+        previous = reference['run_id']
+        _, report = read_display_report(folder, previous)
+        if (report['object_key'], report['display_total']) != (key, total):
+            raise ValueError('图集续采记录对应不同的酒店或显示总数')
+        index = reference['confirmed_page']
+        # A later run supersedes any pages from its predecessor beyond the confirmed anchor.
+        offset = index - report['pages'][0]['index']
+        if not 0 <= offset < len(report['pages']):
+            raise ValueError('上一批图集中找不到已核对的照片页')
+        rows = report['pages'][:offset + 1]
+        result = rows[-1]['result']
+        if (result.get('status') != 'display_saved'
+                or display_crop_metadata(index, total, key, result)['sha256'] != reference['sha256']):
+            raise ValueError('上一批图集的照片与续采记录不一致')
+        batches.append((report, rows))
+        visited.add(previous)
+    if len(batches) < 2:
+        raise ValueError('这份图集没有可合并的续采记录')
+    return list(reversed(batches))
+
+
+def open_hotel_gallery_series(output, run_id):
+    folder, report = read_display_report(output, run_id)
+    key, total = report['object_key'], report['display_total']
+    batches = linked_display_runs(folder, report)
+    stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
+    pages, accepted, missing = [], {}, []
+    next_page = 1
+    verified = 0
+    try:
+        with ZipFile(stream, 'w') as archive:
+            for batch, rows in batches:
+                for row in rows:
+                    index, result = row['index'], row['result']
+                    page = {'index': index, 'run_id': batch['run_id'], 'status': 'display_unverified'}
+                    if result.get('status') == 'display_saved':
+                        page.update(status='display_saved',
+                                    **crop_entry(archive, folder, index, total, key, result, accepted))
+                        include_review_context(page, result)
+                        if index > next_page:
+                            missing.append([next_page, index - 1])
+                        next_page = index + 1
+                        verified += 1
+                    pages.append(page)
+            if next_page <= total:
+                missing.append([next_page, total])
+            manifest = {'schema_version': 1, 'category': 'AI优选', 'object_key': key, 'run_id': run_id,
+                        'run_ids': [batch['run_id'] for batch, _ in batches], 'status': report['status'],
+                        'source_method': 'app_gallery_display_crop', 'identity_verification': 'operator_declared',
+                        'display_total': total, 'display_verified_pages': verified, 'display_complete': not missing,
+                        'missing_page_ranges': missing, 'original_files': False,
+                        'unique_image_count': len(accepted), 'pages': pages}
+            write_display_manifest(archive, manifest)
         stream.seek(0)
         return stream
     except BaseException:
