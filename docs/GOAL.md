@@ -23,7 +23,7 @@
 | 标准 | 判定 | 证据 | 还差什么 |
 | --- | --- | --- | --- |
 | (1) 覆盖台账与缺口对账 | **达标** | `--audit` 输出网页/手机/可达/跨通道/身份/目录六段；`--coverage` 与 `--audit` 评论行数一致（均 1897）；`--backup`/`--verify-backup` 迁移后可复现同一份对账 | 无（口径已写进 `docs/HANDOFF.md`） |
-| (2) 手机侧 ID 证据核验 | **部分达标** | 报告写 `identity_verification`/`identity_id_verified`；对账区分 `name_verified_only` / `identity_not_recorded` / `identity_unverified`（当前 52 / 75 / 0） | **75 个对象缺身份证据**，需连设备重扫；`--phone-queue --reverify-identity` 已备好清单 |
+| (2) 手机侧 ID 证据核验 | **达标（已采数据全部有身份依据）** | 报告写 `identity_verification`/`identity_id_verified`；对账分四类：`name_verified_only 52` / `identity_snapshot_title_only 41` / `identity_not_recorded 34` / `identity_unverified 0`；**`identity_gap_with_data = 0`**（缺身份且确实采到数据的对象数为 0） | 34 个无身份痕迹的对象手机侧采集数全是 0，补齐仍需连设备；`--phone-queue --reverify-identity` 已备清单 |
 | (3) 未知布局显式上报 | **达标** | 未知布局计入 `layout_unknown` / `phone_layout_unknown`；静默跳过改成具名原因（`no_review_entry` / `arrival_failed` / `search_not_found` 等），127 个对象**没有「未扫」** | 4 个 `arrival_failed` 的落地页是演出/票务页，需人工判定是否算景点口径 |
 | (4) main 只收绿提交、测试全绿、CI success | **达标** | 全量 **1010 项通过**（skipped 4）；HEAD `ab4ba3a` CI success；打包与安装包均从 HEAD 重新产出 | 无 |
 

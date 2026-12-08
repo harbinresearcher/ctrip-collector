@@ -6,8 +6,8 @@
 
 ## 1. 一句话状态
 
-「采到多少、还差多少、差在哪一类」这条链已经可用；**手机侧还有 75 个对象缺身份证据**，
-补它们需要能连 Android 设备的环境。
+「采到多少、还差多少、差在哪一类」这条链已经可用；**手机侧还有 34 个对象一条数据都没采到**，
+补它们（含身份证据）需要能连 Android 设备的环境。已采数据的身份归属都有依据。
 
 ## 2. 当前数字（`app.py --audit --output <采集目录>`）
 
@@ -27,10 +27,13 @@ target_scanned 9 / arrival_failed 4 / screen_budget_reached 2 / search_not_found
 （其中有 `*-object.json` 对象快照的那些）。两者不是矛盾：没有快照的对象只出现在对账里。
 两条命令的**评论行数一致**——2026-12-08 实测都是 1897。
 
-身份证据分布：`name_verified_only 52 / identity_not_recorded 75 / id_verified 0 /
-identity_unverified 0`。
-**75 不是核验失败**，是早期报告里没写身份字段；用
-`app.py --phone-queue --reverify-identity --output <目录>` 能列出这 75 个对象和重扫命令。
+身份证据分布：`name_verified_only 52 / identity_snapshot_title_only 41 /
+identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_with_data 0`。
+
+三类要分清：**52** 是报告里写了「页面标题=目标名称」；**41** 是报告没写字段、但同目录有
+该对象的详情页快照（解析器要求标题相等才产快照）；**34** 是真正没有任何身份痕迹的——
+这 34 个对象手机侧**采集数都是 0**，所以不影响任何已采数据的归属（`identity_gap_with_data` 就是为了盯这一点，当前 0）。
+用 `app.py --phone-queue --reverify-identity --output <目录>` 列出这 34 个和重扫命令。
 
 ## 3. 已验证（有命令输出或计数）
 
@@ -48,7 +51,7 @@ identity_unverified 0`。
 
 1. **手机侧跑通一次采集**（含打包版）。本机 `HypervisorPresent=False`，模拟器报
    `x86_64 emulation currently requires hardware acceleration`。开启 WHPX 或 AEHD 并重启后，
-   先跑 1 个对象小样，再跑 `--phone-queue --reverify-identity` 的 75 条。
+   先跑 1 个对象小样，再跑 `--phone-queue --reverify-identity` 的 34 条。
 2. **安装包双击安装**：自动化会话里 setup 进程会被拦截（数秒消失、不建目录不留日志），
    必须在普通桌面会话里双击，核对安装目录、桌面/开始菜单入口、卸载项。
 3. **干净 Windows 演练**：按 DEPLOYMENT.md 装一遍，跑「配置 → 建任务 → 下载结果」。
