@@ -126,6 +126,10 @@ def build_identity_queue(folder, audit, max_objects=None):
         identity = obj.get('phone_identity') or {}
         if identity.get('verification'):
             continue
+        # 6.2 同目录已有该对象的详情页快照时，身份有旁证，不必为此重扫；
+        #     它们在对账里单列 identity_snapshot_title_only。
+        if identity.get('snapshot_title_only'):
+            continue
         queue.append({'object_key': key, 'place': obj.get('name'), 'kind': obj.get('kind'),
                       'url': obj.get('url'), 'latest_reason': obj.get('latest_phone_reason'),
                       'phone_collected': obj.get('phone_collected'), 'target': obj.get('target'),

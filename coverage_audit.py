@@ -253,7 +253,7 @@ def cross_channel_agreement(objects, tolerance=3):
 def identity_summary(objects):
     counts = dict.fromkeys(('objects_with_phone_report', 'id_verified', 'name_verified_only',
                             'operator_declared', 'identity_unverified', 'identity_not_recorded',
-                            'count_corroborated'), 0)
+                            'identity_snapshot_title_only', 'count_corroborated'), 0)
     for obj in objects:
         if not obj.get('latest_phone_reason'):
             continue
@@ -265,6 +265,10 @@ def identity_summary(objects):
             category = 'operator_declared'
         elif identity.get('verification') == 'screen_title_name_only':
             category = 'name_verified_only'
+        elif not identity.get('verification') and identity.get('snapshot_title_only'):
+            # 5.4.3 报告没写身份字段，但同目录有该对象的详情页快照（解析器要求标题等于目标名称）：
+            #       这是旁证，不是同一份报告的字段，单独一类，不与 name_verified_only 合并。
+            category = 'identity_snapshot_title_only'
         elif not identity.get('verification'):
             # 5.4.2 早期报告没有写身份字段：这是「没记录」，不等于「记录为未核验」，
             #       两者混在一起会让账面上看不出到底还差多少要补核验的证据。
@@ -277,7 +281,8 @@ def identity_summary(objects):
                 and (obj.get('target') or 0) > 0 and obj['target'] == obj.get('phone_target')):
             counts['count_corroborated'] += 1
     counts['note'] = ('按最近的手机报告中明确记录的 ID、名称和声明来源分类；'
-                      '报告里没有身份字段的单列 identity_not_recorded。'
+                      '报告里没有身份字段的单列 identity_not_recorded，'
+                      '其中同目录已有对象快照（详情页标题核对）的单列 identity_snapshot_title_only。'
                       '总数印证只比较同一份手机身份报告和网页证据中的展示数。')
     return counts
 
@@ -371,7 +376,8 @@ def write_coverage_audit(folder, *, persist=True):
     def record(key, kind):
         return evidence.setdefault(key, {'key': key, 'kind': kind, 'name': None, 'url': None, 'target': None,
                                          'target_rank': -1, 'target_source': None, 'reports': [], 'files': [],
-                                         'web_attempted': False, 'app_import_seen': False, 'app_runs': []})
+                                         'web_attempted': False, 'app_import_seen': False, 'app_runs': [],
+                                         'object_snapshot': False})
 
     def offer_url(item, value):
         # 3.0 链接只用于后续定位对象；对象快照优先，已有时不覆盖。
@@ -407,6 +413,10 @@ def write_coverage_audit(folder, *, persist=True):
             continue
         item = record(match[1], kind)
         item['files'].append(path.name)
+        if path.name.endswith('-object.json'):
+            # 3.2.1 对象快照来自详情页解析：解析器要求页面标题等于目标名称才产快照，
+            #       所以它的存在本身是「标题核对过」的旁证（与手机报告里的字段是两回事）。
+            item['object_snapshot'] = True
         if not item['name'] and isinstance(data.get('name'), str) and data['name'].strip():
             item['name'] = data['name'].strip()
         if path.name.endswith('-app-capture-object.json') or data.get('source_method') == APP_IMPORTED_METHOD:
@@ -725,7 +735,11 @@ def write_coverage_audit(folder, *, persist=True):
                                            'id_verified': phone_latest.get('identity_id_verified'),
                                            'verification': phone_latest.get('identity_verification'),
                                            'count_from_report': phone_target_report is not None
-                                           and phone_target_report == phone_latest.get('file')},
+                                           and phone_target_report == phone_latest.get('file'),
+                                           # 5.2.9 手机报告没写身份字段时，同目录的对象快照能否作为旁证，
+                                           #       由 identity_summary 单独成一类，不混进「已核验」。
+                                           'snapshot_title_only': bool(item.get('object_snapshot'))
+                                           and not phone_latest.get('identity_verification')},
                         'latest_reason': report['reason'] if report else None,
                         'latest_error': report['error'] if report else '',
                         'evidence_files': sorted(item['files']),
