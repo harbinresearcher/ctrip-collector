@@ -1646,6 +1646,21 @@ sight-2506647 讷殷古城       web_missing=420
 - `python -m unittest discover -s tests` 全绿；CI success；一个提交一件事；
   提交消息中文、写清验证方式；`main` 只接收已验证提交。
 
+### 迁移验收：`--backup` / `--verify-backup`（2026-12-08）
+
+部署手册要求「SQLite 用在线备份而不是直接复制」，但命令行一直没有入口，迁移只能手工敲。
+补上最小实现并实测：
+
+| 命令 | 结果 |
+| --- | --- |
+| `app.py --backup <目录>` | 3 个数据库 `VACUUM INTO`、1318 个证据文件原样复制、写 `backup-manifest.json`（每文件 SHA256 + 每表行数） |
+| `app.py --verify-backup <目录>` | `{"ok": true, "problems": [], "files": 1318, "databases": 3}` |
+| 备份目录 `--audit` | 127 个对象、网页 **1897/4510**、手机 **1826**，与原目录完全一致 |
+
+行数抽样：`network_reviews 1897`、`reviews_scoped 1826`、`network_review_observations 2107`。
+
+拒绝两种危险目标：备份目录是源目录本身或它的子目录、目标已存在且非空。
+
 ### 安装包重建：0.48.0 打包与安装包均已产出（2026-12-08）
 
 上一版记录停在 0.43.0。这一版按当前 `main`（0.48.0）重跑整条打包链路：
