@@ -78,6 +78,29 @@ adb devices
 
 被平台限流或要求验证时不会继续跑：对象结果标 `blocked` 并带原始状态码（HTTP 403 / 429 / 432 / 511，或验证码、人机校验提示），整轮立即停止且不再请求后续对象，报告 `reason=blocked`。命令行为此只打印一句当天停跑的提示并退出 1；`--audit` 的对象行也带 `blocked`，不把它算成可续采的 `missing`。
 
+手机侧还有两条只读命令：
+
+```powershell
+# 4. 手机侧缺口队列：列出下一步该在手机上采哪个对象，并给出可直接复制的命令
+.\.venv\Scripts\python.exe app.py --phone-queue --output data --max-objects 20
+
+# 5. 身份补核验队列：只列「最近报告没有记录身份证据」的对象（不等于核验失败）
+.\.venv\Scripts\python.exe app.py --phone-queue --reverify-identity --output data
+```
+
+`--reverify-identity` 只挑最近一份手机报告里没有 `identity_verification` 字段的对象，
+采数是否到位不影响入队——它要补的是「采的是哪个对象」这条页面证据。
+
+迁移或备份输出目录时用这两条，不要把 SQLite 直接复制：
+
+```powershell
+# 6. 备份：数据库逐个 VACUUM INTO，其余证据原样复制，并写摘要清单
+.\.venv\Scripts\python.exe app.py --backup <备份目录> --output data
+
+# 7. 按清单复核文件摘要与表行数
+.\.venv\Scripts\python.exe app.py --verify-backup <备份目录>
+```
+
 ## 开发和测试
 
 ```powershell
