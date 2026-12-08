@@ -62,6 +62,64 @@ class HotelReviewBundleTests(unittest.TestCase):
             with self.assertRaises(LookupError):
                 open_hotel_review_bundle(folder, {'status': 'finished', 'result': report})
 
+    def test_combined_expansion_saves_all_visible_sections_and_continues_reviewing(self):
+        preview = (FIXTURES / 'hotel-comments.xml').read_text('utf-8')
+        expanded = (FIXTURES / 'hotel-ai-expanded.xml').read_text('utf-8')
+        second = (FIXTURES / 'hotel-comments2.xml').read_text('utf-8')
+        with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory:
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.side_effect = [preview, preview, expanded, preview, second]
+            stop = Mock()
+            stop.is_set.return_value = stop.wait.return_value = False
+            request = {'mode': 'app_reviews', 'kind': 'hotel', 'name': NAME, 'resource_id': '123',
+                       'limit': 2, 'max_swipes': 1, 'save_visible_ai': True, 'expand_first_ai': True}
+            result = prepare_app_job(request, folder, 'fake-adb')(stop, Mock())
+            self.assertEqual(result['sample_csv_count'], 2)
+            captured = result['first_screen_ai']
+            self.assertEqual(captured['review_return'], 'confirmed')
+            self.assertEqual(captured['summary_status'], 'expanded_visible')
+            self.assertEqual(captured['section_count'], 3)
+            self.assertEqual([action.args[2] for action in device.run.call_args_list], ['tap', 'tap', 'swipe'])
+            with open_hotel_review_bundle(folder, {'status': 'finished', 'result': result}) as stream:
+                with zipfile.ZipFile(stream) as saved:
+                    summary = json.loads(saved.read('ai-summary.json'))
+                    self.assertEqual([item['topic'] for item in summary['sections']],
+                                     ['设施与活动', '卫生与环境', '客人建议'])
+                    self.assertEqual([item['stage'] for item in summary['display_count_observations']],
+                                     ['preview', 'expanded'])
+
+    def test_expansion_keeps_summary_and_first_reviews_when_return_unverified(self):
+        preview = (FIXTURES / 'hotel-comments.xml').read_text('utf-8')
+        expanded = (FIXTURES / 'hotel-ai-expanded.xml').read_text('utf-8')
+        second = (FIXTURES / 'hotel-comments2.xml').read_text('utf-8')
+        with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory:
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.side_effect = [preview, preview, expanded, second]
+            stop = Mock()
+            stop.is_set.return_value = stop.wait.return_value = False
+            request = {'mode': 'app_reviews', 'kind': 'hotel', 'name': NAME, 'resource_id': '123',
+                       'limit': 2, 'max_swipes': 1, 'save_visible_ai': True, 'expand_first_ai': True}
+            result = prepare_app_job(request, folder, 'fake-adb')(stop, Mock())
+            self.assertEqual(result['sample_csv_count'], 1)
+            self.assertEqual(result['reason'], 'ai_review_return_unverified')
+            self.assertEqual(result['first_screen_ai']['section_count'], 3)
+            self.assertEqual([action.args[2] for action in device.run.call_args_list], ['tap', 'tap'])
+
+    def test_changed_first_screen_keeps_initial_data_and_never_taps(self):
+        preview = (FIXTURES / 'hotel-comments.xml').read_text('utf-8')
+        other_screen = (FIXTURES / 'hotel-comments2.xml').read_text('utf-8')
+        with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory:
+            adb = factory.return_value.__enter__.return_value
+            adb.snapshot.side_effect = [preview, other_screen]
+            request = {'mode': 'app_reviews', 'kind': 'hotel', 'name': NAME, 'resource_id': '123',
+                       'limit': 2, 'max_swipes': 1, 'save_visible_ai': True, 'expand_first_ai': True}
+            result = prepare_app_job(request, folder, 'fake-adb')(Event(), Mock())
+            self.assertEqual(result['reason'], 'ai_review_return_unverified')
+            self.assertEqual(result['sample_csv_count'], 1)
+            self.assertEqual(result['first_screen_ai']['expansion_status'], 'review_context_changed')
+            self.assertEqual(result['first_screen_ai']['summary_status'], 'partial')
+            adb.run.assert_not_called()
+
     def setup_run(self, folder):
         page = (FIXTURES / 'hotel-comments.xml').read_text('utf-8')
         device = Mock(**{'snapshot.return_value': page})

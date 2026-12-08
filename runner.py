@@ -14,7 +14,7 @@ from mobile_scoped_store import IDENTITY_SOURCES, MOBILE_REVIEW_RUN_ID, OPERATOR
 from mobile_expansion import EXPANSION_LABELS, expand_card, expansion_target
 from mobile_review_context import read_review_context, summarize_review_count
 from mobile_review_fields import SHOPPING_DIMENSION, SHOPPING_RATING_FIELDS
-from ai_capture import parse_ai, persist_app_ai_summary
+from hotel_review_ai import save_review_summary
 from hotel_review_entry import HotelReviewEntry, review_display_count
 from hotel_review_thumbnails import ReviewThumbnails
 from layout_fingerprint import attach_layout, mobile_family, structure_fingerprint
@@ -509,7 +509,8 @@ def scroll_distance(unchanged):
 
 
 def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, progress=None, object_id=None,
-            *, expand_reviews=False, refresh=False, save_visible_ai=False, save_review_thumbnails=False,
+            *, expand_reviews=False, refresh=False, save_visible_ai=False, expand_first_ai=False,
+            save_review_thumbnails=False,
             identity_source=OPERATOR_DECLARED, identity_evidence=None, sight_navigation=None, hotel_entry=None,
             run_id=None):
     # /* ================================================================
@@ -524,6 +525,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
         raise ValueError('重新读取需要按对象编号保存的手机点评任务')
     if save_visible_ai and (kind != 'hotel' or object_id is None):
         raise ValueError('首屏 AI 总结需要按对象编号保存的酒店点评任务')
+    if type(expand_first_ai) is not bool or (expand_first_ai and not save_visible_ai):
+        raise ValueError('展开首屏 AI 总结需要启用酒店点评任务的 AI 总结保存')
     if save_review_thumbnails and (kind not in ('hotel', 'restaurant') or object_id is None):
         raise ValueError('点评缩略图需要按对象编号保存的酒店或餐厅点评任务')
     # 身份来源只认固定三态；证据清单说明编号出处，但不等于与手机屏幕比对过。
@@ -648,23 +651,9 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 #       只会变成一句 error，对账看不出这是布局问题还是网络问题。
                 raise AndroidReadinessError(state, ARRIVAL_HINT.get(
                     state['reason'], '未识别为评论页面，请先在手机打开目标对象的全部评论。'))
-            if first_screen_ai is not None and index == 0 and not stop.is_set():
-                try:
-                    summary = parse_ai(xml)
-                except ValueError:
-                    summary = None
-                if summary is None or not (summary['sections'] or summary['lead']):
-                    first_screen_ai = {'status': 'not_visible'}
-                else:
-                    try:
-                        stem = persist_app_ai_summary(xml, summary, place, store.object_id, folder,
-                                                      review_run_id=run_id)
-                        first_screen_ai = {'status': 'saved', 'summary_status': summary['status'],
-                                           'source_file': stem.with_suffix('.json').name,
-                                           'section_count': len(summary['sections'])}
-                    except OSError:
-                        logger.exception('首屏 AI 总结写入失败')
-                        first_screen_ai = {'status': 'save_failed'}
+            first_summary = first_screen_ai is not None and index == 0
+            if first_summary and not expand_first_ai and not stop.is_set():
+                first_screen_ai, _ = save_review_summary(adb, xml, place, store.object_id, folder, run_id, stop)
             if context is None:
                 context = read_review_context(root, kind)
             new_filter, new_sort = context['selected_filter'], context['sort_order']
@@ -729,6 +718,20 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 visible_counts.update(entry.get('display_count_text', entry['display_count'])
                                       for entry in context['visible_filters']
                                       if entry['label'] == new_filter)
+            if first_summary and expand_first_ai and not stop.is_set():
+                first_screen_ai, restored = save_review_summary(
+                    adb, xml, place, store.object_id, folder, run_id, stop, try_expand=True)
+                if stop.is_set():
+                    reason = 'stopped_by_user'
+                    break
+                if first_screen_ai.get('review_return') == 'unverified':
+                    reason = 'ai_review_return_unverified'
+                    error = '保存已读取的资料后，未能核对已返回原点评列表。'
+                    break
+                if restored is not None:
+                    root = ET.fromstring(restored)
+                    if expand_reviews:
+                        rows = parse_reviews(restored, kind, locate_expansion=True)
             if expand_reviews:
                 screen_node = next((node for node in root.iter('node') if node.get('package') == 'ctrip.android.view'), None)
                 untried = [row for row in rows if 'body_control' in row and store.review_key(row) not in attempted_cards]

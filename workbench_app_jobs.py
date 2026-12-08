@@ -85,6 +85,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     expand_reviews = request.get('expand_reviews', False)
     refresh = request.get('refresh', False)
     save_visible_ai = request.get('save_visible_ai', False)
+    expand_first_ai = request.get('expand_first_ai', False)
     save_review_thumbnails = request.get('save_review_thumbnails', False)
     auto_open_sight = request.get('auto_open_sight', False)
     open_hotel = request.get('open_hotel_reviews', False)
@@ -113,6 +114,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
         raise ValueError('重新读取选项无效')
     if type(save_visible_ai) is not bool or (save_visible_ai and (mode != 'app_reviews' or kind != 'hotel')):
         raise ValueError('首屏 AI 总结仅用于酒店点评任务')
+    if type(expand_first_ai) is not bool or (expand_first_ai and not save_visible_ai):
+        raise ValueError('尝试展开需要同时启用保存酒店首屏 AI 总结')
     if type(save_review_thumbnails) is not bool or (save_review_thumbnails and
                                                     (mode != 'app_reviews' or kind not in {'hotel', 'restaurant'})):
         raise ValueError('点评图片仅用于酒店或餐厅点评任务')
@@ -164,6 +167,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
                         options['refresh'] = True
                     if save_visible_ai:
                         options.update(save_visible_ai=True, refresh=True)
+                    if expand_first_ai:
+                        options['expand_first_ai'] = True
                     if save_review_thumbnails:
                         options.update(save_review_thumbnails=True, refresh=True)
                     if evidence is not None:

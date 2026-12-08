@@ -146,7 +146,7 @@ def parse_ai(xml):
     return inspect_ai(xml)[0]
 
 
-def inspect_ai(xml):
+def inspect_ai(xml, *, choose_collapse=False):
     # /* ===== 步骤1：提取 AI 总结；数据源：当前 XML；操作：1) 确认 AI 标识 2) 按总结边界取段落 ===== */
     logger.info('开始解析 AI 总结')
     # 1.1 多窗口 XML 可能包含其他应用，只读取携程节点。
@@ -173,12 +173,13 @@ def inspect_ai(xml):
     start = marker_index + 1
     sections, lead = [], []
     boundary = False
-    expand_control = None
+    expand_control = collapse_control = None
     for node, text in zip(nodes[start:], texts[start:]):
         if node not in card_nodes:
             break
         if text == '收起':
             boundary = True
+            collapse_control = node
             break
         if text == '查看全部总结':
             expand_control = node
@@ -225,10 +226,13 @@ def inspect_ai(xml):
               'status': 'expanded_visible' if boundary and sections else 'partial'}
     logger.info('AI 总结解析完成：%s 段', len(sections))
     coordinates = None
-    if expand_control is not None and expand_control.get('enabled') != 'false':
-        left, top, right, bottom = bounds(expand_control)
+    control = collapse_control if choose_collapse else expand_control
+    if control is not None and control.get('enabled') != 'false':
+        left, top, right, bottom = bounds(control)
         x1, y1, x2, y2 = bounds(card)
-        if x1 <= left < right <= x2 and y1 <= top < bottom <= y2:
+        screen_left, screen_top, screen_right, screen_bottom = bounds(window)
+        if (max(x1, screen_left) <= left < right <= min(x2, screen_right)
+                and max(y1, screen_top) <= top < bottom <= min(y2, screen_bottom)):
             coordinates = str((left + right) // 2), str((top + bottom) // 2)
     return result, coordinates
 

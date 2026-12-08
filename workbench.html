@@ -250,7 +250,14 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
   <div class="actions"><button id="recoverSightGallery" type="button" disabled>恢复已保存照片</button></div>
 </div>
 <div id="reviewExpandWrap" hidden><label for="reviewExpand"><input id="reviewExpand" type="checkbox" style="width:auto">尝试展开长评</label><p class="hint">每屏尝试一条。核对同一卡片后单独保存展开正文，包含展开后文字一致的购物点评。补采已有点评时，请勾选重新读取。</p></div>
-<div id="reviewAiWrap" hidden><label for="reviewAi"><input id="reviewAi" type="checkbox" style="width:auto">同时保存首屏 AI 总结</label><p class="hint">请从酒店点评顶部开始。保存首屏可读总结，并按本次读到的不同点评计数。若只看到折叠版，结果会标为部分。</p></div>
+<div id="reviewAiWrap" hidden>
+  <label for="reviewAi"><input id="reviewAi" type="checkbox" style="width:auto">同时保存首屏 AI 总结</label>
+  <p class="hint">请从酒店点评顶部开始。目标按本次读到的不同点评计数。</p>
+  <div id="reviewAiExpandWrap" hidden>
+    <label for="reviewAiExpand"><input id="reviewAiExpand" type="checkbox" style="width:auto" aria-describedby="reviewAiExpandHint" disabled>尝试展开 AI 总结</label>
+    <p id="reviewAiExpandHint" class="hint">保存展开内容后，核对已返回同一个点评列表再继续翻页。</p>
+  </div>
+</div>
 <div id="sightGalleryWrap" hidden><label for="sightGallery"><input id="sightGallery" type="checkbox" style="width:auto">同时保存景点晒图缩略图</label><p class="hint">把当前屏完整可见的晒图方格裁成 PNG，可预览并下载 ZIP。</p></div>
 <div id="reviewThumbnailsWrap" hidden><label for="reviewThumbnails"><input id="reviewThumbnails" type="checkbox" style="width:auto" aria-describedby="reviewThumbnailsHint" disabled><span id="reviewThumbnailsLabel">保存点评缩略图</span></label><p id="reviewThumbnailsHint" class="hint">只裁剪卡片上完整可见的格子，最多保存 300 张。此选项按本次读到的不同点评计数，采集会增加页面核对。</p></div>
 <p id="formError" class="error" role="alert"></p>
@@ -361,12 +368,19 @@ function showHotelDetailAddress(){
     :'打开该酒店的全部点评列表，并核对名称和数字 ID。';
 }
 $('hotelReviewEntry').addEventListener('change',showHotelDetailAddress);
+function showHotelAiExpansionOption(){
+  const available=!$('reviewAiWrap').hidden&&$('reviewAi').checked;
+  $('reviewAiExpandWrap').hidden=$('reviewAiExpand').disabled=!available;
+  if(!available)$('reviewAiExpand').checked=false;
+}
+$('reviewAi').addEventListener('change',showHotelAiExpansionOption);
 function showReviewOptions(){
   const reviews=$('mode').value==='app_reviews',kind=$('appKind').value;
   const verifiedTitle=reviews&&({restaurant:'餐厅',shopping:'购物地点'})[kind];
   $('reviewExpandWrap').hidden=!reviews||!['hotel','shopping'].includes(kind);
   const hotelReviews=reviews&&kind==='hotel';
   $('reviewAiWrap').hidden=!hotelReviews;
+  showHotelAiExpansionOption();
   $('hotelReviewEntryWrap').hidden=$('hotelReviewEntry').disabled=!hotelReviews;
   if(!hotelReviews)$('hotelReviewEntry').checked=false;
   $('reviewThumbnailsWrap').hidden=$('reviewThumbnails').disabled=!reviews||!['hotel','restaurant'].includes(kind);
@@ -933,6 +947,7 @@ $('task').onsubmit=async event=>{
       ...(mode==='sight_native_media'?{save_native_media_crops:$('nativeMediaCrops').checked}:{}),
       save_review_thumbnails:mode==='app_reviews'&&['hotel','restaurant'].includes(kind)&&$('reviewThumbnails').checked,
       save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
+      expand_first_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked&&$('reviewAiExpand').checked,
       expand_reviews:mode==='app_reviews'&&['hotel','shopping'].includes(kind)&&$('reviewExpand').checked,
       gallery_start_page:mode==='app_gallery'&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
       gallery_display_fallback:mode==='app_gallery'&&$('galleryFallback').checked,
@@ -1711,7 +1726,7 @@ function renderMobileSampling(box,result){
   if(result.sight_navigation==='opened')line('已核对景点名称和地址，并打开 App 点评。');
   if(result.sight_navigation==='already_open')line('已在目标点评页，核对名称后直接采集。');
   if(result.hotel_review_entry)line('已核对酒店详情名称和地址，两页均显示 '+result.hotel_review_entry.matched_display_count+' 条点评。App 对象编号仍需手动核对。');
-  const reasons={target_reached:'达到设置的条数',screen_budget_reached:'达到滚动次数上限',stalled_unverified:'页面重复或连续未识别点评，无法确认已到底',stopped_by_user:'收到停止请求',identity_unverified:'无法确认点评页面名称',hotel_review_entry_mismatch:'酒店点评页面布局或显示条数变化',review_filter_changed:'检测到页面筛选切换',review_screen_changed:'截图前后页面发生变化，已保留之前的结果',requires_manual_action:'页面需要手动处理',error:'读取中断'};
+  const reasons={target_reached:'达到设置的条数',screen_budget_reached:'达到滚动次数上限',stalled_unverified:'页面重复或连续未识别点评，无法确认已到底',stopped_by_user:'收到停止请求',identity_unverified:'无法确认点评页面名称',hotel_review_entry_mismatch:'酒店点评页面布局或显示条数变化',ai_review_return_unverified:'展开总结后无法核对原点评列表',review_filter_changed:'检测到页面筛选切换',review_screen_changed:'截图前后页面发生变化，已保留之前的结果',requires_manual_action:'页面需要手动处理',error:'读取中断'};
   if(reasons[result.reason])line('停止原因：'+reasons[result.reason]+'。');
   if(check){
     line([Number.isInteger(check.current_run_unique)?'本次读到 '+check.current_run_unique+' 条不同点评':'', '本次新增 '+result.new_count+' 条','本地累计 '+result.count+' 条'].filter(Boolean).join(' · '));
@@ -1761,6 +1776,9 @@ function renderMobileSampling(box,result){
   if(firstAi){
     const detail={saved:'已保存 '+firstAi.section_count+' 段'+(firstAi.summary_status==='partial'?'（仅可见部分）':'（看到展开结束标记）'),not_visible:'当前首屏未读到总结',not_read:'任务未读到首屏',save_failed:'写入失败，已保留点评结果'};
     line('首屏 AI 总结：'+(detail[firstAi.status]||'状态未知')+'。');
+    if(firstAi.review_return==='confirmed')line(firstAi.summary_status==='expanded_visible'
+      ?'已核对展开前后的点评列表。':'已核对点评列表，保留本次可读总结。');
+    if(firstAi.review_return==='not_attempted')line('当前页面缺少可核对的点评信息，本次保留可读总结。');
   }
   if(result.sample_csv){
     const download=document.createElement('a');
