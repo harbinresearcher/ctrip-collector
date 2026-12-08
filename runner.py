@@ -11,7 +11,7 @@ from pathlib import Path
 
 from core import Store, bounds, parse_reviews
 from mobile_scoped_store import IDENTITY_SOURCES, MOBILE_REVIEW_RUN_ID, OPERATOR_DECLARED, MobileScopedStore
-from mobile_expansion import EXPANSION_LABELS, expand_card, expansion_target
+from mobile_expansion import EXPANSION_LABELS, expand_card, visible_expansion_cards
 from mobile_review_context import read_review_context, summarize_review_count
 from mobile_review_fields import SHOPPING_DIMENSION, SHOPPING_RATING_FIELDS
 from hotel_review_ai import save_review_summary
@@ -733,11 +733,8 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                     if expand_reviews:
                         rows = parse_reviews(restored, kind, locate_expansion=True)
             if expand_reviews:
-                screen_node = next((node for node in root.iter('node') if node.get('package') == 'ctrip.android.view'), None)
-                untried = []
-                for row in rows:
-                    if row.get('body_control', ('',))[0] != EXPANSION_LABELS[kind]:
-                        continue
+                pending_cards = {}
+                for row in visible_expansion_cards(rows, root, kind):
                     key = store.review_key(row)
                     if key in attempted_cards:
                         continue
@@ -745,21 +742,32 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                         attempted_cards.add(key)
                         expansion_stats['reused'] = expansion_stats.get('reused', 0) + 1
                     else:
-                        untried.append(row)
-                target = expansion_target(untried, bounds(screen_node), kind) if screen_node is not None else None
-                if target is not None:
+                        pending_cards.setdefault(key, row)
+                remaining = list(pending_cards)
+                screen_attempt = 0
+                while remaining:
+                    if stop.is_set():
+                        raise InterruptedError('已停止评论展开')
+                    key = remaining[0]
+                    target = pending_cards.pop(key)
                     expansion_attempted = True
-                    attempted_cards.add(store.review_key(target))
+                    attempted_cards.add(key)
+                    screen_attempt += 1
                     expansion_stats['attempted'] += 1
-                    status, post_xml, expanded = expand_card(adb, target, stop, kind=kind, place=place.strip(),
-                                                             scope_reader=review_scope_reader,
-                                                             title_reader=sight_screen_title if kind == 'sight' else None)
+                    status, post_xml, expanded, visible_after = expand_card(
+                        adb, target, stop, kind=kind, place=place.strip(), scope_reader=review_scope_reader,
+                        title_reader=sight_screen_title if kind == 'sight' else None)
                     if post_xml is not None:
-                        evidence = raw / f'{index:05d}-expanded.xml'
+                        suffix = '' if screen_attempt == 1 else f'-{screen_attempt:02d}'
+                        evidence = raw / f'{index:05d}-expanded{suffix}.xml'
                         evidence.write_text(post_xml, encoding='utf-8')
                     if status == 'accepted' and not store.save_expansion(target, expanded, str(evidence.relative_to(folder))):
                         status = 'unverified'
                     expansion_stats[status] += 1
+                    if status != 'accepted' or not pending_cards:
+                        break
+                    # Continue only with original cards still visible in the newly read page.
+                    remaining = [key for row in visible_after if (key := store.review_key(row)) in pending_cards]
             total = store.count() if scoped else store.count(kind, place)
             read_status = f'；本次读到 {len(observed_keys)} 条不同点评' if refresh else ''
             progress(f'已读取 {screens} 屏；本对象累计 {total} 条；本次新增 {total - initial} 条{read_status}')
