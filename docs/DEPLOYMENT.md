@@ -35,7 +35,7 @@
 在 Windows x64 仓库根目录运行。开发环境准备包含可用 Tcl/Tk 的 Python 3.12、`requirements.txt` 中的依赖、Inno Setup 6.7.4 和同版本简体中文资源。将示例路径和版本号换成本次构建的值。 [Inno Setup 发布](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) · [简体中文资源](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl)
 
 ```powershell
-$installerVersion = '0.54.0'
+$installerVersion = '0.54.1'
 $installerCompiler = 'C:\构建工具\Inno Setup 6\ISCC.exe'
 $installerMessages = 'C:\构建工具\ChineseSimplified.isl'
 .\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3

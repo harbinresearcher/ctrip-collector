@@ -2,7 +2,7 @@
 
 ![tests](https://github.com/harbinresearcher/ctrip-collector/actions/workflows/tests.yml/badge.svg)
 
-当前版本 **0.54.0**。Windows 电脑上的本地采集工作台，读取携程网页和已连接 Android 设备上可见的 App 资料，保存到本地目录。可以按对象或城市创建任务、试采点评、查看历史并导出 CSV、JSON 或适用的 ZIP。
+当前版本 **0.54.1**。Windows 电脑上的本地采集工作台，读取携程网页和已连接 Android 设备上可见的 App 资料，保存到本地目录。可以按对象或城市创建任务、试采点评、查看历史并导出 CSV、JSON 或适用的 ZIP。
 
 ## 在 Windows 启动
 
