@@ -34,6 +34,7 @@ from workbench_result_files import (open_hotel_report, open_task_csv, open_revie
                                     open_sight_native_media_crops)
 from hotel_gallery_archive import list_hotel_gallery_checkpoints, open_hotel_gallery_display, open_hotel_gallery_series
 from hotel_review_bundle import open_hotel_review_bundle
+from hotel_quote_export import open_hotel_quote_csv
 
 
 class LoopbackServer(ThreadingHTTPServer):
@@ -502,24 +503,27 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.send_header('X-Content-Type-Options', 'nosniff')
                     self.end_headers()
                     shutil.copyfileobj(stream, self.wfile, length=65536)
-            elif urlsplit(self.path).path in {'/api/hotel-report', '/api/search-product-report'}:
+            elif urlsplit(self.path).path in {'/api/hotel-report', '/api/search-product-report', '/api/hotel-quote-csv'}:
                 parsed = urlsplit(self.path)
                 search = parsed.path == '/api/search-product-report'
-                query = parse_qs(parsed.query, keep_blank_values=search)
+                quotes = parsed.path == '/api/hotel-quote-csv'
+                query = parse_qs(parsed.query, keep_blank_values=search or quotes)
                 files = query.get('file', [''])
                 name = files[0]
                 try:
-                    if search and (set(query) != {'file'} or len(files) != 1):
-                        raise ValueError('请选择一个搜索报价报告')
-                    stream = (open_search_product_report if search else open_hotel_report)(output, name)
+                    if (search or quotes) and (set(query) != {'file'} or len(files) != 1):
+                        raise ValueError('请选择一份报价报告')
+                    opener = open_hotel_quote_csv if quotes else open_search_product_report if search else open_hotel_report
+                    stream = opener(output, name)
                 except (ValueError, OSError):
                     self.reply(404, {'error': '这份搜索报价报告不可用' if search else '这份酒店房型报告不可用'})
                     return
                 with stream:
                     size = os.fstat(stream.fileno()).st_size
+                    filename = name.removesuffix('.json') + '-quotes.csv' if quotes else name
                     self.send_response(200)
-                    self.send_header('Content-Type', 'application/octet-stream')
-                    self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+                    self.send_header('Content-Type', 'text/csv; charset=utf-8' if quotes else 'application/octet-stream')
+                    self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
                     self.send_header('Content-Length', str(size))
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('X-Content-Type-Options', 'nosniff')

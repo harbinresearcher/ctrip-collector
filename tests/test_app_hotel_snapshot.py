@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import unittest
 import xml.etree.ElementTree as ET
@@ -133,6 +135,50 @@ class AppHotelSnapshotTests(unittest.TestCase):
             self.assertGreater(int(device.run.call_args_list[0].args[4]), 2649)
             self.assertLess(int(device.run.call_args_list[0].args[4]), 2900)
             self.assertEqual(json.loads(Path(result['report_file']).read_text('utf-8')), result)
+
+    def test_hotel_quote_csv_keeps_the_separate_screen_price_observations(self):
+        fixture = FIXTURE.with_name('hotel-sale-package.xml')
+        first = fixture.read_text(encoding='utf-8')
+        scrolled = ET.fromstring(first.replace('text="¥489"', 'text="¥502"'))
+        calendar = scrolled.find(".//node[@resource-id='htl_hoteldetail_calendar_Calendar_wqcojr']")
+        next(node for node in scrolled.iter('node') if calendar in list(node)).remove(calendar)
+        second = ET.tostring(scrolled, encoding='unicode')
+        with TemporaryDirectory() as folder, patch('workbench_jobs.Adb') as adb:
+            device = adb.return_value.__enter__.return_value
+            device.snapshot.side_effect = [first, second]
+            stop = Event()
+            with patch.object(stop, 'wait', return_value=False):
+                result = make_job({'mode': 'app_hotel', 'name': NAME, 'hotel_max_pages': 2},
+                                  folder, 'fake-adb')(stop, lambda _: None)
+            self.assertEqual(len(result['pages']), 2)
+            self.assertTrue(all(page['quotes'] for page in result['pages']))
+
+            from hotel_quote_export import open_hotel_quote_csv
+
+            report = Path(result['report_file'])
+            with open_hotel_quote_csv(folder, report.name) as file:
+                rows = list(csv.DictReader(io.StringIO(file.read().decode('utf-8-sig'))))
+            packages = [row for row in rows if row['quote_kind'] == 'sale_package']
+            self.assertEqual([row['price_display'] for row in packages], ['¥489', '¥502'])
+            self.assertEqual([row['screen'] for row in packages], ['1', '2'])
+            self.assertEqual([row['ui_sha256'] for row in packages], [page['raw_hash'] for page in result['pages']])
+            self.assertTrue(all(row['room_title'] == '锦华高级房-双床' and '免费取消' in row['terms']
+                                for row in packages))
+            self.assertEqual([row['stay_dates_visible'] for row in packages], ['10月18日-10月19日', ''])
+            self.assertTrue(all(row['evidence_scope'] == 'screen_observation' for row in rows))
+
+            for page in result['pages']:
+                page.pop('quotes')
+            report.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+            with open_hotel_quote_csv(folder, report.name) as file:
+                rows = list(csv.DictReader(io.StringIO(file.read().decode('utf-8-sig'))))
+            self.assertTrue(rows)
+            self.assertTrue(all(row['evidence_scope'] == 'legacy_aggregate' and not row['screen']
+                                and not row['ui_sha256'] for row in rows))
+            result['room_cards'][0]['sale_packages'] = ['旧报告中的错误结构']
+            report.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+            with self.assertRaises(ValueError):
+                open_hotel_quote_csv(folder, report.name)
 
     def test_comparison_price_requires_its_own_visible_strike_beside_the_current_price(self):
         from app_hotel_snapshot import parse_hotel_snapshot

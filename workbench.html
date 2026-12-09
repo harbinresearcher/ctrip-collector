@@ -1219,20 +1219,21 @@ function renderCoverage(box,result){
       const promotions=app.hotel_details.filter(report=>report.promotion_label_count>0).length;
       const entries=app.hotel_details.filter(report=>report.facility_policy_entry_count>0).length;
       row('手机酒店资料',app.hotel_details.length+' 份详情 · '+total(app.hotel_details,'room_card_count')+' 条房型展示记录'+(promotions?' · '+promotions+' 份有优惠标签':'')+(entries?' · '+entries+' 份有设施或政策入口':'')+(checkpoints?' · '+checkpoints+' 份只有逐屏存档':'')+(interrupted?' · '+interrupted+' 份读取中断':''));
-      if(checkpoints||interrupted){
-        const archive=document.createElement('details'),summary=document.createElement('summary'),files=document.createElement('ul');
-        summary.textContent='下载未完成的酒店房型报告';
-        const recent=app.hotel_details.filter(report=>['running','error'].includes(report.status)).sort((a,b)=>(b.captured_at||'').localeCompare(a.captured_at||''));
-        for(const report of recent.slice(0,20)){
-          const item=document.createElement('li'),link=document.createElement('a');
-          const when=report.captured_at?.slice(0,19).replace('T',' ');
-          link.textContent=[report.name,report.room_card_count+' 条房型展示',when].filter(Boolean).join(' · ');
-          link.href='/api/hotel-report?'+new URLSearchParams({file:report.file});
-          item.append(link);files.append(item);
-        }
-        archive.append(summary,files);
-        list.lastElementChild.append(archive);
+      const archive=document.createElement('details'),summary=document.createElement('summary'),files=document.createElement('ul');
+      summary.textContent='已保存的酒店报价与房型报告';
+      const recent=[...app.hotel_details].sort((a,b)=>(b.captured_at||'').localeCompare(a.captured_at||''));
+      for(const report of recent.slice(0,20)){
+        const item=document.createElement('li'),link=document.createElement('a'),actions=document.createElement('div');
+        const when=report.captured_at?.slice(0,19).replace('T',' ');
+        const state={running:'逐屏存档',error:'读取中断',cancelled:'已停止'}[report.status];
+        item.textContent=[report.name,report.room_card_count+' 条房型展示',when,state].filter(Boolean).join(' · ');
+        link.textContent='下载房型报告（JSON）';
+        link.href='/api/hotel-report?'+new URLSearchParams({file:report.file});
+        actions.className='graph-actions';
+        actions.append(hotelQuoteLink(report.file),link);item.append(actions);files.append(item);
       }
+      archive.append(summary,files);
+      list.lastElementChild.append(archive);
     }
     if(app.invalid_artifacts)row('无法读取的手机结果',app.invalid_artifacts+' 份，请查看报告范围');
   }
@@ -1707,6 +1708,12 @@ function renderShoppingDetail(box,result){
   panel.append(appReviewButton(result.name,'shopping','填入购物点评'));
   box.append(panel);
 }
+function hotelQuoteLink(file){
+  const link=document.createElement('a');
+  link.href='/api/hotel-quote-csv?'+new URLSearchParams({file});
+  link.download='';link.textContent='下载酒店报价（CSV）';
+  return link;
+}
 function renderAppHotel(box,result){
   const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','手机酒店详情');
   const title=document.createElement('h3');title.textContent=result.name;panel.append(title);
@@ -1727,6 +1734,11 @@ function renderAppHotel(box,result){
   line(result.hotel_starting_price&&'酒店起价：'+result.hotel_starting_price);
   const reason={page_limit:'达到设置的屏数',repeated_screen:'页面没有变化',no_new_rooms:'连续两屏没有新增房型资料',hotel_context_changed:'页面或查询条件已变化',room_scroll_unavailable:'未识别到可滚动的房型区域',cancelled:'已停止',error:'读取中断'};
   line((result.pages?.length?'已读 '+result.pages.length+' 屏 · ':'')+result.room_cards.length+' 条房型展示记录'+(reason[result.reason]?' · '+reason[result.reason]:'')+'。');
+  const file=String(result.report_file||'').split(/[\\/]/).at(-1);
+  if(/^app-hotel-[a-f0-9]{32}\.json$/.test(file)){
+    const actions=document.createElement('div');actions.className='graph-actions';
+    actions.append(hotelQuoteLink(file));panel.append(actions);
+  }
   const list=document.createElement('ul');list.className='graph-list';
   for(const room of result.room_cards){
     const row=document.createElement('li'),name=document.createElement('strong'),details=document.createElement('small');

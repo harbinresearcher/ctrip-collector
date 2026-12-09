@@ -9,6 +9,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 from core import bounds
+from hotel_quote_export import STAY_FIELDS, quote_observations
 
 logger = logging.getLogger(__name__)
 APP = 'ctrip.android.view'
@@ -416,6 +417,7 @@ def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lamb
             reason = 'hotel_context_changed'
             break
         context.update(observed)
+        quotes = quote_observations(current)
         current_rooms = current.pop('room_cards')
         if report is None:
             report = current
@@ -442,7 +444,8 @@ def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lamb
                     previous['sale_packages'].append(package)
                     changed = True
         report['pages'].append({'captured_at': timestamp, 'raw_hash': digest,
-                                'observed_room_count': len(current_rooms), 'new_room_count': new_count})
+                                'observed_room_count': len(current_rooms), 'new_room_count': new_count,
+                                'quotes': quotes, **{key: observed[key] for key in STAY_FIELDS if key in observed}})
         report.update(status='running', reason='reading_screens')
         save()
         emit(f'已保存第 {index + 1} 屏 · {len(rooms)} 种房型展示')
