@@ -1242,6 +1242,21 @@ function renderCoverage(box,result){
       }
       archive.append(summary,files);list.lastElementChild.append(archive);
     }
+    if(app.hotel_detail_batches?.length){
+      row('酒店详情批次',app.hotel_detail_batches.length+' 份批次');
+      const archive=document.createElement('details'),summary=document.createElement('summary'),files=document.createElement('ul');
+      summary.textContent='已保存的酒店详情批次';
+      const recent=[...app.hotel_detail_batches].sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')));
+      for(const batch of recent.slice(0,20)){
+        const item=document.createElement('li');
+        item.append(hotelBatchProgress(batch));
+        const actions=document.createElement('div');actions.className='graph-actions';
+        if(batch.recorded_count<batch.items.length)actions.append(hotelBatchResumeButton(batch));
+        if(batch.exportable_count>0)actions.append(hotelBatchCsvLink(batch));
+        item.append(actions);files.append(item);
+      }
+      archive.append(summary,files);list.lastElementChild.append(archive);
+    }
     if(app.restaurant_lists?.length)row('App 餐厅列表',app.restaurant_lists.length+' 份报告 · '+total(app.restaurant_lists,'screen_count')+' 屏 · '+total(app.restaurant_lists,'display_record_count')+' 条餐厅展示');
     if(app.restaurant_details?.length)row('App 餐厅详情',app.restaurant_details.length+' 份报告 · '+total(app.restaurant_details,'recommended_dish_count')+' 条可见推荐菜记录');
     if(app.shopping_lists?.length)row('App 购物列表',app.shopping_lists.length+' 份报告 · '+total(app.shopping_lists,'screen_count')+' 屏 · '+total(app.shopping_lists,'display_record_count')+' 条购物地点展示');
@@ -1584,6 +1599,59 @@ function hotelListCsvLink(file){
   link.download='';link.textContent='下载酒店搜索结果（CSV）';
   return link;
 }
+async function startHotelBatch(parameters){
+  if(taskBusy||pending)return;
+  pending=true;$('formError').textContent='';
+  try{await api('/api/start',{mode:'app_hotel_batch',...parameters})}
+  catch(error){$('formError').textContent=error.message}
+  finally{pending=false;await refresh()}
+}
+function hotelBatchProgress(batch){
+  return [batch.query.location,'已保存 '+batch.recorded_count+' / '+batch.items.length+' 家'].filter(Boolean).join(' · ');
+}
+function hotelBatchResumeButton(batch){
+  const button=document.createElement('button');
+  button.type='button';button.textContent='继续酒店详情批次';
+  button.onclick=()=>startHotelBatch({batch_id:batch.batch_id});
+  return button;
+}
+function hotelBatchCsvLink(batch){
+  const link=document.createElement('a');
+  link.href='/api/hotel-batch-csv?'+new URLSearchParams({file:'hotel-detail-batch-'+batch.batch_id+'.json'});
+  link.download='';link.textContent='下载批次报价（CSV）';
+  return link;
+}
+function renderHotelBatch(box,batch){
+  const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','酒店详情批次');
+  const title=document.createElement('h3');title.textContent='酒店详情批次';
+  const progress=document.createElement('p');progress.className='hint';progress.textContent=hotelBatchProgress(batch);
+  panel.append(title,progress);
+  const list=document.createElement('ul');list.className='graph-list';
+  for(const hotel of batch.items){
+    const item=document.createElement('li'),name=document.createElement('strong'),message=document.createElement('small');
+    name.textContent=hotel.name;item.append(name);
+    if(hotel.status==='recorded'){
+      message.textContent=hotel.page_count+' 屏 · '+hotel.room_card_count+' 条房型展示';
+      item.append(message,hotelQuoteLink(hotel.report_file));
+    }else{
+      message.textContent=hotel.error||'待采集';item.append(message);
+      if(hotel.partial_report_file){
+        const link=hotelQuoteLink(hotel.partial_report_file);link.textContent='下载已保存的 '+hotel.partial_page_count+' 屏报价';
+        item.append(link);
+      }
+    }
+    list.append(item);
+  }
+  panel.append(list);
+  const actions=document.createElement('div');actions.className='graph-actions';
+  if(batch.exportable_count>0)actions.append(hotelBatchCsvLink(batch));
+  if(batch.recorded_count<batch.items.length){
+    const hint=document.createElement('p');hint.className='hint';hint.textContent='请回到原搜索列表，让下一家酒店的卡片可见。';
+    actions.append(hotelBatchResumeButton(batch));panel.append(hint);
+  }
+  panel.append(actions);
+  box.append(panel);
+}
 function renderHotelList(box,result){
   const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','手机酒店搜索结果');
   const title=document.createElement('h3');title.textContent=result.query.location+' · 酒店搜索结果';panel.append(title);
@@ -1591,12 +1659,13 @@ function renderHotelList(box,result){
   const query=result.query;
   line([query.stay_dates.join(' 至 '),query.room_guest_label,query.keyword_label==='位置/品牌/酒店'?'':query.keyword_label].filter(Boolean).join(' · '));
   line([...query.visible_filters,...query.confirmed_quick_filters.map(label=>label+'（已选）')].join(' · '));
-  const reasons={page_limit:'达到设置的屏数',query_changed:'搜索条件已变化',query_incomplete:'搜索栏条件显示不完整',page_unavailable:'后续页面无法确认',device_unavailable:'设备连接中断',no_new_cards:'连续两屏没有新增展示',not_scrollable:'当前列表无法滚动',cancelled:'已停止'};
+  const reasons={page_limit:'达到设置的屏数',query_changed:'搜索条件已变化',query_incomplete:'搜索栏条件显示不完整',page_unavailable:'后续页面无法确认',device_unavailable:'设备连接中断',no_new_cards:'连续两屏没有新增展示',not_scrollable:'当前列表无法滚动',requires_manual_action:'页面需要手动处理',cancelled:'已停止'};
   const ads=result.screens.reduce((sum,screen)=>sum+screen.advertised_cards,0);
   const skipped=result.screens.reduce((sum,screen)=>sum+screen.unrecognized_cards,0);
   line([result.screens.length+' 屏',result.hotels.length+' 条酒店展示',ads?ads+' 张广告卡未收录':'',skipped?skipped+' 张卡无法识别':'',reasons[result.reason]].filter(Boolean).join(' · '));
   const file=String(result.report_file||'').split(/[\\/]/).at(-1);
   const saved=/^app-hotel-list-[a-f0-9]{32}\.json$/.test(file);
+  const checks=[];
   if(saved){
     const actions=document.createElement('div');actions.className='graph-actions';
     actions.append(hotelListCsvLink(file));panel.append(actions);
@@ -1620,7 +1689,40 @@ function renderHotelList(box,result){
     };
     row.append(name);
     for(const node of [price,rating,location,features])if(node.textContent)row.append(node);
-    row.append(button);list.append(row);
+    const rowActions=document.createElement('div');rowActions.className='graph-actions';
+    rowActions.append(button);
+    if(canOpen){
+      const label=document.createElement('label'),check=document.createElement('input');
+      check.type='checkbox';check.style.width='auto';check.setAttribute('aria-label','加入批次 '+hotel.name);
+      label.className='graph-actions';label.append(check,'加入批次');
+      checks.push({check,index,name:hotel.name});rowActions.append(label);
+    }
+    row.append(rowActions);list.append(row);
+  }
+  if(checks.length){
+    const controls=document.createElement('div'),batchButton=document.createElement('button');
+    const pages=document.createElement('input'),label=document.createElement('label');
+    controls.className='graph-actions';pages.type='number';pages.required=true;pages.min='1';pages.max='20';pages.value='1';pages.style.width='5rem';
+    label.className='graph-actions';label.append('每家详情屏数',pages);
+    batchButton.type='button';
+    const selected=()=>checks.filter(({check})=>check.checked);
+    const update=()=>{
+      const count=selected().length;
+      batchButton.disabled=!count||count>20;
+      batchButton.textContent=count>20?'每批最多 20 家':('开始批量采集'+(count?'（'+count+' 家）':''));
+    };
+    for(const candidate of checks)candidate.check.addEventListener('change',update);
+    batchButton.onclick=()=>{
+      const hotels=selected();
+      if(!pages.checkValidity()||!pages.value){pages.reportValidity();return}
+      if(new Set(hotels.map(item=>item.name)).size!==hotels.length){
+        $('formError').textContent='同一家酒店请勾选一次。';return;
+      }
+      startHotelBatch({source_report:file,rows:hotels.map(item=>item.index),hotel_max_pages:pages.valueAsNumber});
+    };
+    update();controls.append(label,batchButton);
+    line('勾选要采集的酒店，让第一张目标卡片保留在模拟器的当前搜索屏。');
+    panel.append(controls);
   }
   if(result.hotels.length)panel.append(list);
   box.append(panel);
@@ -1788,7 +1890,7 @@ function renderAppHotel(box,result){
     if(!result.room_filter_options.some(option=>option.selected))line('未能确认已选筛选。');
   }
   line(result.hotel_starting_price&&'酒店起价：'+result.hotel_starting_price);
-  const reason={page_limit:'达到设置的屏数',repeated_screen:'页面没有变化',no_new_rooms:'连续两屏没有新增房型资料',hotel_context_changed:'页面或查询条件已变化',room_scroll_unavailable:'未识别到可滚动的房型区域',cancelled:'已停止',error:'读取中断'};
+  const reason={page_limit:'达到设置的屏数',repeated_screen:'页面没有变化',no_new_rooms:'连续两屏没有新增房型资料',hotel_context_changed:'页面或查询条件已变化',room_scroll_unavailable:'未识别到可滚动的房型区域',requires_manual_action:'页面需要手动处理',cancelled:'已停止',error:'读取中断'};
   line((result.pages?.length?'已读 '+result.pages.length+' 屏 · ':'')+result.room_cards.length+' 条房型展示记录'+(reason[result.reason]?' · '+reason[result.reason]:'')+'。');
   const file=String(result.report_file||'').split(/[\\/]/).at(-1);
   if(/^app-hotel-[a-f0-9]{32}\.json$/.test(file)){
@@ -2353,6 +2455,7 @@ function renderRelated(result){
   const appCity=result?.source_method==='android_city_mustsee_snapshot'&&Array.isArray(result.objects);
   const searchProducts=result?.source_method==='android_search_product_snapshot'&&Array.isArray(result.products);
   const hotelList=result?.source_method==='android_hotel_list_snapshot'&&Array.isArray(result.hotels);
+  const hotelBatch=result?.source_method==='android_hotel_detail_batch'&&Array.isArray(result.items);
   const appHotel=result?.source_method==='android_hotel_detail_snapshot'&&Array.isArray(result.room_cards);
   const restaurantList=result?.source_method==='android_restaurant_list_snapshot'&&Array.isArray(result.restaurants);
   const restaurantDetail=result?.source_method==='android_restaurant_detail_snapshot';
@@ -2366,7 +2469,7 @@ function renderRelated(result){
   const reviewReplay=['android_sight_review_evidence_replay','android_review_evidence_replay'].includes(result?.source_method);
   const replay=result?.source_method==='android_ai_evidence_replay'&&Array.isArray(result.summaries);
   const sampling=result?.review_count_check?.scope==='current_run_fingerprints_vs_app_filter_label'||result?.sampling_context?.scope==='current_run_ui_controls_only';
-  const relevant=sightQueue||publicProfiles||batchProfiles.length>0||sampling||replay||reviewReplay||selectedFields||screenshotOcr||ai||policy||gallery||sightPhotoGallery||sightGalleryChain||restaurantReviewGallery||sightSnapshot||sightGuide||sightNativeMedia||appCity||searchProducts||appHotel||hotelList||restaurantList||restaurantDetail||shoppingList||shoppingDetail||(result&&(coverage||['public_restaurant_page_recommendations','public_restaurant_poi_resolution','public_sight_page_recommendations','public_sight_recommendation_graph'].includes(result.source_method))&&Array.isArray(result.objects));
+  const relevant=sightQueue||publicProfiles||batchProfiles.length>0||sampling||replay||reviewReplay||selectedFields||screenshotOcr||ai||policy||gallery||sightPhotoGallery||sightGalleryChain||restaurantReviewGallery||sightSnapshot||sightGuide||sightNativeMedia||appCity||searchProducts||appHotel||hotelList||hotelBatch||restaurantList||restaurantDetail||shoppingList||shoppingDetail||(result&&(coverage||['public_restaurant_page_recommendations','public_restaurant_poi_resolution','public_sight_page_recommendations','public_sight_recommendation_graph'].includes(result.source_method))&&Array.isArray(result.objects));
   const key=relevant?JSON.stringify(result):'';
   if(key===relatedKey)return;
   relatedKey=key;box.replaceChildren();box.hidden=!relevant;
@@ -2383,6 +2486,7 @@ function renderRelated(result){
   if(ai){renderAiSummary(box,result);return}
   if(policy){renderSightPolicy(box,result);return}
   if(hotelList){renderHotelList(box,result);return}
+  if(hotelBatch){renderHotelBatch(box,result);return}
   if(appHotel){renderAppHotel(box,result);return}
   if(restaurantList){renderRestaurantList(box,result);return}
   if(restaurantDetail){renderRestaurantDetail(box,result);return}

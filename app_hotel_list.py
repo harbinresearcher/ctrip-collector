@@ -8,7 +8,7 @@ from pathlib import Path
 from subprocess import TimeoutExpired
 from xml.etree import ElementTree as ET
 
-from app_hotel_snapshot import one
+from app_hotel_snapshot import HotelManualAction, check_hotel_access, one
 from core import bounds
 from sight_guide import app_nodes, text
 from sight_snapshot import APP, inside_detail, unique_value, visible_detail_node
@@ -197,7 +197,9 @@ def is_ad(card):
 
 
 def parse_screen(xml):
-    page, scroller = hotel_list_view(ET.fromstring(xml))
+    root = ET.fromstring(xml)
+    check_hotel_access(root)
+    page, scroller = hotel_list_view(root)
     hotels, advertised, unrecognized = [], 0, 0
     for card in hotel_card_nodes(scroller):
         if is_ad(card):
@@ -268,6 +270,11 @@ def capture_hotel_list(device, output, location, stop, *, max_pages, emit):
                           'hotels': [], 'screens': [], 'complete': False,
                           'limitations': ['只包含已读取的搜索结果，排除明确标注广告的卡片。',
                                           '同样的展示记录合并，未核对平台酒店编号。价格为当时页面起价。']}
+        except HotelManualAction:
+            if report is None:
+                raise
+            reason = 'requires_manual_action'
+            break
         except (ValueError, ET.ParseError) as exc:
             if report is None:
                 raise

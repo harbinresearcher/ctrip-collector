@@ -6,6 +6,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime
+from app_hotel_batch import BATCH_FILE, batch_summary, validate_batch
 
 logger = logging.getLogger(__name__)
 AI_FILE = re.compile(r'hotel-(\d{1,20})-\d{8}T\d{12}Z\.json')
@@ -173,6 +174,10 @@ def summarize_artifact(path, source, record, gallery_groups=None):
                 'display_record_count': len(list_field(record, 'hotels')),
                 'stay_dates': query.get('stay_dates'), 'room_guest_label': query.get('room_guest_label'),
                 'captured_at': captured_at if isinstance(captured_at, str) else None}
+    if source == 'hotel_detail_batches':
+        batch_id = BATCH_FILE.fullmatch(path.name)[1]
+        validate_batch(record, batch_id)
+        return batch_summary(path.parent, record)
     if source in {'restaurant_lists', 'shopping_lists'}:
         kind, field = ('restaurant', 'restaurants') if source == 'restaurant_lists' else ('shopping', 'shops')
         if (record.get('source_method'), record.get('source'), record.get('kind')) != (
@@ -320,6 +325,7 @@ def inspect_android_coverage(folder):
               'page_field_runs': (folder, re.compile(r'app-page-fields-[a-f0-9]{32}\.json')),
               'hotel_lists': (folder, re.compile(r'app-hotel-list-[a-f0-9]{32}\.json')),
               'hotel_details': (folder, re.compile(r'app-hotel-[a-f0-9]{32}\.json')),
+              'hotel_detail_batches': (folder, BATCH_FILE),
               'restaurant_lists': (folder, re.compile(r'app-restaurant-list-[a-f0-9]{32}\.json')),
               'restaurant_details': (folder, re.compile(r'app-restaurant-detail-[a-f0-9]{32}\.json')),
               'shopping_lists': (folder, re.compile(r'app-shopping-list-[a-f0-9]{32}\.json')),

@@ -19,6 +19,7 @@ from app_search_products import capture_search_products
 from app_hotel_snapshot import capture_hotel_snapshot
 from app_hotel_list import capture_hotel_list
 from app_hotel_list_navigation import open_hotel_from_list, prepare_hotel_list_target
+from app_hotel_batch import prepare_hotel_batch_job
 from app_page_fields import MAX_FIELD_SCREENS, collect_page_fields, validate_labels
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from ai_replay import replay_ai_summaries
@@ -46,6 +47,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
     # /* ===== 步骤1：验证任务输入；数据源：工作台表单；操作：1) 限定模式 2) 核验参数并固定快照 ===== */
     logger.info('开始核验工作台输入')
     mode = request.get('mode')
+    if mode == 'app_hotel_batch':
+        return prepare_hotel_batch_job(request, output, adb_path, adb_serial=adb_serial)
     if mode == 'sight_gallery_recover':
         if request.keys() != {'mode', 'gallery_checkpoint_run'}:
             raise ValueError('请选择一份中断的景点图集')

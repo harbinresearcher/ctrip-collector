@@ -20,10 +20,22 @@ OFFER_PREFIX = 'htl_x_dtl_rmlist_rmCard_promotionBt_exposure'
 SALE_CARD = 'htl_hoteldetail_roomList_SaleRoomList_item_kwfgls'
 SALE_TERMS = 'htl_hoteldetail_roomList_SaleRoomList_item_cupjrz'
 ROOM_KEYS = ('title', 'bed_text', 'area_text', 'occupancy_text', 'floor_text')
+MANUAL_HOTEL_PROMPTS = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录',
+                        '访问过于频繁', '请求过于频繁', '访问受限'}
 
 
 class HotelNameMismatch(ValueError):
     pass
+
+
+class HotelManualAction(ValueError):
+    pass
+
+
+def check_hotel_access(root):
+    if any(node.get('package') == APP and node.get('text', '').strip() in MANUAL_HOTEL_PROMPTS
+           and node.get('visible-to-user') != 'false' for node in root.iter('node')):
+        raise HotelManualAction('携程显示登录或验证提示或限制访问，请处理后重试')
 
 
 def nodes(root, prefix=''):
@@ -269,6 +281,7 @@ def hotel_address(labels):
 def parse_hotel_snapshot(xml, expected_name):
     logger.info('开始核对手机酒店详情及房型')
     root = ET.fromstring(xml)
+    check_hotel_access(root)
     parents = {child: parent for parent in root.iter() for child in parent}
     detail, header, _, title, address, review = hotel_header(root, parents, expected_name)
     report = {'name': title, 'source_method': SOURCE, 'identity_verification': 'screen_header_name_only',
@@ -379,12 +392,14 @@ def filter_selection(report):
 
 
 def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lambda _: None,
-                           first_frame=None, list_navigation=None):
+                           first_frame=None, list_navigation=None, report_id=None):
     logger.info('开始保存手机酒店详情')
     if type(max_pages) is not int or not 1 <= max_pages <= 20:
         raise ValueError('房型采集屏数须为1至20')
     folder = Path(output)
-    path = folder / f'app-hotel-{uuid.uuid4().hex}.json'
+    if report_id is not None and (not isinstance(report_id, str) or not re.fullmatch(r'[0-9a-f]{32}', report_id)):
+        raise ValueError('酒店详情报告编号无效')
+    path = folder / f'app-hotel-{report_id or uuid.uuid4().hex}.json'
     temporary = path.with_suffix('.part')
 
     def save():
@@ -415,6 +430,12 @@ def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lamb
                     reason = 'cancelled'
                     break
                 current = parse_hotel_snapshot(xml, name)
+        except HotelManualAction as exc:
+            if report is None:
+                raise
+            reason = 'requires_manual_action'
+            report['stop_detail'] = str(exc)
+            break
         except (ValueError, ET.ParseError) as exc:
             if report is None:
                 raise

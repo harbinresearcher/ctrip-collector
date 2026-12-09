@@ -6,11 +6,11 @@ from datetime import datetime, timedelta, timezone
 from xml.etree import ElementTree as ET
 
 from app_hotel_list import APP, hotel_card_nodes, hotel_list_view, hotel_pressable, is_ad, read_hotel, read_query, visible_nodes
-from app_hotel_snapshot import HotelNameMismatch, parse_hotel_snapshot
+from app_hotel_snapshot import HotelManualAction, HotelNameMismatch, check_hotel_access, parse_hotel_snapshot
 from core import bounds
 from hotel_list_export import read_hotel_list_report
 from runner import AndroidReadinessError
-from sight_review_navigation import MANUAL_PROMPTS, tap
+from sight_review_navigation import tap
 from sight_snapshot import inside_detail
 
 
@@ -26,12 +26,16 @@ def prepare_hotel_list_target(output, reference, name):
         report = read_hotel_list_report(output, reference['file'])
     except OSError as exc:
         raise ValueError('找不到这份酒店搜索报告，请重新读取列表') from exc
+    return hotel_list_target(report, reference['file'], reference['row'], name)
+
+
+def hotel_list_target(report, filename, row, name=None):
     hotels, query = report.get('hotels'), report.get('query')
-    row = reference['row']
     if not isinstance(hotels, list) or not 0 <= row < len(hotels) or not isinstance(hotels[row], dict):
         raise ValueError('酒店搜索报告中没有这张卡片')
     hotel = hotels[row]
-    if hotel.get('name') != name:
+    title = hotel.get('name')
+    if not isinstance(title, str) or not 1 <= len(title) <= 100 or not title.strip() or (name is not None and title != name):
         raise ValueError('填写的酒店名称与已选卡片不同')
     if (not isinstance(query, dict) or not isinstance(query.get('location'), str) or not query['location'].strip()
             or not isinstance(query.get('stay_dates'), list) or len(query['stay_dates']) != 2
@@ -42,7 +46,7 @@ def prepare_hotel_list_target(output, reference, name):
               if isinstance(hotel.get(field), str) and hotel[field].strip()}
     if not labels:
         raise ValueError('列表没有展示可用于核对的酒店位置，请直接打开详情后读取')
-    return {**reference, 'query': query, 'location_labels': labels}
+    return {'file': filename, 'row': row, 'name': title, 'query': query, 'location_labels': labels}
 
 
 def read_frame(device, stop, *, check_windows=False):
@@ -58,9 +62,7 @@ def read_frame(device, stop, *, check_windows=False):
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
         raise ValueError('无法读取当前携程页面，请重新打开酒店列表') from exc
-    if any(node.get('package') == APP and node.get('text', '').strip() in MANUAL_PROMPTS
-           and node.get('visible-to-user') != 'false' for node in root.iter('node')):
-        raise ValueError('携程要求登录或验证，请完成后重新打开酒店列表')
+    check_hotel_access(root)
     foreign = [node for node in root if node.get('package') != APP]
     if foreign:
         for node in foreign:
@@ -136,8 +138,9 @@ def verify_detail_context(detail, query, hotel):
     return matching_location
 
 
-def open_hotel_from_list(device, stop, target, name):
-    xml, timestamp, root, overlays = read_frame(device, stop, check_windows=True)
+def open_hotel_from_list(device, stop, target, name, *, list_frame=None):
+    xml, timestamp, root, overlays = (list_frame if list_frame is not None
+                                      else read_frame(device, stop, check_windows=True))
     title, hotel = opening_card(root, target, name, overlays)
     evidence = {'source_report': target['file'], 'hotel_row': target['row'] + 1,
                 'list_ui_sha256': hashlib.sha256(xml.encode('utf-8')).hexdigest(),
@@ -156,7 +159,7 @@ def open_hotel_from_list(device, stop, target, name):
         else:
             try:
                 current = parse_hotel_snapshot(xml, name) if len(root) == 1 and root[0].get('package') == APP else None
-            except HotelNameMismatch:
+            except (HotelNameMismatch, HotelManualAction):
                 raise
             except ValueError:
                 current = None
@@ -172,3 +175,45 @@ def open_hotel_from_list(device, stop, target, name):
     if verified is not None:
         return verified
     raise ValueError('未核对到酒店详情及完整可见地址，请打开详情顶部后重试')
+
+
+def is_original_list(root, query):
+    if len(root) != 1 or root[0].get('package') != APP:
+        return False
+    try:
+        page, _ = hotel_list_view(root)
+    except ValueError:
+        return False
+    if read_query(page, query['location']) != query:
+        raise ValueError('酒店搜索条件已变化，请在模拟器恢复原搜索条件')
+    return True
+
+
+def return_to_hotel_list(device, stop, query, previous):
+    frame = read_frame(device, stop, check_windows=True)
+    xml, _, root, _ = frame
+    if is_original_list(root, query):
+        return frame
+    if len(root) != 1 or root[0].get('package') != APP:
+        raise ValueError('请关掉浮层并回到原酒店搜索列表')
+    visible_hash = hashlib.sha256(xml.encode('utf-8')).hexdigest()
+    if visible_hash != previous['pages'][-1]['raw_hash']:
+        detail = parse_hotel_snapshot(xml, previous['name'])
+        if not detail.get('address_text') or detail['address_text'] != previous['address_text']:
+            raise ValueError('未确认仍是刚采过的酒店，请回到原搜索列表')
+    device.ensure_foreground()
+    if stop.is_set():
+        raise InterruptedError('已停止返回酒店列表')
+    device.run('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    for attempt in range(DETAIL_READS):
+        try:
+            frame = read_frame(device, stop, check_windows=True)
+        except AndroidReadinessError as exc:
+            if exc.state != 'focus_unknown':
+                raise
+        else:
+            if is_original_list(frame[2], query):
+                return frame
+        if attempt + 1 < DETAIL_READS and stop.wait(0.45):
+            raise InterruptedError('已停止返回酒店列表')
+    raise ValueError('未确认已返回原酒店搜索列表，请在模拟器恢复后继续')
