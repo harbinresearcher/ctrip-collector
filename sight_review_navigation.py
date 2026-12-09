@@ -11,7 +11,11 @@ from sight_snapshot import APP, parse_sight_snapshot
 HOME_GUIDE = 'ctrip.android.view:id/home_grid_guide_widget'
 DETAIL_TITLE = 'gs_spotdetail_view_name'
 DETAIL_MAP = 'gs_spotdetail_view_map_button'
-MANUAL_PROMPTS = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}
+MANUAL_PROMPTS = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录',
+                  '访问过于频繁', '请求过于频繁', '访问受限'}
+RESTRICTION_NOTICE = re.compile(r'^(?:访问过于频繁|请求过于频繁|访问受限)[，,。！!：:]')
+
+
 class SearchMissError(RuntimeError):
     # 在搜索结果里找不到「名称+地址」都匹配的景点：这是「定位不到对象」，不是「页面认不出」。
     pass
@@ -44,6 +48,18 @@ def app_nodes(root):
     return [node for node in root.iter('node') if node.get('package') == APP]
 
 
+def manual_prompt_visible(root):
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node.get('visible-to-user') == 'false':
+            continue
+        if node.get('package') == APP and (text(node) in MANUAL_PROMPTS or RESTRICTION_NOTICE.match(text(node))):
+            return True
+        pending.extend(node)
+    return False
+
+
 def visible_in(node, container, *, read_only=False):
     left, top, right, bottom = bounds(container)
     x1, y1, x2, y2 = bounds(node)
@@ -67,8 +83,8 @@ def read_screen(device, stop):
         root = ET.fromstring(device.snapshot())
     except ET.ParseError as exc:
         raise RuntimeError('无法读取携程页面，请等待页面加载后重试。') from exc
-    if any(text(node) in MANUAL_PROMPTS for node in app_nodes(root)):
-        raise ValueError('携程要求登录或验证，请在处理后重新打开采集页面。')
+    if manual_prompt_visible(root):
+        raise ValueError('携程显示登录或验证提示或限制访问，请在处理后重新打开采集页面。')
     return root
 
 
@@ -164,7 +180,8 @@ def compact_address(value):
     return ''.join(value.split())
 
 
-def matching_sight_result(root, name, address, *, require_full_search_address=False, district=None):
+def matching_sight_result(root, name, address, *, require_full_search_address=False, district=None,
+                          require_exact_name=False):
     editor = search_editor(root)
     if editor is None or not same_name(text(editor), name):
         return None
@@ -180,12 +197,18 @@ def matching_sight_result(root, name, address, *, require_full_search_address=Fa
                       and visible_in(n, row)]
 
             def is_title(node):
-                # 1.1.2 有的结果行把「标题 + 评分 + 地址」塞进同一个节点
-                #       （实测：「吉林省长白山如来寺   1.9 | 吉林-抚松-302省道」），
-                #       这时标题按「head 以名称开头」认，不能要求整段相等。
                 value = text(node)
                 if same_name(value, name):
                     return True
+                if require_exact_name:
+                    head, bar, _ = value.partition('|')
+                    if bar:
+                        head = re.sub(r'\s+(?:10(?:\.0)?|[0-9](?:\.[0-9])?)\s*$', '', head)
+                    candidate = re.sub(r'\s*可订(?:今日|明日)$', '', head.strip())
+                    return same_name(candidate, name)
+                # 1.1.2 有的结果行把「标题 + 评分 + 地址」塞进同一个节点
+                #       （实测：「吉林省长白山如来寺   1.9 | 吉林-抚松-302省道」），
+                #       这时标题按「head 以名称开头」认，不能要求整段相等。
                 # 1.1.3 标题后可能跟「可订今日 / 可订明日」这类标记（随日期变化），
                 #       不能只认「可订明日」：实测今天的搜索结果写的是「可订今日」。
                 if re.sub(r'可订.*$', '', normalize_name(value)) == normalize_name(name):
@@ -429,19 +452,39 @@ def blank_app_page(root):
             and not any(text(node) or node.get('content-desc', '').strip() for node in root.iter('node')))
 
 
-def search_result_or_lost(root, name, address, *, require_full_search_address=False, district=None):
+def search_result_or_lost(root, name, address, *, require_full_search_address=False, district=None,
+                          require_exact_name=False):
     # /* ===== 步骤1.4：等搜索结果时的判定；数据源：当前屏幕；操作：1) 命中就返回 2) 丢了搜索页就抛 SearchLostError ===== */
     # 1.4.1 只有「确实停在搜索结果页、搜索框里还是这个查询词」时，等不到匹配行才算
     #       search_not_found；设备掉线/被别的页面顶掉不能冒充「搜索里没有这个对象」。
     match = matching_sight_result(root, name, address,
                                   require_full_search_address=require_full_search_address,
-                                  district=district)
+                                  district=district, require_exact_name=require_exact_name)
     if match is not None:
         return match
     editor = search_editor(root)
     if editor is None or compact_address(text(editor) or '') != compact_address(name):
         raise SearchLostError('搜索页已丢失（搜索框不在了或查询词不符）')
     return None
+
+
+def tap_sight_search_result(device, stop, entry, name, address, *, require_full_search_address=False, district=None,
+                           require_exact_name=False):
+    if entry is not None:
+        tap(device, entry, stop)
+        wait_for(device, stop, search_editor, '未打开携程搜索框，请回到首页重试。')
+    device.ensure_foreground()
+    cancellation_check(stop)
+    device.enter_text(name)
+    candidate = wait_for(
+        device, stop,
+        lambda root: search_result_or_lost(root, name, address,
+                                           require_full_search_address=require_full_search_address,
+                                           district=district, require_exact_name=require_exact_name),
+        '搜索未找到同时匹配名称和地址的景点，请手动打开目标景点。',
+        reads=SEARCH_READS, error=SearchMissError,
+    )
+    tap(device, candidate, stop)
 
 
 def open_sight_reviews(device, name, address, stop, *, allow_search=False, require_address_search=False,
@@ -466,21 +509,8 @@ def open_sight_reviews(device, name, address, stop, *, allow_search=False, requi
     if not isinstance(address, str) or not (address := compact_address(address)):
         raise ValueError('目录缺少景点地址，请手动打开目标景点点评。')
 
-    if entry is not None:
-        tap(device, entry, stop)
-        wait_for(device, stop, search_editor, '未打开携程搜索框，请回到首页重试。')
-    device.ensure_foreground()
-    cancellation_check(stop)
-    device.enter_text(name)
-    candidate = wait_for(
-        device, stop,
-        lambda root: search_result_or_lost(root, name, address,
-                                           require_full_search_address=require_full_search_address,
-                                           district=district),
-        '搜索未找到同时匹配名称和地址的景点，请手动打开目标点评。',
-        reads=SEARCH_READS, error=SearchMissError,
-    )
-    tap(device, candidate, stop)
+    tap_sight_search_result(device, stop, entry, name, address,
+                           require_full_search_address=require_full_search_address, district=district)
 
     def locate_arrival(root):
         arrival = detail_or_reviews(root, name, address,

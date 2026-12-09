@@ -8,7 +8,7 @@ from hotel_browser import collect_hotel
 from hotel_public_batch import collect_public_hotels
 from runner import Adb
 from sight_snapshot import capture_sight_snapshot
-from sight_booking_scan import MAX_SCREENS as SIGHT_BOOKING_MAX_SCREENS, capture_sight_booking
+from sight_booking_scan import MAX_SCREENS as SIGHT_BOOKING_MAX_SCREENS, capture_sight_booking, open_sight_booking
 from sight_guide import capture_sight_guide
 from sight_ai import capture_sight_ai
 from sight_photo_gallery import capture_sight_photo_gallery
@@ -29,7 +29,7 @@ from region_seeds import discover_regions
 from multi_discovery import discover_many, resume_details
 from discovery import discover_objects
 from shopping_discovery import discover_shopping
-from workbench_app_jobs import prepare_app_job, resolve_app_job_object
+from workbench_app_jobs import prepare_app_job, resolve_app_job_object, sight_navigation_address
 from app_sight_queue_jobs import prepare_sight_queue_job
 from app_sight_queue_gallery_jobs import prepare_sight_queue_gallery_job
 from workbench_media_jobs import prepare_media_job
@@ -366,6 +366,7 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
     if type(limit) is not int or not 1 <= limit <= 100000:
         raise ValueError('目标条数须为1至100000的整数')
     urls, name = [], request.get('name', '')
+    booking_catalog = None
     refresh = request.get('refresh', False)
     if mode == 'reviews' and type(refresh) is not bool:
         raise ValueError('重新读取选项无效')
@@ -378,6 +379,11 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
         if mode == 'hotel_public' and any(not u.startswith('https://hotels.ctrip.com/') for u in urls):
             raise ValueError('酒店公开样本仅支持酒店链接')
     elif mode in sight_modes:
+        if mode == 'sight_booking' and (evidence := resolve_app_job_object(request, output, expected_kind='sight')):
+            name = evidence['name']
+            address = sight_navigation_address(output, evidence, purpose='自动打开景点预订栏')
+            booking_catalog = {'object_ref': evidence['object_ref'], 'address': address,
+                               'file': f"{evidence['object_ref']}-object.json"}
         if not isinstance(name, str) or not name.strip() or not adb_path:
             raise ValueError('手机采集需要景点名称和ADB路径')
         name = name.strip()
@@ -486,7 +492,15 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                 if mode == 'sight_policy':
                     result = capture_policy(device, output, name, stop, max_pages=pages)
                 elif mode == 'sight_booking':
-                    result = capture_sight_booking(device, output, name, stop, max_pages=pages, emit=emit)
+                    catalog = None
+                    if booking_catalog is not None:
+                        emit('正在核对本地景点名称和地址')
+                        try:
+                            navigation = open_sight_booking(device, name, booking_catalog['address'], stop)
+                        except InterruptedError:
+                            return {'reason': 'cancelled', 'complete': False}
+                        catalog = dict(booking_catalog, navigation=navigation)
+                    result = capture_sight_booking(device, output, name, stop, max_pages=pages, emit=emit, catalog=catalog)
                 elif mode == 'sight_guide':
                     result = capture_sight_guide(device, output, name)
                 elif mode == 'sight_native_media':

@@ -131,3 +131,13 @@ class SightBookingScanTests(unittest.TestCase):
             self.assertEqual(len(report['screens']), 1)
             self.assertEqual(len(gestures), 1)
             self.assertFalse(report['complete'])
+
+    def test_restriction_notice_stops_scanning_and_keeps_confirmed_screen(self):
+        root = ET.fromstring(FIRST)
+        ET.SubElement(root[0], 'node', package='ctrip.android.view', text='请求过于频繁，请稍后再试',
+                      **{'visible-to-user': 'true'})
+        with TemporaryDirectory() as folder:
+            report, gestures = self.run_scan(folder, [FIRST, ET.tostring(root, encoding='unicode')], pages=3)
+            self.assertEqual(report['reason'], 'requires_manual_action')
+            self.assertEqual(len(report['screens']), 1)
+            self.assertEqual(len(gestures), 1)

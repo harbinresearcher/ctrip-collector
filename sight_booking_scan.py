@@ -14,7 +14,10 @@ from xml.etree import ElementTree as ET
 
 from core import bounds
 from hotel_quote_export import MAX_REPORT_BYTES, csv_cell
-from sight_review_navigation import MANUAL_PROMPTS
+from sight_review_navigation import (
+    HOME_GUIDE, app_nodes, compact_address, detail_loading, home_search, manual_prompt_visible, read_screen,
+    search_editor, tap_sight_search_result, wait_for,
+)
 from sight_snapshot import APP, MODERN_TABS, bounded_labels, inside_detail, modern_tour_cards, parse_sight_snapshot, ticket_cards
 from workbench_result_files import open_output_file
 
@@ -28,11 +31,10 @@ TOUR_FILTERS = 'ta_qucik_filter'
 MAP_MARKER = 'gs_spotdetail_view_map_button'
 ITEM_KINDS = ('admission_display', 'ticket', 'tour')
 COLUMNS = ('sight_name', 'sight_address', 'source_report', 'screen', 'captured_at', 'ui_sha256',
-           'visible_filters', 'confirmed_filters', 'tour_filters', 'item_kind', 'title', 'category',
+           'visible_filters', 'confirmed_filters', 'tour_filters', 'catalog_object_ref', 'item_kind', 'title', 'category',
            'display_price', 'booking_conditions', 'badges', 'sold_label')
 PRODUCT_COLUMNS = COLUMNS[COLUMNS.index('item_kind'):]
 SCROLL_CLASSES = {'android.widget.HorizontalScrollView', 'android.widget.ScrollView'}
-BOOKING_PROMPTS = MANUAL_PROMPTS | {'访问过于频繁', '请求过于频繁', '访问受限'}
 
 
 class ManualBookingAction(ValueError):
@@ -113,7 +115,7 @@ def booking_screen(xml, name):
                 parent.remove(child)
                 pruned = True
     nodes = [node for node in window.iter('node') if node.get('package') == APP]
-    if any(node.get('text', '').strip() in BOOKING_PROMPTS for node in nodes):
+    if manual_prompt_visible(window):
         raise ManualBookingAction('携程显示登录或验证提示或限制访问')
     report = parse_sight_snapshot(ET.tostring(root, encoding='unicode') if pruned else xml, name)
     if report.get('layout') != 'booking_review_nearby':
@@ -167,7 +169,35 @@ def booking_screen(xml, name):
     return context, items, digest, gesture, tours_filters
 
 
-def capture_sight_booking(device, output, name, stop, *, max_pages, emit):
+def open_sight_booking(device, name, address, stop):
+    expected = compact_address(address)
+
+    def confirmed_booking(root):
+        try:
+            context, *_ = booking_screen(ET.tostring(root, encoding='unicode'), name)
+        except ManualBookingAction:
+            raise
+        except ValueError:
+            return None
+        if compact_address(context['address']) != expected:
+            raise ValueError('App 景点地址与本地快照不符，请核对目标景点')
+        return root
+
+    start = read_screen(device, stop)
+    if confirmed_booking(start) is not None:
+        return 'already_open'
+    entry = home_search(start)
+    if entry is None and search_editor(start) is None:
+        if not any(node.get('resource-id') == HOME_GUIDE for node in app_nodes(start)):
+            raise ValueError('请打开携程首页，或让目标景点名称和地址在预订页上可见')
+        entry = wait_for(device, stop, home_search, '携程首页搜索框未加载，请稍后重试')
+    tap_sight_search_result(device, stop, entry, name, expected, require_full_search_address=True,
+                           require_exact_name=True)
+    wait_for(device, stop, confirmed_booking, '未核对到目标景点的预订栏，请在 App 打开后重试', loading=detail_loading)
+    return 'opened_from_search'
+
+
+def capture_sight_booking(device, output, name, stop, *, max_pages, emit, catalog=None):
     if type(max_pages) is not int or not 1 <= max_pages <= MAX_SCREENS:
         raise ValueError('景点预订页读取屏数须为 1 至 20')
     output = Path(output).resolve()
@@ -200,6 +230,11 @@ def capture_sight_booking(device, output, name, stop, *, max_pages, emit):
                 reason = 'cancelled'
                 break
             context, items, digest, gesture, tour_filters = booking_screen(xml, name)
+            if catalog is not None and compact_address(context['address']) != compact_address(catalog['address']):
+                if report is None:
+                    raise ValueError('App 景点地址与本地快照不符，请核对目标景点')
+                reason = 'context_changed'
+                break
         except ManualBookingAction:
             if report is None:
                 raise
@@ -219,6 +254,9 @@ def capture_sight_booking(device, output, name, stop, *, max_pages, emit):
             report = {'source_method': SOURCE, 'source': 'ctrip_android_ui', 'name': name,
                       'captured_at': timestamp, 'context': context, 'screens': [], 'complete': False,
                       'report_file': str(path), 'max_pages': max_pages}
+            if catalog is not None:
+                report.update(catalog_object_ref=catalog['object_ref'], catalog_evidence=catalog['file'],
+                              sight_navigation=catalog['navigation'])
         if context != report['context'] or (known_tour_filters and tour_filters and tour_filters != known_tour_filters):
             reason = 'context_changed'
             break
@@ -306,7 +344,8 @@ def open_sight_booking_csv(output, filename):
                     or not isinstance(screen.get('captured_at'), str) or not isinstance(screen.get('items'), list)):
                 raise ValueError('景点预订报告的逐屏证据无效')
             evidence = (name, context['address'], filename, index, screen['captured_at'], screen['raw_hash'],
-                        context.get('visible_filters'), context.get('confirmed_filters'), screen.get('tour_filters'))
+                        context.get('visible_filters'), context.get('confirmed_filters'), screen.get('tour_filters'),
+                        report.get('catalog_object_ref'))
             for item in screen['items']:
                 if not isinstance(item, dict) or item.get('item_kind') not in ITEM_KINDS or not item.get('title'):
                     raise ValueError('景点预订报告的票品内容无效')

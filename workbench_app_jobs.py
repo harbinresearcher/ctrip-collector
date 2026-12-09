@@ -32,12 +32,12 @@ def resolve_app_job_object(request, output, *, expected_kind=None):
     return evidence
 
 
-def sight_navigation_address(folder, evidence):
+def sight_navigation_address(folder, evidence, *, purpose='自动打开点评'):
     path = folder / f"{evidence['object_ref']}-object.json"
     try:
         data = read_evidence(path)
     except (OSError, ValueError) as exc:
-        raise ValueError('自动打开点评需要带地址的景点详情快照。请先读取该景点的网页详情。') from exc
+        raise ValueError(f'{purpose}需要带地址的景点详情快照。请先读取该景点的网页详情。') from exc
     if (data.get('kind') != 'sight' or positive_identity(data.get('resource_id')) != evidence['object_id']
             or data.get('name') != evidence['name']):
         raise ValueError('景点详情快照与所选对象不一致，请重新读取详情。')
@@ -51,7 +51,7 @@ def sight_navigation_address(folder, evidence):
         raise ValueError('本地快照缺少可核对的唯一景点地址，请更新详情快照。')
     address = addresses.pop()
     if not 5 <= len(address) <= 160 or any(not char.isprintable() for char in address):
-        raise ValueError('本地景点地址格式无法用于自动打开点评。')
+        raise ValueError(f'本地景点地址格式无法用于{purpose}。')
     return address
 
 

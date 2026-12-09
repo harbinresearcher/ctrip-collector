@@ -718,6 +718,7 @@ function sightQueueRequest(){
 let objectMatches=new Map(),selectedObject=null,manualObjectDraft=null,objectRequest=0,objectSearchTimer;
 function objectPickerKind(){
   if(sightQueueMode())return sightQueueResume.value||sightGapActive()?'':'sight';
+  if($('mode').value==='sight_booking')return 'sight';
   if($('mode').value==='app_reviews')return $('appKind').value;
   if($('mode').value==='restaurant_review_gallery')return 'restaurant';
   return '';
@@ -745,6 +746,11 @@ function showSightNavigationOption(){
   const available=$('mode').value==='app_reviews'&&selectedObject?.object.kind==='sight';
   $('autoSightWrap').hidden=$('autoSight').disabled=!available;
   $('autoSight').checked=false;
+  if($('mode').value==='sight_booking'){
+    $('phoneHint').textContent=selectedObject
+      ?'让模拟器停在携程首页或目标景点预订页。工作台会用本地快照的完整地址核对景点。'
+      :'在模拟器打开景点详情的预订栏，让名称、地址和预订筛选在同一屏可见。';
+  }
 }
 function selectedObjectRef(){
   if(selectedObject?.mode!==$('mode').value||selectedObject.object.kind!==objectPickerKind()){
@@ -807,7 +813,7 @@ objectOption.addEventListener('change',()=>{
   $('resourceId').value=object.object_id;
   $('name').readOnly=$('resourceId').readOnly=true;
   $('resourceIdHint').textContent='此编号随本地对象填入。';
-  const evidence=objectEvidenceText(object);
+  const evidence=$('mode').value==='sight_booking'?'已选本地景点 '+object.object_ref:objectEvidenceText(object);
   $('objectEvidence').textContent=evidence;
   $('objectEvidence').hidden=!evidence;
   $('clearObjectSelection').hidden=false;
@@ -1068,7 +1074,7 @@ $('task').onsubmit=async event=>{
       restaurant_max_pages:mode==='app_restaurant_list'?Number($('restaurantPages').value):1,
       ...(mode==='app_restaurant_detail'?{scan_recommended_dishes:$('scanRecommendedDishes').checked}:{}),
       shopping_max_pages:mode==='app_shopping_list'?Number($('shoppingPages').value):1,
-      kind:mode==='auto_discovery'?$('discoveryKind').value:mode==='restaurant_review_gallery'?'restaurant':kind,
+      kind:mode==='auto_discovery'?$('discoveryKind').value:mode==='sight_booking'?'sight':mode==='restaurant_review_gallery'?'restaurant':kind,
       max_swipes:Number($('swipes').value),max_regions:Number($('regions').value),max_objects:Number($('objects').value),
       discovery_pages:Number($('discoveryPages').value),
       collect_discovered:mode==='resume_discovery'?$('resumeCollect').checked:$('collectDiscovered').checked,
@@ -1566,6 +1572,10 @@ function renderSightBooking(box,result){
   filters.textContent='可见筛选 · '+result.context.visible_filters.join(' · ');
   const filename=String(result.report_file||'').split(/[\\/]/).at(-1);
   section.append(heading,address,filters,progress);
+  if(result.catalog_object_ref){
+    const origin=document.createElement('p');origin.className='hint';
+    origin.textContent='已核对 App 地址 · 本地目录 '+result.catalog_object_ref;section.append(origin);
+  }
   if(/^sight-booking-[a-f0-9]{32}\.json$/.test(filename))section.append(sightBookingLink(filename));
   const list=document.createElement('ul');list.className='graph-list';
   for(const item of items.slice(0,12)){
