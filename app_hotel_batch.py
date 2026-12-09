@@ -40,7 +40,8 @@ def batch_path(output, batch_id):
 
 def load_batch(output, batch_id):
     try:
-        with open_output_file(output, batch_path(output, batch_id)) as stream:
+        root = Path(output).resolve()
+        with open_output_file(root, batch_path(root, batch_id)) as stream:
             raw = stream.read(MAX_BATCH_BYTES + 1)
         if len(raw) > MAX_BATCH_BYTES:
             raise ValueError('酒店详情批次文件过大')

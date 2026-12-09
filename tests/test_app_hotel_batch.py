@@ -178,3 +178,18 @@ class AppHotelBatchTests(unittest.TestCase):
             with open_hotel_batch_csv(folder, filename) as stream:
                 recovered = list(csv.DictReader(io.StringIO(stream.read().decode('utf-8-sig'))))
             self.assertEqual(recovered, [row for row in rows if row['hotel_name'] == FIRST_NAME])
+
+    def test_batch_csv_resolves_the_output_directory_before_opening_the_manifest(self):
+        from app_hotel_batch import open_hotel_batch_csv
+
+        with TemporaryDirectory() as folder:
+            source = self.saved_list(folder)
+            result, _ = self.run_batch(folder, {'source_report': source, 'rows': [0]}, [LIST, FIRST])
+            filename = f"hotel-detail-batch-{result['batch_id']}.json"
+            output = Path(folder).resolve()
+            child = output / 'subdirectory'
+            child.mkdir()
+            with open_hotel_batch_csv(output, filename) as stream:
+                expected = stream.read()
+            with open_hotel_batch_csv(child / '..', filename) as stream:
+                self.assertEqual(stream.read(), expected)
