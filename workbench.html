@@ -235,6 +235,7 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <div class="pair"><div id="limitWrap"><label for="limit">目标点评条数</label><input id="limit" type="number" min="1" max="100000" value="500"></div><div id="pagesWrap" hidden><label for="pages" id="pagesLabel">政策屏数上限</label><input id="pages" type="number" min="1" max="50" value="10" disabled></div></div>
 <div id="nativeMediaCropsWrap" hidden><label for="nativeMediaCrops"><input id="nativeMediaCrops" type="checkbox" style="width:auto" aria-describedby="nativeMediaCropsHint" disabled>保存当前屏照片裁图</label><p id="nativeMediaCropsHint" class="hint">只保存画面上可核对的照片格区域。让照片加载完毕并保持页面不动。</p></div>
 <div id="searchPagesWrap" hidden><label for="searchPages">搜索建议读取屏数上限</label><input id="searchPages" type="number" min="1" max="20" value="1" required disabled><p class="hint">设为 1 只读当前屏。多屏读取时，请保持关键词和搜索建议列表打开。</p></div><div id="hotelPagesWrap" hidden><label id="hotelPagesLabel" for="hotelPages">房型读取屏数上限</label><input id="hotelPages" type="number" min="1" max="20" value="1" disabled><p class="hint">设为 1 只读当前屏；提高上限后，工作台会在当前页面向下滚动。</p></div>
+<div id="hotelListLaunchWrap" hidden class="graph-actions"><button id="clearHotelListLaunch" type="button">改为读取已打开的详情</button></div>
 <div id="restaurantPagesWrap" hidden><label for="restaurantPages">餐厅列表读取屏数上限</label><input id="restaurantPages" type="number" min="1" max="20" value="1" disabled><p class="hint">设为 1 只读当前屏。读取多屏时，保持城市和筛选条件一致。</p></div>
 <div id="restaurantDishesWrap" hidden>
 <label for="scanRecommendedDishes" style="display:flex;align-items:center;gap:9px"><input id="scanRecommendedDishes" type="checkbox" style="width:auto" aria-describedby="restaurantDishesHint" disabled>读取完整推荐菜清单</label>
@@ -304,6 +305,24 @@ logger.info('开始绑定操作名称');
 // 2.1 只更改按钮文案，不更改任务参数或提交方式。
 $('mode').addEventListener('change',()=>{const mode=$('mode').value,labels={screenshot_ocr:'识别文字 ↗',app_page_fields:'读取页面 ↗',public_poi_profile:'读取公开资料 ↗',auto_discovery:'开始发现 ↗',resume_discovery:'继续发现 ↗',related_discovery:'开始发现 ↗',related_sight:'开始发现 ↗',related_graph:'开始发现 ↗',media:'开始下载 ↗',video_media:'开始下载 ↗',capture_import:'开始导入 ↗',ai_replay:'开始重读 ↗',app_review_replay:'开始重读 ↗',sight_review_replay:'开始重读 ↗',coverage:'开始检查 ↗'};$('start').textContent=labels[mode]||'开始采集 ↗';$('linksHint').textContent=mode==='related_discovery'?'填写一条餐饮 POI 详情链接。结果是页面推荐，不代表周边全部对象。':['related_sight','related_graph'].includes(mode)?'填写一条景点详情链接。结果是页面推荐，候选身份尚未逐个核验。':'酒店完整点评可能需要在专用浏览器中登录。';if(mode==='public_poi_profile')$('linksHint').textContent='每行一条景点、餐饮或购物详情链接，最多 20 条。这一步读取公开资料和页面样本。';if(['related_discovery','related_sight','public_poi_profile'].includes(mode)){$('limit').disabled=true;$('limitWrap').hidden=true}});
 let hotelGalleryOptionsRequest=0;
+let hotelListLaunch=null;
+function showHotelListLaunch(){
+  const hotelMode=$('mode').value==='app_hotel';
+  if(!hotelMode||hotelListLaunch&&$('name').value.trim()!==hotelListLaunch.name)hotelListLaunch=null;
+  $('hotelListLaunchWrap').hidden=!hotelListLaunch;
+  if(hotelMode){
+    $('phoneHint').textContent=hotelListLaunch
+      ?'保持携程酒店搜索条件不变，让目标卡片完整显示。开始后会打开详情并读取房型。'
+      :'打开酒店详情顶部，保持酒店名称和首个房型可见。';
+  }
+}
+$('mode').addEventListener('change',showHotelListLaunch);
+$('name').addEventListener('input',showHotelListLaunch);
+$('clearHotelListLaunch').onclick=()=>{
+  hotelListLaunch=null;
+  showHotelListLaunch();
+  $('name').focus();
+};
 function showGalleryStart(){
   const gallery=$('mode').value==='app_gallery';
   const display=gallery&&$('galleryDisplayOnly').checked;
@@ -1044,6 +1063,7 @@ $('task').onsubmit=async event=>{
       ...(mode==='sight_gallery'?{sight_gallery_to_end:$('sightGalleryToEnd').checked}:{}),
       max_pages:Number($(mode==='restaurant_review_gallery'?'restaurantGalleryPages':'pages').value),
       hotel_max_pages:['app_hotel','app_hotel_list'].includes(mode)?Number($('hotelPages').value):1,
+      ...(mode==='app_hotel'&&hotelListLaunch?{hotel_list_target:{file:hotelListLaunch.file,row:hotelListLaunch.row}}:{}),
       ...(mode==='app_search_products'?{search_max_pages:$('searchPages').valueAsNumber}:{}),
       restaurant_max_pages:mode==='app_restaurant_list'?Number($('restaurantPages').value):1,
       ...(mode==='app_restaurant_detail'?{scan_recommended_dishes:$('scanRecommendedDishes').checked}:{}),
@@ -1576,20 +1596,28 @@ function renderHotelList(box,result){
   const skipped=result.screens.reduce((sum,screen)=>sum+screen.unrecognized_cards,0);
   line([result.screens.length+' 屏',result.hotels.length+' 条酒店展示',ads?ads+' 张广告卡未收录':'',skipped?skipped+' 张卡无法识别':'',reasons[result.reason]].filter(Boolean).join(' · '));
   const file=String(result.report_file||'').split(/[\\/]/).at(-1);
-  if(/^app-hotel-list-[a-f0-9]{32}\.json$/.test(file)){
+  const saved=/^app-hotel-list-[a-f0-9]{32}\.json$/.test(file);
+  if(saved){
     const actions=document.createElement('div');actions.className='graph-actions';
     actions.append(hotelListCsvLink(file));panel.append(actions);
   }
   const list=document.createElement('ul');list.className='graph-list';
-  for(const hotel of result.hotels){
+  for(const [index,hotel] of result.hotels.entries()){
     const row=document.createElement('li'),name=document.createElement('strong'),price=document.createElement('small'),rating=document.createElement('small'),location=document.createElement('small'),features=document.createElement('small'),button=document.createElement('button');
     name.textContent=hotel.name;
     price.textContent=[hotel.starting_price_display&&'App 显示 '+hotel.starting_price_display,hotel.comparison_price_display&&'并列显示 '+hotel.comparison_price_display,hotel.offer_label_display,hotel.discount_display].filter(Boolean).join(' · ');
     rating.textContent=[hotel.score_display&&'评分 '+hotel.score_display,hotel.review_grade_label,hotel.review_count_display,hotel.favorites_count_display].filter(Boolean).join(' · ');
     location.textContent=[hotel.distance_display,hotel.nearby_display].filter(Boolean).join(' · ');
     features.textContent=[hotel.tagline_display,...(hotel.amenity_labels||[]),hotel.ranking_display].filter(Boolean).join(' · ');
-    button.type='button';button.textContent='填入酒店详情';
-    button.onclick=()=>{$('mode').value='app_hotel';$('mode').dispatchEvent(new Event('change'));$('name').value=hotel.name;$('name').focus()};
+    const canOpen=saved&&query.stay_dates.length===2&&query.room_guest_label&&(hotel.distance_display||hotel.nearby_display);
+    button.type='button';button.textContent=canOpen?'从列表采集详情':'填入酒店详情';
+    button.onclick=()=>{
+      $('mode').value='app_hotel';$('mode').dispatchEvent(new Event('change'));
+      $('name').value=hotel.name;
+      hotelListLaunch=canOpen?{file,row:index,name:hotel.name}:null;
+      showHotelListLaunch();
+      $('start').focus();
+    };
     row.append(name);
     for(const node of [price,rating,location,features])if(node.textContent)row.append(node);
     row.append(button);list.append(row);
@@ -1745,6 +1773,8 @@ function renderAppHotel(box,result){
   const title=document.createElement('h3');title.textContent=result.name;panel.append(title);
   const rating=result.review_display;
   const line=text=>{if(text){const element=document.createElement('p');element.className='hint';element.textContent=text;panel.append(element)}};
+  if(result.list_navigation)line('已从 App 酒店列表打开并核对详情 · '+result.list_navigation.query.location);
+  if(result.list_navigation?.rooms_visible===false)line('已读取酒店资料，等待期间未显示房型。');
   line(rating&&[rating.score_text,rating.label,rating.count_text+'点评'].filter(Boolean).join(' · '));
   line(result.review_snippet_display&&'点评摘录：'+result.review_snippet_display);
   line([result.address_text,result.distance_display].filter(Boolean).join(' · '));
@@ -2440,7 +2470,14 @@ async function refresh(){
       : state.run_id?'已记录本次任务状态。':'尚未开始采集。';
     $('progress').textContent=state.messages.length?state.messages.join('\n'):description;
     $('runError').textContent=state.error||state.history_error||'';
-    lastResult=state.result;renderRelated(lastResult);
+    lastResult=state.result;
+    const listNavigation=lastResult?.list_navigation;
+    if(hotelListLaunch&&listNavigation?.source_report===hotelListLaunch.file
+       &&listNavigation.hotel_row===hotelListLaunch.row+1){
+      hotelListLaunch=null;
+      showHotelListLaunch();
+    }
+    renderRelated(lastResult);
     $('mobileCsv').hidden=!(lastResult&&lastResult.csv&&['hotel','sight','restaurant','shopping'].includes(lastResult.kind)&&['finished','cancelled','error'].includes(state.status));
     $('download').disabled=!lastResult;$('details').hidden=!lastResult;
     $('result').textContent=lastResult?JSON.stringify(lastResult,null,2):'';

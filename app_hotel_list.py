@@ -129,8 +129,12 @@ def card_features(children, content):
     return features
 
 
+def hotel_pressable(card):
+    return one(node for node in visible_nodes(card) if node.get('resource-id', '').startswith(PRESSABLE))
+
+
 def read_hotel(card):
-    content = one(node for node in visible_nodes(card) if node.get('resource-id', '').startswith(PRESSABLE))
+    content = hotel_pressable(card)
     if content is None:
         return None
     children = [node for node in content if node.get('package') == APP]
@@ -171,8 +175,7 @@ def read_hotel(card):
     return {key: value for key, value in fields.items() if value is not None}
 
 
-def parse_screen(xml):
-    root = ET.fromstring(xml)
+def hotel_list_view(root):
     page = one(node for window in root for node in app_nodes(window)
                if node.get('resource-id') == 'hotel_list_page_view_root')
     if page is None:
@@ -182,10 +185,22 @@ def parse_screen(xml):
                    and any(card.get('resource-id', '').startswith(CARD) for card in app_nodes(node)))
     if scroller is None:
         raise ValueError('当前酒店列表未显示可识别的酒店卡片')
-    cards = [node for node in app_nodes(scroller) if node.get('resource-id', '').startswith(CARD)]
+    return page, scroller
+
+
+def hotel_card_nodes(scroller):
+    return (node for node in app_nodes(scroller) if node.get('resource-id', '').startswith(CARD))
+
+
+def is_ad(card):
+    return any(text(node) == '广告' for node in app_nodes(card))
+
+
+def parse_screen(xml):
+    page, scroller = hotel_list_view(ET.fromstring(xml))
     hotels, advertised, unrecognized = [], 0, 0
-    for card in cards:
-        if any(text(node) == '广告' for node in app_nodes(card)):
+    for card in hotel_card_nodes(scroller):
+        if is_ad(card):
             advertised += 1
         elif hotel := read_hotel(card):
             hotels.append(hotel)

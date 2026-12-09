@@ -22,6 +22,10 @@ SALE_TERMS = 'htl_hoteldetail_roomList_SaleRoomList_item_cupjrz'
 ROOM_KEYS = ('title', 'bed_text', 'area_text', 'occupancy_text', 'floor_text')
 
 
+class HotelNameMismatch(ValueError):
+    pass
+
+
 def nodes(root, prefix=''):
     return [node for node in root.iter('node') if node.get('package') == APP
             and node.get('resource-id', '').startswith(prefix)]
@@ -249,10 +253,11 @@ def hotel_header(root, parents, expected_name):
             or address_parent.get('package') != APP
             or (address_parent is not header and parents.get(address_parent) is not header)):
         raise ValueError('未识别到酒店名称所在的资料卡，请回到酒店详情顶部')
-    title_node = next((node for node in nodes(header) if node.get('text', '').strip()), None)
+    title_node = next((node for node in nodes(header)
+                       if node.get('text', '').strip() and visible_child(node, header)), None)
     title = title_node.get('text').replace('\ufffc', '').strip() if title_node is not None else ''
     if not expected_name or title != expected_name:
-        raise ValueError('酒店名称与详情页抬头不一致')
+        raise HotelNameMismatch('酒店名称与详情页抬头不一致')
     return detail, header, title_node, title, address, review
 
 
@@ -280,7 +285,8 @@ def parse_hotel_snapshot(xml, expected_name):
             report['review_display']['label'] = label
     if quote := one(text for text in score_labels if re.fullmatch(r'“[^”]+”', text)):
         report['review_snippet_display'] = quote
-    address_labels = texts(address)
+    address_labels = (texts(child for child in address if visible_child(child, address))
+                      if visible_child(address, detail) else [])
     if distance := one(text for text in address_labels
                        if re.fullmatch(r'距.+?\d+(?:\.\d+)?\s*(?:公里|千米|米)', text)):
         report['distance_display'] = distance
@@ -372,7 +378,8 @@ def filter_selection(report):
     return frozenset(row['label'] for row in report['room_filter_options'] if row['selected'])
 
 
-def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lambda _: None):
+def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lambda _: None,
+                           first_frame=None, list_navigation=None):
     logger.info('开始保存手机酒店详情')
     if type(max_pages) is not int or not 1 <= max_pages <= 20:
         raise ValueError('房型采集屏数须为1至20')
@@ -397,14 +404,17 @@ def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lamb
             reason = 'cancelled'
             break
         try:
-            device.ensure_foreground()
-            timestamp = datetime.now(timezone(timedelta(hours=8))).isoformat()
-            xml = device.snapshot()
-            device.ensure_foreground()
-            if stop.is_set():
-                reason = 'cancelled'
-                break
-            current = parse_hotel_snapshot(xml, name)
+            if index == 0 and first_frame is not None:
+                xml, timestamp, current = first_frame
+            else:
+                device.ensure_foreground()
+                timestamp = datetime.now(timezone(timedelta(hours=8))).isoformat()
+                xml = device.snapshot()
+                device.ensure_foreground()
+                if stop.is_set():
+                    reason = 'cancelled'
+                    break
+                current = parse_hotel_snapshot(xml, name)
         except (ValueError, ET.ParseError) as exc:
             if report is None:
                 raise
@@ -435,6 +445,8 @@ def capture_hotel_snapshot(device, output, name, stop, *, max_pages=1, emit=lamb
         if report is None:
             report = current
             report.update(captured_at=timestamp, report_file=str(path.resolve()), pages=[], room_cards=[])
+            if list_navigation is not None:
+                report['list_navigation'] = list_navigation
         new_count, changed = 0, False
         for room in current_rooms:
             key = tuple(room.get(field) for field in ROOM_KEYS)

@@ -318,9 +318,12 @@ class RunnerTests(unittest.TestCase):
         adb = Adb('adb', 'test', ui_backend='uiautomator2')
         with patch('uiautomator2.connect', return_value=device) as connect:
             first = adb.snapshot()
-            adb.snapshot()
+            with_bounds = adb.snapshot(include_window_bounds=True)
             self.assertNotIn('private', first)
             self.assertIn('[0,0][100,200]', first)
+            self.assertIn('<window-overlay bounds="[0,0][100,10]"', with_bounds)
+            self.assertNotIn('private', with_bounds)
+            self.assertNotIn('com.android.systemui', with_bounds)
             connect.assert_called_once_with('test')
             adb.close()
             device.stop_uiautomator.assert_called_once()

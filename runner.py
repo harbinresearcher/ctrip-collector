@@ -133,7 +133,7 @@ class Adb:
         logger.info('设备检查完成')
         return self.serial
 
-    def snapshot(self):
+    def snapshot(self, *, include_window_bounds=False):
         # /* ============================================================
         # 步骤2：读取新页面证据
         # 数据源：UIAutomator；操作：1) 每次使用唯一文件 2) 仅成功后读取
@@ -172,6 +172,11 @@ class Adb:
             windows.sort(key=lambda n: (bounds(n)[2] - bounds(n)[0]) * (bounds(n)[3] - bounds(n)[1]), reverse=True)
             filtered = ET.Element('hierarchy')
             filtered.extend(windows)
+            if include_window_bounds:
+                for overlay in parsed:
+                    if (overlay not in windows and overlay.get('visible-to-user') != 'false'
+                            and (area := overlay.get('bounds'))):
+                        ET.SubElement(filtered, 'window-overlay', bounds=area)
             logger.info('快速页面读取完成')
             return ET.tostring(filtered, encoding='unicode')
         # 2.0.1 真机会偶发 'null root node returned by UiTestAutomationBridge'（屏幕刚亮起、

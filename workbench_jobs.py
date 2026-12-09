@@ -18,6 +18,7 @@ from app_city_discovery import capture_city_recommendations
 from app_search_products import capture_search_products
 from app_hotel_snapshot import capture_hotel_snapshot
 from app_hotel_list import capture_hotel_list
+from app_hotel_list_navigation import open_hotel_from_list, prepare_hotel_list_target
 from app_page_fields import MAX_FIELD_SCREENS, collect_page_fields, validate_labels
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from ai_replay import replay_ai_summaries
@@ -154,6 +155,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
         if type(scan_dishes) is not bool:
             raise ValueError('继续读取推荐菜的选项必须是布尔值')
         name, folder = name.strip(), Path(output).resolve()
+        hotel_target = (prepare_hotel_list_target(folder, request['hotel_list_target'], name)
+                        if mode == 'app_hotel' and 'hotel_list_target' in request else None)
 
         def snapshot_job(stop, emit):
             logger.info('开始工作台手机资料读取')
@@ -176,7 +179,13 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                     elif mode == 'app_hotel_list':
                         result = capture_hotel_list(device, folder, name, stop, max_pages=max_pages, emit=emit)
                     elif mode == 'app_hotel':
-                        result = capture_hotel_snapshot(device, folder, name, stop, max_pages=max_pages, emit=emit)
+                        if hotel_target is not None:
+                            emit('正在核对列表卡片并打开酒店详情')
+                            first_frame, evidence = open_hotel_from_list(device, stop, hotel_target, name)
+                            result = capture_hotel_snapshot(device, folder, name, stop, max_pages=max_pages, emit=emit,
+                                                            first_frame=first_frame, list_navigation=evidence)
+                        else:
+                            result = capture_hotel_snapshot(device, folder, name, stop, max_pages=max_pages, emit=emit)
                     elif mode == 'app_restaurant_list':
                         from app_restaurant_list import capture_restaurant_list
                         result = capture_restaurant_list(device, folder, name, stop, max_pages=max_pages)

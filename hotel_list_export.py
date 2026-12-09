@@ -69,7 +69,7 @@ def list_cell(value):
     return csv_cell(value)
 
 
-def open_hotel_list_csv(output, name):
+def read_hotel_list_report(output, name):
     if not isinstance(name, str) or not REPORT_NAME.fullmatch(name):
         raise ValueError('酒店搜索结果报告文件名无效')
     with open_output_file(output, Path(output).resolve() / name) as source:
@@ -82,6 +82,11 @@ def open_hotel_list_csv(output, name):
         raise ValueError('酒店搜索结果报告无效') from exc
     if not isinstance(report, dict) or report.get('source_method') != SOURCE:
         raise ValueError('酒店搜索结果报告来源无效')
+    return report
+
+
+def open_hotel_list_csv(output, name):
+    report = read_hotel_list_report(output, name)
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     wrapper = io.TextIOWrapper(stream, encoding='utf-8-sig', newline='')
     try:
