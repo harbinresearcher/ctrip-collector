@@ -8,6 +8,9 @@ from contextlib import closing
 from datetime import datetime
 from app_hotel_batch import BATCH_FILE, batch_summary, validate_batch
 from sight_booking_scan import REPORT_FILE as SIGHT_BOOKING_FILE, SOURCE as SIGHT_BOOKING_SOURCE
+from sight_booking_batch import BATCH_FILE as SIGHT_BOOKING_BATCH_FILE
+from sight_booking_batch import batch_summary as booking_batch_summary, validate_batch as validate_booking_batch
+from workbench_result_files import local_file
 
 logger = logging.getLogger(__name__)
 AI_FILE = re.compile(r'hotel-(\d{1,20})-\d{8}T\d{12}Z\.json')
@@ -26,11 +29,6 @@ DISH_SCAN_REASONS = frozenset({'expected_count_reached', 'missing_carousel', 'no
 DISH_SCAN_METHODS = frozenset({'menu', 'carousel'})
 SEARCH_PRODUCT_STOPS = frozenset({'running', 'page_budget_reached', 'repeated_screen', 'unscrollable',
                                   'cancelled', 'partial_read_error'})
-
-
-def local_file(path):
-    return (not path.is_symlink() and not path.is_junction() and path.is_file()
-            and path.resolve().parent == path.parent)
 
 
 def list_field(record, field):
@@ -186,6 +184,9 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         screens = list_field(record, 'screens')
         return {'name': record.get('name', ''), 'address': context['address'], 'captured_at': record.get('captured_at'),
                 'screen_count': len(screens), 'observation_count': sum(len(list_field(screen, 'items')) for screen in screens)}
+    if source == 'sight_booking_batches':
+        validate_booking_batch(record, SIGHT_BOOKING_BATCH_FILE.fullmatch(path.name)[1])
+        return booking_batch_summary(path.parent, record)
     if source in {'restaurant_lists', 'shopping_lists'}:
         kind, field = ('restaurant', 'restaurants') if source == 'restaurant_lists' else ('shopping', 'shops')
         if (record.get('source_method'), record.get('source'), record.get('kind')) != (
@@ -324,6 +325,7 @@ def inspect_android_coverage(folder):
               'gallery_runs': (folder, re.compile(r'gallery-run-[a-f0-9]{32}\.json')),
               'sight_details': (folder, re.compile(r'sight-detail-[a-f0-9]{32}\.json')),
               'sight_booking_runs': (folder, SIGHT_BOOKING_FILE),
+              'sight_booking_batches': (folder, SIGHT_BOOKING_BATCH_FILE),
               'sight_policies': (folder, re.compile(r'sight-policy-[a-f0-9]{32}\.json')),
               'sight_ai_summaries': (folder, re.compile(r'sight-ai-[a-f0-9]{32}\.json')),
               'sight_guides': (folder, re.compile(r'sight-guide-[a-f0-9]{32}\.json')),

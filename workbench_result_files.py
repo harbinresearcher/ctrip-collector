@@ -17,6 +17,11 @@ MAX_NATIVE_MEDIA_REPORT_BYTES = 1024 * 1024
 MAX_NATIVE_MEDIA_ARCHIVE_BYTES = 128 * 1024 * 1024
 
 
+def local_file(path):
+    return (not path.is_symlink() and not path.is_junction() and path.is_file()
+            and path.resolve().parent == path.parent)
+
+
 def open_task_csv(output, snapshot, *, sample=False):
     # /* ===== 步骤1：核验当前任务；数据源：管理器状态快照；操作：1) 限定终态 2) 校验手机导出报告 ===== */
     logger.info('开始核验手机评论导出')

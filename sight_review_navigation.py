@@ -21,6 +21,10 @@ class SearchMissError(RuntimeError):
     pass
 
 
+class SightManualAction(ValueError):
+    """The current App page requires the operator to act."""
+
+
 class SearchLostError(RuntimeError):
     # 等待结果的过程中离开了搜索页（设备掉线、页面被顶掉）：这不是「搜索里没有」，不能记成 search_not_found。
     pass
@@ -84,7 +88,7 @@ def read_screen(device, stop):
     except ET.ParseError as exc:
         raise RuntimeError('无法读取携程页面，请等待页面加载后重试。') from exc
     if manual_prompt_visible(root):
-        raise ValueError('携程显示登录或验证提示或限制访问，请在处理后重新打开采集页面。')
+        raise SightManualAction('携程显示登录或验证提示或限制访问，请在处理后重新打开采集页面。')
     return root
 
 

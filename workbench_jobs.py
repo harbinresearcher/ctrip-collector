@@ -9,6 +9,7 @@ from hotel_public_batch import collect_public_hotels
 from runner import Adb
 from sight_snapshot import capture_sight_snapshot
 from sight_booking_scan import MAX_SCREENS as SIGHT_BOOKING_MAX_SCREENS, capture_sight_booking, open_sight_booking
+from sight_booking_batch import prepare_sight_booking_batch
 from sight_guide import capture_sight_guide
 from sight_ai import capture_sight_ai
 from sight_photo_gallery import capture_sight_photo_gallery
@@ -50,6 +51,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
     mode = request.get('mode')
     if mode == 'app_hotel_batch':
         return prepare_hotel_batch_job(request, output, adb_path, adb_serial=adb_serial)
+    if mode == 'sight_booking_batch':
+        return prepare_sight_booking_batch(request, output, adb_path, adb_serial=adb_serial)
     if mode == 'sight_gallery_recover':
         if request.keys() != {'mode', 'gallery_checkpoint_run'}:
             raise ValueError('请选择一份中断的景点图集')

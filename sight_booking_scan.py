@@ -15,8 +15,8 @@ from xml.etree import ElementTree as ET
 from core import bounds
 from hotel_quote_export import MAX_REPORT_BYTES, csv_cell
 from sight_review_navigation import (
-    HOME_GUIDE, app_nodes, compact_address, detail_loading, home_search, manual_prompt_visible, read_screen,
-    search_editor, tap_sight_search_result, wait_for,
+    HOME_GUIDE, SightManualAction, app_nodes, compact_address, detail_loading, home_search, manual_prompt_visible,
+    read_screen, search_editor, tap_sight_search_result, wait_for,
 )
 from sight_snapshot import APP, MODERN_TABS, bounded_labels, inside_detail, modern_tour_cards, parse_sight_snapshot, ticket_cards
 from workbench_result_files import open_output_file
@@ -37,7 +37,7 @@ PRODUCT_COLUMNS = COLUMNS[COLUMNS.index('item_kind'):]
 SCROLL_CLASSES = {'android.widget.HorizontalScrollView', 'android.widget.ScrollView'}
 
 
-class ManualBookingAction(ValueError):
+class ManualBookingAction(SightManualAction):
     pass
 
 
@@ -197,11 +197,16 @@ def open_sight_booking(device, name, address, stop):
     return 'opened_from_search'
 
 
-def capture_sight_booking(device, output, name, stop, *, max_pages, emit, catalog=None):
+def capture_sight_booking(device, output, name, stop, *, max_pages, emit, catalog=None, filename=None):
     if type(max_pages) is not int or not 1 <= max_pages <= MAX_SCREENS:
         raise ValueError('景点预订页读取屏数须为 1 至 20')
     output = Path(output).resolve()
-    path = output / f'sight-booking-{uuid.uuid4().hex}.json'
+    filename = filename if filename is not None else f'sight-booking-{uuid.uuid4().hex}.json'
+    if not isinstance(filename, str) or not REPORT_FILE.fullmatch(filename):
+        raise ValueError('景点预订报告文件名无效')
+    path = output / filename
+    if path.exists() or path.is_symlink():
+        raise ValueError('这份景点预订报告已存在')
     temporary = path.with_suffix('.part')
     report = None
     hashes, product_keys = set(), set()
@@ -257,6 +262,8 @@ def capture_sight_booking(device, output, name, stop, *, max_pages, emit, catalo
             if catalog is not None:
                 report.update(catalog_object_ref=catalog['object_ref'], catalog_evidence=catalog['file'],
                               sight_navigation=catalog['navigation'])
+                if 'batch_id' in catalog:
+                    report['booking_batch_id'] = catalog['batch_id']
         if context != report['context'] or (known_tour_filters and tour_filters and tour_filters != known_tour_filters):
             reason = 'context_changed'
             break
@@ -326,6 +333,10 @@ def labels_cell(value):
 
 def open_sight_booking_csv(output, filename):
     report = read_sight_booking(output, filename)
+    return booking_csv(COLUMNS, booking_rows(report, filename))
+
+
+def booking_rows(report, filename):
     context = report.get('context')
     screens = report.get('screens')
     name = report.get('name')
@@ -333,23 +344,30 @@ def open_sight_booking_csv(output, filename):
             or not isinstance(screens, list) or not 1 <= len(screens) <= MAX_SCREENS
             or not isinstance(name, str) or not name.strip()):
         raise ValueError('景点预订报告内容无效')
+    for index, screen in enumerate(screens, 1):
+        if (not isinstance(screen, dict) or type(screen.get('index')) is not int or screen['index'] != index
+                or not isinstance(screen.get('raw_hash'), str) or not re.fullmatch('[0-9a-f]{64}', screen['raw_hash'])
+                or not isinstance(screen.get('captured_at'), str) or not isinstance(screen.get('items'), list)):
+            raise ValueError('景点预订报告的逐屏证据无效')
+        evidence = (name, context['address'], filename, index, screen['captured_at'], screen['raw_hash'],
+                    context.get('visible_filters'), context.get('confirmed_filters'), screen.get('tour_filters'),
+                    report.get('catalog_object_ref'))
+        for item in screen['items']:
+            if not isinstance(item, dict) or item.get('item_kind') not in ITEM_KINDS or not item.get('title'):
+                raise ValueError('景点预订报告的票品内容无效')
+            yield [labels_cell(value) for value in (*evidence, *(item.get(key) for key in PRODUCT_COLUMNS))]
+
+
+def booking_csv(columns, rows):
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     wrapper = io.TextIOWrapper(stream, encoding='utf-8-sig', newline='')
     try:
         writer = csv.writer(wrapper)
-        writer.writerow(COLUMNS)
-        for index, screen in enumerate(screens, 1):
-            if (not isinstance(screen, dict) or type(screen.get('index')) is not int or screen['index'] != index
-                    or not isinstance(screen.get('raw_hash'), str) or not re.fullmatch('[0-9a-f]{64}', screen['raw_hash'])
-                    or not isinstance(screen.get('captured_at'), str) or not isinstance(screen.get('items'), list)):
-                raise ValueError('景点预订报告的逐屏证据无效')
-            evidence = (name, context['address'], filename, index, screen['captured_at'], screen['raw_hash'],
-                        context.get('visible_filters'), context.get('confirmed_filters'), screen.get('tour_filters'),
-                        report.get('catalog_object_ref'))
-            for item in screen['items']:
-                if not isinstance(item, dict) or item.get('item_kind') not in ITEM_KINDS or not item.get('title'):
-                    raise ValueError('景点预订报告的票品内容无效')
-                writer.writerow([labels_cell(value) for value in (*evidence, *(item.get(key) for key in PRODUCT_COLUMNS))])
+        writer.writerow(columns)
+        for row in rows:
+            writer.writerow(row)
+            if wrapper.tell() > 64 * 1024 * 1024:
+                raise ValueError('景点预订 CSV 超过可导出的体积')
         wrapper.detach()
         stream.seek(0)
         return stream

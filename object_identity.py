@@ -9,8 +9,8 @@ import logging
 import re
 from pathlib import Path
 
-from android_coverage import local_file
 from mobile_scoped_store import EVIDENCE_MANIFEST, SCREEN_VERIFIED_ID
+from workbench_result_files import local_file
 
 logger = logging.getLogger(__name__)
 # 与 --audit 的 object_key 同一格式；其他写法（mobile:、regions-…）不支持。

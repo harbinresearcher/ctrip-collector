@@ -32,7 +32,7 @@ def run_settings(request):
     ref = request.get('object_ref')
     if isinstance(ref, str) and OBJECT_REF.fullmatch(ref):
         settings['object_ref'] = ref
-    if request.get('mode') == 'app_sight_queue':
+    if request.get('mode') in ('app_sight_queue', 'sight_booking_batch'):
         refs = request.get('object_refs')
         if isinstance(refs, list) and 1 <= len(refs) <= 20 and all(
                 isinstance(item, str) and OBJECT_REF.fullmatch(item) for item in refs):
@@ -41,6 +41,10 @@ def run_settings(request):
         queue_id = request.get('queue_id')
         if isinstance(queue_id, str) and re.fullmatch(r'[0-9a-f]{32}', queue_id):
             settings['queue_id'] = queue_id
+    if request.get('mode') == 'sight_booking_batch':
+        batch_id = request.get('batch_id')
+        if isinstance(batch_id, str) and re.fullmatch(r'[0-9a-f]{32}', batch_id):
+            settings['batch_id'] = batch_id
     if request.get('mode') == 'app_gallery':
         if type(request.get('gallery_to_end')) is bool:
             settings['gallery_to_end'] = request['gallery_to_end']
