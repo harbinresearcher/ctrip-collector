@@ -168,8 +168,11 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         query = record.get('query')
         if not isinstance(query, dict) or not isinstance(query.get('location'), str) or not query['location'].strip():
             raise ValueError('无效的手机酒店搜索地区')
+        captured_at = record.get('captured_at')
         return {'location': query['location'], 'screen_count': len(list_field(record, 'screens')),
-                'display_record_count': len(list_field(record, 'hotels'))}
+                'display_record_count': len(list_field(record, 'hotels')),
+                'stay_dates': query.get('stay_dates'), 'room_guest_label': query.get('room_guest_label'),
+                'captured_at': captured_at if isinstance(captured_at, str) else None}
     if source in {'restaurant_lists', 'shopping_lists'}:
         kind, field = ('restaurant', 'restaurants') if source == 'restaurant_lists' else ('shopping', 'shops')
         if (record.get('source_method'), record.get('source'), record.get('kind')) != (

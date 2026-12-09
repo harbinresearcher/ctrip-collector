@@ -19,6 +19,15 @@ COLUMNS = ('hotel_name', 'source_report', 'evidence_scope', 'screen', 'captured_
 MAX_REPORT_BYTES = 8 * 1024 * 1024
 
 
+def is_quote(row):
+    if not isinstance(row, dict) or row.get('quote_kind') not in QUOTE_KINDS:
+        return False
+    kind = row['quote_kind']
+    required = {'hotel_starting': ('price_display',), 'room_starting': ('room_title', 'price_display'),
+                'sale_package': ('room_title', 'package_title')}[kind]
+    return all(isinstance(row.get(field), str) and row[field].strip() for field in required)
+
+
 def quote_observations(snapshot):
     quotes = []
     if price := snapshot.get('hotel_starting_price'):
@@ -50,11 +59,13 @@ def quote_rows(report, filename):
     for screen, page in enumerate(pages, 1):
         digest = page.get('raw_hash')
         quotes = page.get('quotes')
-        if (not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest) or not isinstance(quotes, list)
-                or any(not isinstance(quote, dict) or quote.get('quote_kind') not in QUOTE_KINDS for quote in quotes)):
+        captured_at = page.get('captured_at')
+        if (not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest)
+                or not isinstance(captured_at, str) or not captured_at.strip()
+                or not isinstance(quotes, list) or not all(map(is_quote, quotes))):
             raise ValueError('房型报告的报价或页面证据无效')
         observation = dict(base, evidence_scope='screen_observation', screen=screen, ui_sha256=digest,
-                           captured_at=page.get('captured_at'), **{key: page.get(key) for key in STAY_FIELDS})
+                           captured_at=captured_at, **{key: page.get(key) for key in STAY_FIELDS})
         yield from ({**quote, **observation} for quote in quotes)
 
 

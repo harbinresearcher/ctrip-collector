@@ -167,6 +167,13 @@ class AppHotelSnapshotTests(unittest.TestCase):
             self.assertEqual([row['stay_dates_visible'] for row in packages], ['10月18日-10月19日', ''])
             self.assertTrue(all(row['evidence_scope'] == 'screen_observation' for row in rows))
 
+            original_quotes = result['pages'][0]['quotes']
+            result['pages'][0]['quotes'] = [{'quote_kind': 'room_starting'}]
+            report.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, '报价或页面证据无效'):
+                with open_hotel_quote_csv(folder, report.name):
+                    pass
+            result['pages'][0]['quotes'] = original_quotes
             for page in result['pages']:
                 page.pop('quotes')
             report.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
@@ -179,6 +186,19 @@ class AppHotelSnapshotTests(unittest.TestCase):
             report.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
             with self.assertRaises(ValueError):
                 open_hotel_quote_csv(folder, report.name)
+
+    def test_detail_quote_excludes_hidden_date_and_room_price(self):
+        from app_hotel_snapshot import parse_hotel_snapshot
+        from hotel_quote_export import quote_observations
+
+        root = ET.parse(FIXTURE.with_name('hotel-sale-package.xml')).getroot()
+        for attribute, value in (('text', '¥489起'),
+                                 ('resource-id', 'htl_hoteldetail_calendar_Calendar_wqcojr')):
+            node = next(node for node in root.iter('node') if node.get(attribute) == value)
+            node.set('visible-to-user', 'false')
+        snapshot = parse_hotel_snapshot(ET.tostring(root, encoding='unicode'), NAME)
+        self.assertNotIn('stay_dates_visible', snapshot)
+        self.assertEqual([row['quote_kind'] for row in quote_observations(snapshot)], ['sale_package'])
 
     def test_comparison_price_requires_its_own_visible_strike_beside_the_current_price(self):
         from app_hotel_snapshot import parse_hotel_snapshot

@@ -1208,7 +1208,20 @@ function renderCoverage(box,result){
     }
     if(app.screenshot_ocr_runs?.length)row('截图文字识别',app.screenshot_ocr_runs.length+' 份报告 · '+total(app.screenshot_ocr_runs,'line_count')+' 行');
     if(app.page_field_runs?.length)row('App 自选字段',app.page_field_runs.length+' 份报告 · '+total(app.page_field_runs,'screen_count')+' 屏');
-    if(app.hotel_lists?.length)row('手机酒店搜索结果',app.hotel_lists.length+' 份报告 · '+total(app.hotel_lists,'display_record_count')+' 条酒店展示');
+    if(app.hotel_lists?.length){
+      row('手机酒店搜索结果',app.hotel_lists.length+' 份报告 · '+total(app.hotel_lists,'display_record_count')+' 条酒店展示');
+      const archive=document.createElement('details'),summary=document.createElement('summary'),files=document.createElement('ul');
+      summary.textContent='已保存的酒店搜索结果';
+      const recent=[...app.hotel_lists].sort((a,b)=>(b.captured_at||'').localeCompare(a.captured_at||''));
+      for(const report of recent.slice(0,20)){
+        const item=document.createElement('li'),actions=document.createElement('div');
+        const dates=Array.isArray(report.stay_dates)?report.stay_dates.join(' 至 '):'';
+        const when=report.captured_at?.slice(0,19).replace('T',' ');
+        item.textContent=[report.location,dates,report.room_guest_label,report.display_record_count+' 条酒店展示',when].filter(Boolean).join(' · ');
+        actions.className='graph-actions';actions.append(hotelListCsvLink(report.file));item.append(actions);files.append(item);
+      }
+      archive.append(summary,files);list.lastElementChild.append(archive);
+    }
     if(app.restaurant_lists?.length)row('App 餐厅列表',app.restaurant_lists.length+' 份报告 · '+total(app.restaurant_lists,'screen_count')+' 屏 · '+total(app.restaurant_lists,'display_record_count')+' 条餐厅展示');
     if(app.restaurant_details?.length)row('App 餐厅详情',app.restaurant_details.length+' 份报告 · '+total(app.restaurant_details,'recommended_dish_count')+' 条可见推荐菜记录');
     if(app.shopping_lists?.length)row('App 购物列表',app.shopping_lists.length+' 份报告 · '+total(app.shopping_lists,'screen_count')+' 屏 · '+total(app.shopping_lists,'display_record_count')+' 条购物地点展示');
@@ -1222,7 +1235,8 @@ function renderCoverage(box,result){
       const archive=document.createElement('details'),summary=document.createElement('summary'),files=document.createElement('ul');
       summary.textContent='已保存的酒店报价与房型报告';
       const recent=[...app.hotel_details].sort((a,b)=>(b.captured_at||'').localeCompare(a.captured_at||''));
-      for(const report of recent.slice(0,20)){
+      const unfinished=recent.filter(report=>['running','error'].includes(report.status)).slice(0,20);
+      for(const report of new Set([...recent.slice(0,20),...unfinished])){
         const item=document.createElement('li'),link=document.createElement('a'),actions=document.createElement('div');
         const when=report.captured_at?.slice(0,19).replace('T',' ');
         const state={running:'逐屏存档',error:'读取中断',cancelled:'已停止'}[report.status];
@@ -1544,6 +1558,12 @@ function renderAppCity(box,result){
   }
   card.append(list);box.append(card);
 }
+function hotelListCsvLink(file){
+  const link=document.createElement('a');
+  link.href='/api/hotel-list-csv?'+new URLSearchParams({file});
+  link.download='';link.textContent='下载酒店搜索结果（CSV）';
+  return link;
+}
 function renderHotelList(box,result){
   const panel=document.createElement('section');panel.className='graph-index';panel.setAttribute('aria-label','手机酒店搜索结果');
   const title=document.createElement('h3');title.textContent=result.query.location+' · 酒店搜索结果';panel.append(title);
@@ -1555,17 +1575,23 @@ function renderHotelList(box,result){
   const ads=result.screens.reduce((sum,screen)=>sum+screen.advertised_cards,0);
   const skipped=result.screens.reduce((sum,screen)=>sum+screen.unrecognized_cards,0);
   line([result.screens.length+' 屏',result.hotels.length+' 条酒店展示',ads?ads+' 张广告卡未收录':'',skipped?skipped+' 张卡无法识别':'',reasons[result.reason]].filter(Boolean).join(' · '));
+  const file=String(result.report_file||'').split(/[\\/]/).at(-1);
+  if(/^app-hotel-list-[a-f0-9]{32}\.json$/.test(file)){
+    const actions=document.createElement('div');actions.className='graph-actions';
+    actions.append(hotelListCsvLink(file));panel.append(actions);
+  }
   const list=document.createElement('ul');list.className='graph-list';
   for(const hotel of result.hotels){
-    const row=document.createElement('li'),name=document.createElement('strong'),price=document.createElement('small'),rating=document.createElement('small'),location=document.createElement('small'),button=document.createElement('button');
+    const row=document.createElement('li'),name=document.createElement('strong'),price=document.createElement('small'),rating=document.createElement('small'),location=document.createElement('small'),features=document.createElement('small'),button=document.createElement('button');
     name.textContent=hotel.name;
-    price.textContent=[hotel.starting_price_display&&'App 显示 '+hotel.starting_price_display,hotel.offer_label_display,hotel.discount_display].filter(Boolean).join(' · ');
-    rating.textContent=[hotel.score_display&&'评分 '+hotel.score_display,hotel.review_count_display,hotel.favorites_count_display].filter(Boolean).join(' · ');
+    price.textContent=[hotel.starting_price_display&&'App 显示 '+hotel.starting_price_display,hotel.comparison_price_display&&'并列显示 '+hotel.comparison_price_display,hotel.offer_label_display,hotel.discount_display].filter(Boolean).join(' · ');
+    rating.textContent=[hotel.score_display&&'评分 '+hotel.score_display,hotel.review_grade_label,hotel.review_count_display,hotel.favorites_count_display].filter(Boolean).join(' · ');
     location.textContent=[hotel.distance_display,hotel.nearby_display].filter(Boolean).join(' · ');
+    features.textContent=[hotel.tagline_display,...(hotel.amenity_labels||[]),hotel.ranking_display].filter(Boolean).join(' · ');
     button.type='button';button.textContent='填入酒店详情';
     button.onclick=()=>{$('mode').value='app_hotel';$('mode').dispatchEvent(new Event('change'));$('name').value=hotel.name;$('name').focus()};
     row.append(name);
-    for(const node of [price,rating,location])if(node.textContent)row.append(node);
+    for(const node of [price,rating,location,features])if(node.textContent)row.append(node);
     row.append(button);list.append(row);
   }
   if(result.hotels.length)panel.append(list);

@@ -50,6 +50,16 @@ def visible_entry_labels(panel):
             and any(char.isalnum() for char in text)]
 
 
+def visible_section_texts(section):
+    def descendants(branch):
+        if branch.get('package') == APP and branch.get('visible-to-user') != 'false':
+            yield branch
+            for child in branch:
+                yield from descendants(child)
+
+    return texts(node for node in descendants(section) if visible_child(node, section))
+
+
 def comparison_price(offer, current):
     children = list(offer)
     matches = []
@@ -180,10 +190,12 @@ def room_sale_package(card, root, parents):
 def room_cards(root, parents):
     cards = []
     for card in nodes(root, ROOM_PREFIX):
+        if card.get('visible-to-user') == 'false':
+            continue
         image = one(child for child in card if child.get('package') == APP
                     and child.get('resource-id', '').startswith('htl_hoteldetail_roomList_RoomImage_'))
         info = one(child for child in card if child.get('package') == APP and child is not image)
-        if image is None or info is None:
+        if image is None or info is None or info.get('visible-to-user') == 'false':
             continue
         offers = [child for child in info if child.get('package') == APP
                   and child.get('resource-id', '').startswith(OFFER_PREFIX)]
@@ -207,7 +219,7 @@ def room_cards(root, parents):
             features = groups[2]
             row['features'] = [text for text in features if re.fullmatch(r'[\u4e00-\u9fff]{1,12}', text)]
         for offer in offers:
-            labels = texts(offer)
+            labels = visible_section_texts(offer)
             price = one(label for label in labels if re.fullmatch(r'[¥￥][0-9]+(?:\.[0-9]{1,2})?起', label))
             if not price:
                 continue
@@ -296,22 +308,23 @@ def parse_hotel_snapshot(xml, expected_name):
     if name_tags := list(dict.fromkeys(label for label in labels if any(char.isalnum() for char in label))):
         report['hotel_name_tags'] = name_tags
     bar = one(nodes(detail, 'htl_x_dtl_btbar_exposure'))
-    if bar is not None:
-        price = texts(bar)
+    if bar is not None and visible_child(bar, detail):
+        price = texts(node for node in bar if visible_child(node, bar))
         if len(price) == 3 and price[0] in ('¥', '￥') and re.fullmatch(r'[0-9]+(?:\.[0-9]{1,2})?', price[1]) and price[2] == '起':
             report['hotel_starting_price'] = ''.join(price)
     calendar = one(nodes(detail, 'htl_hoteldetail_calendar_Calendar_wqcojr'))
-    if calendar is not None:
-        label = ''.join(text for text in texts(calendar) if re.fullmatch(r'[0-9]+|月|日|-', text))
+    if calendar is not None and visible_child(calendar, detail):
+        label = ''.join(text for text in visible_section_texts(calendar) if re.fullmatch(r'[0-9]+|月|日|-', text))
         if re.fullmatch(r'[0-9]{1,2}月[0-9]{1,2}日-[0-9]{1,2}月[0-9]{1,2}日', label):
             report['stay_dates_visible'] = label
         date_filter = parents[calendar]
-        if date_filter.get('resource-id') == 'htl_c_app_dtl_filter_exposure':
+        if (date_filter.get('resource-id') == 'htl_c_app_dtl_filter_exposure'
+                and visible_child(date_filter, detail)):
             nights = one(child for child in date_filter
                          if child.get('package') == APP
                          and child.get('resource-id', '').startswith('htl_hoteldetail_calendar_NightCount_'))
             if nights is not None:
-                count = one(match for text in texts(nights)
+                count = one(match for text in visible_section_texts(nights)
                             if (match := re.fullmatch(r'共([1-9][0-9]{0,2})晚', text)))
                 if count:
                     report['stay_nights_visible'] = int(count[1])
