@@ -22,7 +22,7 @@ def write_coverage_report(folder, *, include_android=False):
     network_available = local_file(database)
     android = inspect_android_coverage(folder) if include_android else None
     if android and not (android['review_database'] != 'missing' or android['invalid_artifacts']
-                        or any(android[key] for key in ('ai_summaries', 'gallery_runs', 'sight_details',
+                        or any(android[key] for key in ('ai_summaries', 'gallery_runs', 'sight_details', 'sight_booking_runs',
                                                        'sight_policies', 'sight_guides', 'sight_native_media', 'city_recommendations',
                                                        'hotel_details', 'hotel_detail_batches', 'sight_ai_summaries',
                                                        'hotel_lists', 'page_field_runs',

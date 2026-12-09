@@ -37,6 +37,7 @@ from hotel_review_bundle import open_hotel_review_bundle
 from hotel_quote_export import open_hotel_quote_csv
 from hotel_list_export import open_hotel_list_csv
 from app_hotel_batch import open_hotel_batch_csv
+from sight_booking_scan import open_sight_booking_csv
 
 
 class LoopbackServer(ThreadingHTTPServer):
@@ -506,7 +507,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.end_headers()
                     shutil.copyfileobj(stream, self.wfile, length=65536)
             elif urlsplit(self.path).path in {'/api/hotel-report', '/api/search-product-report', '/api/hotel-quote-csv',
-                                             '/api/hotel-list-csv', '/api/hotel-batch-csv'}:
+                                             '/api/hotel-list-csv', '/api/hotel-batch-csv', '/api/sight-booking-csv'}:
                 parsed = urlsplit(self.path)
                 opener, csv_suffix, unavailable = {
                     '/api/hotel-report': (open_hotel_report, '', '这份酒店房型报告不可用'),
@@ -514,6 +515,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     '/api/hotel-quote-csv': (open_hotel_quote_csv, '-quotes.csv', '这份酒店房型报告不可用'),
                     '/api/hotel-list-csv': (open_hotel_list_csv, '-cards.csv', '这份酒店搜索结果报告不可用'),
                     '/api/hotel-batch-csv': (open_hotel_batch_csv, '-quotes.csv', '这份酒店详情批次不可用'),
+                    '/api/sight-booking-csv': (open_sight_booking_csv, '-products.csv', '这份景点预订报告不可用'),
                 }[parsed.path]
                 strict = parsed.path != '/api/hotel-report'
                 query = parse_qs(parsed.query, keep_blank_values=strict)

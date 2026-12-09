@@ -8,6 +8,7 @@ from hotel_browser import collect_hotel
 from hotel_public_batch import collect_public_hotels
 from runner import Adb
 from sight_snapshot import capture_sight_snapshot
+from sight_booking_scan import MAX_SCREENS as SIGHT_BOOKING_MAX_SCREENS, capture_sight_booking
 from sight_guide import capture_sight_guide
 from sight_ai import capture_sight_ai
 from sight_photo_gallery import capture_sight_photo_gallery
@@ -340,7 +341,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
         result = prepare_app_job(request, output, adb_path, **device_options)
         logger.info('手机采集任务入口核验完成')
         return result
-    sight_modes = {'sight_detail', 'sight_policy', 'sight_guide', 'sight_ai', 'sight_gallery', 'sight_native_media'}
+    sight_modes = {'sight_detail', 'sight_policy', 'sight_guide', 'sight_ai', 'sight_gallery', 'sight_native_media',
+                   'sight_booking'}
     save_native_media_crops = request.get('save_native_media_crops', False)
     if mode == 'sight_native_media' and type(save_native_media_crops) is not bool:
         raise ValueError('景点目录裁图选项必须为开或关')
@@ -380,7 +382,7 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
             raise ValueError('手机采集需要景点名称和ADB路径')
         name = name.strip()
     pages = request.get('max_pages', 10)
-    page_ceiling = 500 if mode == 'sight_gallery' else 50
+    page_ceiling = {'sight_gallery': 500, 'sight_booking': SIGHT_BOOKING_MAX_SCREENS}.get(mode, 50)
     if type(pages) is not int or not 1 <= pages <= page_ceiling:
         raise ValueError(f'手机采集页数须为1至{page_ceiling}')
     # 1.2 自动地区发现的预算在启动前固定，禁止布尔值冒充整数。
@@ -483,6 +485,8 @@ def make_job(request, output, adb_path=None, *, adb_serial=None):
                 device.connect()
                 if mode == 'sight_policy':
                     result = capture_policy(device, output, name, stop, max_pages=pages)
+                elif mode == 'sight_booking':
+                    result = capture_sight_booking(device, output, name, stop, max_pages=pages, emit=emit)
                 elif mode == 'sight_guide':
                     result = capture_sight_guide(device, output, name)
                 elif mode == 'sight_native_media':

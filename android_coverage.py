@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime
 from app_hotel_batch import BATCH_FILE, batch_summary, validate_batch
+from sight_booking_scan import REPORT_FILE as SIGHT_BOOKING_FILE, SOURCE as SIGHT_BOOKING_SOURCE
 
 logger = logging.getLogger(__name__)
 AI_FILE = re.compile(r'hotel-(\d{1,20})-\d{8}T\d{12}Z\.json')
@@ -178,6 +179,13 @@ def summarize_artifact(path, source, record, gallery_groups=None):
         batch_id = BATCH_FILE.fullmatch(path.name)[1]
         validate_batch(record, batch_id)
         return batch_summary(path.parent, record)
+    if source == 'sight_booking_runs' and record.get('source_method') == SIGHT_BOOKING_SOURCE:
+        context = record.get('context')
+        if not isinstance(context, dict) or not isinstance(context.get('address'), str):
+            raise ValueError('景点预订报告地址无效')
+        screens = list_field(record, 'screens')
+        return {'name': record.get('name', ''), 'address': context['address'], 'captured_at': record.get('captured_at'),
+                'screen_count': len(screens), 'observation_count': sum(len(list_field(screen, 'items')) for screen in screens)}
     if source in {'restaurant_lists', 'shopping_lists'}:
         kind, field = ('restaurant', 'restaurants') if source == 'restaurant_lists' else ('shopping', 'shops')
         if (record.get('source_method'), record.get('source'), record.get('kind')) != (
@@ -315,6 +323,7 @@ def inspect_android_coverage(folder):
     groups = {'ai_summaries': (folder / 'ai', AI_FILE),
               'gallery_runs': (folder, re.compile(r'gallery-run-[a-f0-9]{32}\.json')),
               'sight_details': (folder, re.compile(r'sight-detail-[a-f0-9]{32}\.json')),
+              'sight_booking_runs': (folder, SIGHT_BOOKING_FILE),
               'sight_policies': (folder, re.compile(r'sight-policy-[a-f0-9]{32}\.json')),
               'sight_ai_summaries': (folder, re.compile(r'sight-ai-[a-f0-9]{32}\.json')),
               'sight_guides': (folder, re.compile(r'sight-guide-[a-f0-9]{32}\.json')),
