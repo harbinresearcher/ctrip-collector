@@ -13,7 +13,7 @@ from workbench_server import create_server
 
 
 class EmulatorReadinessTests(unittest.TestCase):
-    def check(self, *, replies=(), emulator=True, sdk=False, origin=None):
+    def check(self, *, replies=(), emulator=True, sdk=False, origin=None, pending=False):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             binary = root / 'private-sdk' / 'emulator' / 'emulator.exe'
@@ -23,7 +23,8 @@ class EmulatorReadinessTests(unittest.TestCase):
             with (patch.dict(os.environ, {
                     'CTRIP_EMULATOR_PATH': '' if sdk else str(binary), 'LOCALAPPDATA': str(root),
                     'ANDROID_HOME': '', 'ANDROID_SDK_ROOT': str(binary.parents[1]) if sdk else '', 'PATH': '',
-                }), patch('subprocess.run', side_effect=replies) as run, create_server(root, port=0) as server):
+                }), patch('android_tools.windows_restart_pending', return_value=pending),
+                  patch('subprocess.run', side_effect=replies) as run, create_server(root, port=0) as server):
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
@@ -35,6 +36,17 @@ class EmulatorReadinessTests(unittest.TestCase):
                     server.shutdown()
                     thread.join(timeout=2)
                 return result, [call.args[0] for call in run.call_args_list], binary
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows emulator diagnostics')
+    def test_restart_hint_only_when_acceleration_failed(self):
+        for code, expected in [(6, 'acceleration_restart_pending'), (0, 'ready')]:
+            with self.subTest(code=code):
+                actual, commands, _ = self.check(pending=True, replies=[
+                    self.result(code, f'accel:\n{code}\nPrivate message\naccel\n'),
+                    self.result(0, 'Private_Avd\n'),
+                ])
+                self.assertEqual(actual, (200, {'state': expected, 'profiles': 1}))
+                self.assertEqual(len(commands), 2)
 
     @staticmethod
     def result(code, stdout, stderr=''):

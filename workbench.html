@@ -1104,7 +1104,8 @@ async function checkDevice(){
 }
 $('recheckDevice').onclick=checkDevice;
 const emulatorCopy={
-  missing:['未找到 Android Emulator','安装 Android Studio 后，在 SDK Manager 中安装 Android Emulator。','安装 Android Studio','https://developer.android.com/studio/install?hl=zh-cn'],
+  missing:['未找到 Android Emulator','已安装时请检查 SDK 路径或 CTRIP_EMULATOR_PATH。未安装时可从 Android Studio 的 SDK Manager 安装。','安装 Android Studio','https://developer.android.com/studio/install?hl=zh-cn'],
+  acceleration_restart_pending:['硬件加速不可用，Windows 有待重启的更改','保存工作后，请自行重启电脑再诊断。待重启的更改也可能来自其他更新。'],
   acceleration_unavailable:['模拟器硬件加速不可用','按官方说明检查固件虚拟化与 Windows 虚拟机监控程序平台，再重新诊断。','查看硬件加速设置','https://developer.android.com/studio/run/emulator-acceleration?hl=zh-cn#vm-windows'],
   no_profile:['还没有可用的虚拟设备','在 Android Studio 的 Device Manager 里新建一个虚拟设备。','查看虚拟设备创建步骤','https://developer.android.com/studio/run/managing-avds?hl=zh-cn'],
   ready:['模拟器硬件加速可用','在 Android Studio 的 Device Manager 启动虚拟设备，打开携程后点「检查连接」。'],
