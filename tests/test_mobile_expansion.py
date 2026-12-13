@@ -28,6 +28,46 @@ def pages():
 
 
 class MobileExpansionTests(unittest.TestCase):
+    def test_unavailable_hotel_control_cannot_be_tapped(self):
+        before, _, _ = pages()
+        for attr, value in [('enabled', 'false'), ('visible-to-user', 'false'), ('bounds', '[1,1][50,50]')]:
+            with self.subTest(attr=attr), tempfile.TemporaryDirectory() as folder:
+                root = ET.fromstring(before)
+                parents = {child: node for node in root.iter() for child in node}
+                control = [n for n in root.iter('node') if n.get('text') == '展开'][-1]
+                target = control if attr == 'bounds' else parents[control]
+                target.set(attr, value)
+                device = Mock()
+                changed = ET.tostring(root, encoding='unicode')
+                self.assertNotIn('body_control', parse_reviews(changed, 'hotel', locate_expansion=True)[0])
+                # The original screen was actionable, but the pre-tap refresh no longer is.
+                device.snapshot.side_effect = [before, changed]
+                collect(device, 'hotel', '酒店', folder, limit=1, max_swipes=0, object_id='123',
+                        expand_reviews=True, stop=Mock(is_set=lambda: False, wait=lambda _: False))
+                device.run.assert_not_called()
+
+    def test_body_expands_while_reply_remains_folded(self):
+        before = FIXTURE.with_name('hotel-review-media-two-columns.xml').read_text('utf-8')
+        card, = parse_reviews(before, 'hotel', locate_expansion=True)
+        root = ET.fromstring(before)
+        body = next(n for n in root.iter() if n.get('text') == card['content'])
+        longer = card['content'] + '补充展示的一段点评正文。'
+        body.set('text', longer)
+        parents = {child: node for node in root.iter() for child in node}
+        next(n for n in parents[body].iter() if n.get('text') == '展开').set('text', '收起')
+        after = ET.tostring(root, encoding='unicode')
+        with tempfile.TemporaryDirectory() as folder:
+            device = Mock()
+            device.snapshot.side_effect = [before, before, after]
+            report = collect(device, 'hotel', '酒店', folder, limit=1, max_swipes=0, object_id='123',
+                             expand_reviews=True, stop=Mock(is_set=lambda: False, wait=lambda _: False))
+            self.assertEqual(report['review_expansion']['accepted'], 1)
+            device.run.assert_called_once_with('shell', 'input', 'tap', '1246', '1565')
+            item, = read_scoped_mobile_preview(folder)['items']
+            self.assertEqual(item['content'], longer)
+            self.assertEqual(item['card_fields']['hotel_reply'], '谢谢体验反馈。')
+
+
     def test_hotel_reply_only_is_not_a_collapsed_review(self):
         footer = FIXTURE.with_name('hotel-review-media-footer.xml').read_text('utf-8')
         both = FIXTURE.with_name('hotel-review-media-two-columns.xml').read_text('utf-8')

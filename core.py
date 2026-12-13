@@ -379,15 +379,19 @@ def hotel_body_control(card, body, parents):
     container = parents.get(body)
     if container is None or container is card or container.get('package') != APP:
         return None
-    if body.get('visible-to-user') == 'false' or container.get('visible-to-user') == 'false':
+    if not review_ancestry_available(body, parents):
         return None
+    left, top, right, bottom = bounds(container)
     controls = []
     for node in container.iter('node'):
         if node is body or node.get('package') != APP or node.get('visible-to-user') == 'false':
             continue
         text = node.get('text', '').strip()
         if text in ('展开', '收起'):
-            controls.append((text, bounds(node)))
+            x, y, r, b = bounds(node)
+            if not review_ancestry_available(node, parents) or not (left <= x < r <= right and top <= y < b <= bottom):
+                return None
+            controls.append((text, [x, y, r, b]))
         elif text and not re.fullmatch(r'[\ue000-\uf8ff]', text):
             return None
     return controls[0] if len(controls) == 1 else None
