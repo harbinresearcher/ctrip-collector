@@ -12,7 +12,7 @@ from sight_review_replay import APP_REPLAY_KINDS
 
 
 ACTIVE = ('running', 'stopping')
-HISTORY_LIMIT = 30
+HISTORY_LIMIT = 40
 RUN_COLUMNS = 'run_id, mode, started_at, finished_at, status, settings'
 COUNT_FIELDS = ('limit', 'max_swipes', 'max_pages', 'pages', 'max_regions', 'max_objects',
                 'discovery_pages', 'hotel_max_pages', 'restaurant_max_pages', 'shopping_max_pages', 'search_max_pages',

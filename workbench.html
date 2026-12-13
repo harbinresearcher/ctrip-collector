@@ -1,100 +1,183 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>旅迹 · 采集工作台</title>
 <style>
-:root{color-scheme:light;--paper:#f6f4ed;--ink:#302f2b;--muted:#747168;--line:#ddd9cf;--accent:#ad5139}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}button,input,select,textarea{font:inherit}header{height:84px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 5vw}.brand{font:26px Georgia,"Songti SC",serif;letter-spacing:3px}.tag{font-size:12px;color:var(--muted)}main{max-width:1260px;margin:auto;padding:56px 40px}h1{font:normal 46px/1.25 Georgia,"Noto Serif CJK SC","SimSun",serif;margin:14px 0 18px}h2{font:normal 23px Georgia,"SimSun",serif;margin:0}.intro{max-width:650px;color:var(--muted);margin-bottom:38px}.layout{display:grid;grid-template-columns:1.1fr 1fr;gap:38px}.panel{min-width:0;border:1px solid var(--line);border-radius:15px;background:#fcfbf7;padding:30px;box-shadow:0 8px 30px #302f2b04}.heading{flex-wrap:wrap;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:25px}.badge{border:1px solid var(--line);border-radius:30px;padding:4px 12px;font-size:12px}label{display:block;font-size:13px;margin:20px 0 8px}input,select,textarea{width:100%;border:1px solid #d4cfc3;border-radius:7px;background:#fffefa;color:var(--ink);padding:11px 13px;outline:none}textarea{resize:vertical;min-height:120px}input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #ad513918}.hint{font-size:12px;color:var(--muted);margin:7px 0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}.actions{display:flex;gap:10px;margin-top:25px}button{white-space:nowrap;flex-shrink:0;border:1px solid var(--line);border-radius:8px;padding:11px 20px;cursor:pointer;background:transparent;color:var(--ink);transition:background .18s,transform .18s}button:hover:enabled{background:#eee9df;transform:translateY(-1px)}button.primary{background:var(--accent);border-color:var(--accent);color:white}button.primary:hover:enabled{background:#93422e}button:disabled{opacity:.45;cursor:default}.stream{min-height:230px;max-height:350px;overflow:auto;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);white-space:pre-wrap;font-size:13px;color:#625e55}.empty{color:var(--muted);padding:42px 0}.error{color:#9d302a;white-space:pre-wrap}.result{white-space:pre-wrap;overflow:auto;max-height:280px;font:12px/1.7 ui-monospace,monospace}.footer{margin-top:28px;font-size:12px;color:var(--muted)}[hidden]{display:none!important}.running:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:6px;animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.3}}@media(max-width:760px){header{height:65px}main{padding:30px 18px}.layout{grid-template-columns:1fr;gap:20px}h1{font-size:34px}.panel{padding:22px}.pair{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
-/* 工作台视觉层：保留功能顺序，突出输入、运行状态与可读的数据记录。 */
-:root{--paper:#f5f2eb;--ink:#292823;--muted:#625f57;--line:#d9d4c8;--accent:#a94d37}
-body{background:var(--paper);font-family:system-ui,"Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-::selection{background:#ecd2c3;color:#292823}
-header{background:#f9f7f1;padding-inline:max(5vw,24px)}
-.brand{color:#40382f;letter-spacing:2px}.brand .tag{margin-left:7px;letter-spacing:2.2px}
-main{padding-top:48px}h1{font-size:clamp(34px,3.2vw,46px);letter-spacing:.015em}.intro{line-height:1.85}
-.layout{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:24px}
-.panel{border-color:#ded9ce;background:#fdfcf8;box-shadow:0 10px 32px rgba(67,51,34,.035);padding:32px}
-.panel h2{font-size:24px;line-height:1.35}.heading{margin-bottom:22px}.badge{color:#514d44;background:#f6f3ec;padding:5px 12px}
-label{font-weight:600;color:#4d4941;letter-spacing:.01em}input,select,textarea{border-color:#d3cdbf;background:#fffefa;caret-color:var(--accent)}
-input::placeholder,textarea::placeholder{color:#716e66;opacity:1}
-input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.hint{font-size:13px;line-height:1.65}.actions{flex-wrap:wrap}
-button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-shadow:0 4px 12px rgba(134,61,41,.14)}
-.stream{border-color:#e4dfd4;background:#faf8f2;padding:16px;border-radius:8px;overflow-wrap:anywhere}
-.empty{padding:32px 0}.error:not(:empty){padding:10px 12px;background:#fbefeb;border-radius:7px}
-#objectPicker{min-width:0;margin:16px 0;padding:0 16px 12px;border:1px solid #e6dbce;border-radius:9px;background:#faf6ef}
-#objectPicker .hint{margin:8px 0 0;overflow-wrap:anywhere}#clearObjectSelection,#sightQueueAdd{margin-top:10px}
+:root{
+  color-scheme:light;
+  --paper:#f8fafc;--ink:#1e293b;--muted:#64748b;--line:#e2e8f0;--accent:#3b82f6;
+  --hover:#eff6ff;--error:#ef4444;--success:#22c55e;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;display:grid;grid-template-columns:192px minmax(0,1fr);min-height:100vh;background:var(--paper);color:var(--ink);font:12px/1.45 Inter,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.sidebar{position:sticky;top:0;height:100vh;padding:12px 8px;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.brand,.sidebar button,.topbar,.heading,.actions,.task-intent,.task-choices{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.brand{font-size:14px;font-weight:600;padding:4px 8px;gap:8px}
+.sidebar svg{width:14px;height:14px;flex:none}
+.sidebar nav{display:grid;gap:4px}
+.sidebar button{padding:0 8px;height:26px;font-size:12px;gap:8px;text-align:left;background:transparent;border:0}
+.sidebar button:enabled:hover{background:white;color:var(--ink)}
+.sidebar button[aria-pressed=true]{background:var(--accent);color:white}
+.nav-label,.metrics dt,th,.sidebar footer,.hint,.footer,#draftSummary dt{color:var(--muted);font-size:10px;font-weight:500;line-height:1.3;letter-spacing:.06em;text-transform:uppercase}
+.nav-label{padding:12px 8px 4px}
+.sidebar footer{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--line)}
+main{min-width:0;width:100%;max-width:1600px;padding:16px}
+.topbar{gap:8px;color:var(--muted);margin-bottom:12px}
+.topbar strong{font-weight:600;color:var(--ink)}
+.topbar a{margin-left:auto}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.panel,.metrics div,.data-wrap{background:white;border:1px solid var(--line);border-radius:4px;min-width:0}
+.metrics div{padding:10px 12px}
+.metrics dd{margin:4px 0 0;font:600 18px/1.3 var(--mono);text-align:right}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}
+.panel{padding:12px;overflow-wrap:anywhere}
+.heading{justify-content:space-between;margin-bottom:8px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:18px;font-weight:600;line-height:1.3}
+h1{margin-bottom:8px}
+h3{font-size:14px;font-weight:500}
+label,.task-flow-label{display:block;font-weight:500;margin:8px 0 4px;font-size:11px}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:4px;background:white;border:1px solid var(--line)}
+input,select,textarea{width:100%;min-width:0;padding:4px 8px;height:28px}
+input[type=checkbox]{width:auto;height:auto;accent-color:var(--accent)}
+input[type=number],input[inputmode=numeric],.numeric,time,code{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+textarea{height:52px;resize:vertical;display:block}
+button{cursor:pointer;font-size:11px;font-weight:500;height:24px;padding:0 10px;transition:background-color 120ms}
+button:disabled{opacity:.45;cursor:default}
+button:enabled:hover,summary:hover{background:var(--hover)}
+button.primary{background:var(--accent);border-color:var(--accent);color:white}
+button.primary:enabled:hover{background:#1d4ed8}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+a{color:var(--accent);text-underline-offset:2px}
+summary{cursor:pointer;border-radius:4px;padding:4px;transition:background-color 120ms}
+button[aria-pressed=true]{background:var(--hover);color:#1d4ed8;border-color:var(--accent)}
+.actions{margin-top:8px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hint,.footer{margin:4px 0}
+.error:not(:empty){color:var(--error);padding:4px 0;white-space:pre-wrap}
+.stream,.result{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:240px;font:11px/1.45 var(--mono);background:var(--paper);padding:8px;border-radius:4px;margin-bottom:8px}
+.stream.idle{color:var(--muted)}
+.badge{display:inline-block;padding:2px 6px;font-size:10px;font-weight:500;border-radius:4px;color:var(--muted);background:var(--paper)}
+[data-status=running],[data-status=stopping]{background:rgb(59 130 246 / 10%);color:#1d4ed8}
+[data-status=finished]{background:rgb(34 197 94 / 10%);color:#15803d}
+[data-status=error],[data-status=interrupted]{background:rgb(239 68 68 / 10%);color:#b91c1c}
+#draftSummary{margin:0 0 8px}
+#draftSummary div{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;height:28px;padding:0 12px;border-bottom:1px solid var(--line)}
+#draftSummary dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#historyView{margin-top:16px;min-height:calc(100vh - 604px)}
+#collectView[hidden]+#historyView{margin-top:0}
+.data-wrap{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}
+th,td{padding:0 12px;height:28px;border-bottom:1px solid var(--line)}
+th{height:32px;background:var(--paper)}
+tbody tr:nth-child(even),#draftSummary div:nth-child(even),#previewItems article:nth-child(even){background:var(--paper)}
+tbody tr,#previewItems article{transition:background-color 120ms}
+tbody tr:hover,#previewItems article:hover{background:var(--hover)}
+tbody tr:last-child td{border:0}
+#previewItems article{min-width:0}
+#previewItems article>details>summary{height:28px;border-bottom:1px solid var(--line);font-weight:400;color:var(--ink)}
+#previewItems summary span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#previewItems .preview-detail{padding:8px 12px}
+#previewItems article>details[open]>summary{background:var(--hover)}
+#previewItems .preview-head{background:var(--paper);height:32px;font-size:10px;color:var(--muted);letter-spacing:.06em}
+#previewItems .preview-head,#previewItems article>details>summary{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,3fr) 52px 164px;gap:8px;padding:0 12px;align-items:center}
+@media(min-width:961px){#monitorLink{display:none}}
+@media(max-width:960px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  body{display:block}
+  .sidebar{position:static;height:auto;padding:8px;border:0;border-bottom:1px solid var(--line)}
+  .brand{padding:4px 0 8px}
+  .sidebar nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .sidebar button{justify-content:center;font-size:11px;padding:0}
+  .sidebar button svg,.nav-label,.sidebar footer{display:none}
+  main{padding:8px}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .pair{grid-template-columns:minmax(0,1fr);gap:0}
+  #previewItems article>details>summary,#previewItems .preview-head{grid-template-columns:100px 280px 56px 164px;min-width:648px}
+  #previewItems{overflow-x:auto}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+#objectPicker{min-width:0;margin:16px 0;padding:0 16px 12px;border:1px solid var(--line);border-radius:4px;background:var(--hover)}
+#objectPicker .hint{margin:8px 0 0;overflow-wrap:anywhere}#clearObjectSelection,#sightQueueAdd{margin-top:8px}
 .sight-queue-list{margin:12px 0;padding-left:1.45em}
 .sight-queue-list li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.sight-queue-list small,.sight-queue-list a{display:block;margin-top:5px}
+.sight-queue-list small,.sight-queue-list a{display:block;margin-top:4px}
 .sight-queue-list small{color:var(--muted)}.sight-queue-list a{color:var(--accent)}
 .sight-queue-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-#sightQueueGallery{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+#sightQueueGallery{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
 #sightQueueGallery summary{cursor:pointer;font-weight:600}
 #sightQueueGallery .pair>div{min-width:0}
 #sightQueueGalleryStart{margin-top:4px}
-#appReplayKinds fieldset{min-width:0;margin:12px 0 0;padding:0 12px 8px;border:1px solid var(--line);border-radius:8px}
-#appReplayKinds legend{padding:0 5px;font-size:13px;font-weight:600}
-#appReplayKinds label{display:inline-flex;align-items:center;gap:6px;margin:5px 12px 0 0;min-height:26px}
+#appReplayKinds fieldset{min-width:0;margin:12px 0 0;padding:0 12px 8px;border:1px solid var(--line);border-radius:4px}
+#appReplayKinds legend{padding:0 4px;font-size:11px;font-weight:600}
+#appReplayKinds label{display:inline-flex;align-items:center;gap:8px;margin:4px 12px 0 0;min-height:24px}
 #appReplayKinds input{width:auto;accent-color:var(--accent)}
-#previewSource{max-width:480px}#previewNotice{color:var(--muted);font-size:13px}
-#previewItems article>p:not(.hint){line-height:1.85;max-width:85ch}
-#previewItems details{margin:18px 0 14px;padding:14px 16px;background:#f7f4ed;border:1px solid #e7e1d6;border-radius:9px}
-#previewItems summary,#details summary{cursor:pointer;font-weight:600;color:#51483e}
+#previewSource{max-width:480px}#previewNotice{color:var(--muted);font-size:11px}
+#previewItems .preview-detail>p{overflow-wrap:anywhere;white-space:pre-wrap}
+
+#previewItems summary,#details summary{cursor:pointer;font-weight:600;color:var(--muted)}
 #previewItems details>div{padding:0 8px 0 0}
-#previewItems details>div .hint{margin:0;padding:8px 0;border-top:1px solid #e6e0d4;overflow-wrap:anywhere}
-#previewItems details button{margin:10px 8px 0 0;white-space:normal}
+#previewItems details>div .hint{margin:0;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#previewItems details button{margin:8px 8px 0 0;white-space:normal}
 .result{overflow-wrap:anywhere}.footer{line-height:1.7}
-.graph-index{margin:22px 0;padding:18px;border:1px solid #e6dbce;border-radius:10px;background:#faf6ef}
-.graph-index h3{margin:0 0 8px;font-size:19px}.graph-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
-.graph-metrics div{border-top:2px solid #ce9c86;padding-top:8px;color:var(--muted);font-size:12px}.graph-metrics strong{display:block;color:var(--accent);font-size:21px;font-variant-numeric:tabular-nums}
+.graph-index{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:4px;background:var(--hover)}
+.graph-index h3{margin:0 0 8px;font-size:14px}.graph-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.graph-metrics div{border-top:2px solid var(--muted);padding-top:8px;color:var(--muted);font-size:12px}.graph-metrics strong{display:block;color:var(--accent);font-size:14px;font-family:var(--mono);text-align:right}
 .graph-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}.graph-filters input,.graph-filters select{min-width:0;width:100%}
-.graph-list{list-style:none;margin:12px 0;padding:0}.graph-list li{padding:9px 0;border-top:1px solid #e9ded1;overflow-wrap:anywhere}.graph-list small{display:block;color:var(--muted);margin-top:3px}
+.graph-list{list-style:none;margin:12px 0;padding:0}.graph-list li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.graph-list small{display:block;color:var(--muted);margin-top:4px}
 .graph-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.graph-transfer{margin-top:12px;width:100%}
 @media(max-width:440px){.graph-filters{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:760px){header{padding-inline:18px}main{padding:30px 18px}h1{font-size:clamp(26px,7.4vw,32px)}.layout{grid-template-columns:minmax(0,1fr);gap:18px}.panel{padding:22px}.pair{grid-template-columns:1fr}.brand .tag{letter-spacing:1px}}
 @media(max-width:360px){header>.tag{max-width:100px;text-align:right;line-height:1.4}.actions button{flex:1 1 auto}}
-.device-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 14px;margin:16px 0 6px;border:1px solid var(--line);border-radius:9px;background:#f9f6ee}
-.device-strip .device-title{font-size:13px;display:flex;align-items:center;gap:7px}
-.device-strip .device-title::before{content:"";width:8px;height:8px;border-radius:50%;background:#ab7247;flex:none}
-.device-strip[data-state="foreground"] .device-title::before{background:#4f795b}
-.device-strip[data-state="checking"] .device-title::before{background:#8d8577}
-.device-strip p{font-size:12px;margin:2px 0 0;color:#5e5a50}
-.device-strip button{padding:5px 10px;font-size:12px;background:transparent;color:var(--ink);border:1px solid #beb6a8;white-space:nowrap}
+.device-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin:16px 0 8px;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+.device-strip .device-title{font-size:11px;display:flex;align-items:center;gap:8px}
+.device-strip .device-title::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.device-strip[data-state="foreground"] .device-title::before{background:var(--success)}
+.device-strip[data-state="checking"] .device-title::before{background:var(--accent)}
+.device-strip p{font-size:12px;margin:4px 0 0;color:var(--muted)}
+.device-strip button{padding:0 8px;font-size:12px;background:transparent;color:var(--ink);border:1px solid var(--line);white-space:nowrap}
 .device-strip button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.device-actions{display:flex;gap:6px;flex-wrap:wrap}
-.emulator-result{flex-basis:100%;padding:10px 0 0;border-top:1px solid var(--line)}
-.emulator-result strong{font-size:13px}
-.emulator-result a{display:inline-block;margin-top:3px;font-size:12px;color:var(--accent)}
+.device-actions{display:flex;gap:8px;flex-wrap:wrap}
+.emulator-result{flex-basis:100%;padding:8px 0 0;border-top:1px solid var(--line)}
+.emulator-result strong{font-size:11px}
+.emulator-result a{display:inline-block;margin-top:4px;font-size:12px;color:var(--accent)}
 .emulator-result a[hidden]{display:none}
-.gallery-thumbnails{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:10px;margin:12px 0}
-.gallery-thumbnails figure{min-width:0;margin:0;background:var(--surface,#fff);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.gallery-thumbnails img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#eee9df}
-.gallery-thumbnails figcaption{font-size:12px;padding:7px 8px;overflow-wrap:anywhere}
-.ocr-frame{position:relative;display:inline-block;max-width:100%;overflow:hidden;background:#eee8dd;border:1px solid var(--line);border-radius:10px;cursor:crosshair;touch-action:none}
+.gallery-thumbnails{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:8px;margin:12px 0}
+.gallery-thumbnails figure{min-width:0;margin:0;background:var(--surface,#fff);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.gallery-thumbnails img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:var(--hover)}
+.gallery-thumbnails figcaption{font-size:12px;padding:8px 8px;overflow-wrap:anywhere}
+.ocr-frame{position:relative;display:inline-block;max-width:100%;overflow:hidden;background:var(--hover);border:1px solid var(--line);border-radius:4px;cursor:crosshair;touch-action:none}
 .ocr-frame img{display:block;max-width:100%;max-height:480px;height:auto;pointer-events:none;user-select:none}
-.ocr-selection{position:absolute;pointer-events:none;outline:2px solid #fff;border:2px solid var(--accent);box-shadow:0 0 0 800px #1b170d55}
-.ocr-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border-radius:10px;background:#fffcf5;border:1px solid var(--line)}
-.run-history{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
-.run-history summary{cursor:pointer;font-weight:600}
-.run-history ol{list-style:none;padding:0;margin:8px 0}
-.run-history li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:9px 0}
-.run-history li small{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
-.run-history li a{color:var(--accent);text-underline-offset:3px}
-.task-intent,.task-choices{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px}
-.task-intent{margin:18px 0 0;padding-bottom:16px;border-bottom:1px solid var(--line)}
-.task-intent button,.task-choices button{min-height:42px;padding:8px 13px;white-space:normal}
-.task-intent button{flex:1 1 auto}
-.task-intent [aria-pressed="true"],.task-choices [aria-pressed="true"]{background:#f1ded2;border-color:#b97a66;color:#693628;font-weight:650}
-.task-flow-label{font-size:13px;font-weight:600;margin:16px 0 8px}
-.task-choices button{border-radius:6px}
+.ocr-selection{position:absolute;pointer-events:none;border:2px solid var(--accent);outline:1px solid #fff}
+.ocr-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:16px;border-radius:4px;background:var(--hover);border:1px solid var(--line)}
 .task-flow[data-intent="single"] #appKindWrap{display:none}
-#taskSampleHint{margin-top:9px}
+#taskSampleHint{margin-top:8px}
 </style></head><body>
-<header><div class="brand">旅迹 <span class="tag">FIELDNOTES</span></div><span class="tag">本地采集工作台 · 开发中</span></header>
-<main><h1>采集携程数据</h1><p class="intro">选择要采的对象和内容，先试采点评或直接开始。结果和运行记录都保存在本机。</p>
-<div class="layout"><section class="panel"><h2>新建采集</h2><form id="task" class="task-flow">
+<aside class="sidebar">
+  <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5 9 3l6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>旅迹工作台</div>
+  <nav aria-label="工作台导航">
+    <div class="nav-label">采集</div>
+    <button type="button" id="simpleMode" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3zM12 7v10M7 12h10"/></svg>简单采集</button>
+    <button type="button" id="advancedMode" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M7 4h4v4H7zM13 16h4v4h-4z"/></svg>高级设置</button>
+    <div class="nav-label">本地数据</div>
+    <button type="button" id="historyMode" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>运行历史</button>
+    <button type="button" id="previewMode" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M3 14h18M10 9v11"/></svg>数据预览</button>
+  </nav>
+  <footer>结果保存在本机</footer>
+</aside>
+<main>
+<div class="topbar"><span>携程数据采集</span><span aria-hidden="true">/</span><strong id="viewName">简单采集</strong><a id="monitorLink" href="#monitor">查看本次任务 ↓</a></div>
+<dl class="metrics" aria-label="最近运行统计">
+  <div><dt>最近运行</dt><dd id="runTotal">—</dd></div>
+  <div><dt>运行中</dt><dd id="runActive">—</dd></div>
+  <div><dt>已结束</dt><dd id="runFinished">—</dd></div>
+  <div><dt>出错或中断</dt><dd id="runFailed">—</dd></div>
+</dl>
+<div class="layout" id="collectView"><section class="panel" aria-labelledby="pageTitle"><h1 id="pageTitle">新建采集</h1><form id="task" class="task-flow">
 <div id="taskIntent" class="task-intent" role="group" aria-label="采集范围" hidden>
   <button type="button" data-intent="single" aria-pressed="false">采一个地方</button>
   <button type="button" data-intent="city" aria-pressed="false">按城市批量</button>
-  <button type="button" data-intent="advanced" aria-pressed="false">高级方式</button>
+
 </div>
 <div id="taskChoices" hidden>
   <p id="taskChoicesLabel" class="task-flow-label">对象类型</p>
@@ -249,8 +332,10 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <p id="restaurantDishesHint" class="hint">勾选后，请让餐厅名称和推荐菜卡片同时可见，并把推荐菜列表滑到最左端。工作台会尝试打开「查看全部」。入口被遮挡时，沿当前列表横向读取。</p>
 </div>
 <div id="shoppingPagesWrap" hidden><label for="shoppingPages">购物列表读取屏数上限</label><input id="shoppingPages" type="number" min="1" max="20" value="1" disabled><p class="hint">设为 1 只读当前屏。读取多屏时，保持城市和筛选条件一致。</p></div>
+<details id="reviewOptions" style="margin-top:12px"><summary>重新采集设置</summary>
 <label id="refreshWrap" style="display:flex;align-items:center;gap:9px"><input id="refreshExisting" type="checkbox" style="width:auto">重新读取已达到目标的对象</label>
 <p id="refreshHint" class="hint">勾选后按本次读取的不同评论计数；已有记录去重，并保留新的字段观察。</p>
+</details>
 <div id="galleryDisplayOnlyWrap" hidden>
   <label for="galleryDisplayOnly"><input id="galleryDisplayOnly" type="checkbox" style="width:auto" aria-describedby="galleryDisplayOnlyHint" checked>直接保存大图画面（ZIP）</label>
   <p class="hint" id="galleryDisplayOnlyHint">逐页保存稳定的显示裁图。压缩包含页码、图片和校验值。</p>
@@ -297,10 +382,20 @@ button{font-weight:500;border-color:#d5d0c5;min-height:44px}button.primary{box-s
 <div class="actions"><button class="primary" id="start">开始采集 ↗</button><button type="submit" id="taskSample" hidden disabled>试采点评（目标 5 条）</button><button type="button" id="stop" disabled>停止并保存</button></div>
 <p id="taskSampleHint" class="hint" hidden>试采结果也会保存，可在任务结束后查看。</p>
 </form><form id="sightQueueGalleryForm"></form></section>
-<section class="panel"><div class="heading"><h2>本次任务</h2><span id="status" class="badge" role="status">连接中</span></div><div id="progress" class="stream"><div class="empty">尚未开始采集。创建任务后，这里会显示真实进度。</div></div><p id="runError" class="error" role="alert"></p><div id="relatedResults" hidden></div><div class="heading"><p class="hint">任务结束不等于平台数据已全部采集。</p><button id="download" disabled>保存报告</button><a id="mobileCsv" href="/api/task-csv" download hidden style="color:var(--accent);font-size:13px">下载本地累计点评 CSV</a></div><details id="details" hidden><summary>查看结果详情</summary><pre id="result" class="result"></pre></details>
-<details id="runHistory" class="run-history"><summary>运行历史</summary><p id="runHistoryStatus" class="hint" role="status"></p><ol id="runHistoryItems"></ol></details>
+<section class="panel" id="monitor"><div class="heading"><h2>本次任务</h2><span id="status" class="badge" role="status">连接中</span></div><dl id="draftSummary" hidden>
+  <div><dt>采集方式</dt><dd id="draftMethod"></dd></div>
+  <div id="draftTargetRow"><dt>采集对象</dt><dd id="draftTarget"></dd></div>
+  <div id="draftLimitRow"><dt>目标条数</dt><dd class="numeric" id="draftLimit"></dd></div>
+</dl><div id="progress" class="stream"><div class="empty">尚未开始采集。</div></div><p id="runError" class="error" role="alert"></p><div id="relatedResults" hidden></div><div class="heading" id="reportActions" hidden><p class="hint">实际采集范围以报告中的条数和停止原因为准。</p><button id="download" disabled>保存报告</button><a id="mobileCsv" href="/api/task-csv" download hidden style="color:var(--accent);font-size:11px">下载本地累计点评 CSV</a></div><details id="details" hidden><summary>查看结果详情</summary><pre id="result" class="result"></pre></details>
 </section></div>
-<section class="panel" style="margin-top:30px"><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><p id="previewNotice" role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div></section><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></main>
+<section id="historyView" class="panel">
+  <div class="heading"><h2>运行历史</h2><span id="runHistoryStatus" class="hint" role="status"></span></div>
+  <div class="data-wrap"><table aria-label="运行历史">
+    <thead><tr><th class="numeric">任务 ID</th><th>采集方式</th><th class="numeric">开始时间</th><th class="numeric">结束时间</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody id="runHistoryItems"></tbody>
+  </table></div>
+</section>
+<section class="panel" id="previewView" hidden><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><p id="previewNotice" role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></section></main>
 <script>
 const logger=console,$=id=>document.getElementById(id);let lastResult=null,pending=false,taskBusy=false;
 /* ===== 步骤1：绑定表单；数据源：用户选择；操作：1) 显示对应输入 2) 不提交无关字段 ===== */
@@ -848,6 +943,7 @@ objectQuery.addEventListener('keydown',event=>{
   if(event.key==='Enter')event.preventDefault();
 });
 $('mode').addEventListener('change',()=>{
+  $('reviewOptions').hidden=$('refreshWrap').hidden;
   showSightQueueForm();
   updateObjectOptions(true);
   if(catalogQueueMode())renderSightQueueDraft();
@@ -1062,7 +1158,7 @@ $('task').onsubmit=async event=>{
     }
     const urls=$('urls').value.split('\n').map(s=>s.trim()).filter(Boolean);
     if($('task').dataset.intent==='single'&&!$('links').hidden&&urls.length!==1)
-      throw Error('请粘贴一条携程详情链接。多条链接可以在「高级方式」中提交。');
+      throw Error('请粘贴一条携程详情链接。多条链接可以在「高级设置」中提交。');
     const objectRef=selectedObjectRef(),kind=$('appKind').value,limit=Number($('limit').value);
     const autoOpenSight=mode==='app_reviews'&&kind==='sight'&&objectRef&&$('autoSight').checked;
     const openHotelReviews=mode==='app_reviews'&&kind==='hotel'&&$('hotelReviewEntry').checked;
@@ -2672,24 +2768,53 @@ async function loadRunHistory(){
     const labels=new Map([...$('mode').options].map(option=>[option.value,option.textContent]));
     labels.set('sight_gallery_recover','恢复中断的景点图集');
     list.replaceChildren();
+    $('runTotal').textContent=runs.length;
+    $('runActive').textContent=runs.filter(run=>['running','stopping'].includes(run.status)).length;
+    $('runFinished').textContent=runs.filter(run=>run.status==='finished').length;
+    $('runFailed').textContent=runs.filter(run=>['error','interrupted'].includes(run.status)).length;
     for(const run of runs){
-      const row=document.createElement('li'),info=document.createElement('div'),label=document.createElement('strong');
-      label.textContent=labels.get(run.mode)||'工作台任务';
-      const meta=document.createElement('small');
-      meta.textContent='#'+run.run_id+' · '+new Date(run.started_at).toLocaleString('zh-CN')+' · '+(taskStatusLabel[run.status]||run.status);
-      info.append(label,meta);
+      const row=list.insertRow();
+      const cell=(value,style='')=>{
+        const field=row.insertCell();
+        field.textContent=value;
+        field.className=style;
+        return field;
+      };
+      cell(run.run_id,'numeric');
+      cell(labels.get(run.mode)||run.mode);
+      for(const date of [run.started_at,run.finished_at])
+        cell(date?new Date(date).toLocaleString('zh-CN',{hour12:false}):'—','numeric');
+      const tag=document.createElement('span');
+      tag.className='badge';tag.dataset.status=run.status;
+      tag.textContent=taskStatusLabel[run.status]||run.status;
+      cell('').append(tag);
       const record=document.createElement('a');
       record.href='/api/task-history?'+new URLSearchParams({run:run.run_id});
       record.download='运行记录-'+run.run_id+'.json';
-      record.textContent='下载运行记录';
-      row.append(info,record);list.append(row);
+      record.textContent='下载记录';
+      cell('').append(record);
+    }
+    if(!runs.length){
+      const empty=list.insertRow().insertCell();
+      empty.colSpan=6;empty.textContent='暂无运行记录';
     }
     status.textContent=runs.length?'最近 '+runs.length+' 次运行。':'此数据目录还没有运行记录。';
   }catch(error){
     if(generation===historyGeneration)status.textContent='无法读取运行历史：'+error.message;
   }
 }
-$('runHistory').addEventListener('toggle',()=>{if($('runHistory').open)loadRunHistory()});
+function updateDraft(){
+  const mode=$('mode').value;
+  $('draftMethod').textContent=$('mode').selectedOptions[0]?.textContent||'';
+  const review=mode==='app_reviews'||mode==='reviews';
+  const single=$('task').dataset.intent==='single';
+  $('draftTargetRow').hidden=!single;
+  $('draftTarget').textContent=single?$('singlePresets').querySelector('[aria-pressed=true]')?.textContent:'';
+  $('draftLimitRow').hidden=!review;
+  $('draftLimit').textContent=$('limit').validity.valid&&$('limit').value?$('limit').value+' 条':'请填写有效条数';
+}
+$('task').addEventListener('input',updateDraft);
+$('mode').addEventListener('change',updateDraft);
 async function refresh(){
   logger.info('开始读取任务快照');
   try{
@@ -2697,12 +2822,17 @@ async function refresh(){
     taskBusy=busy;
     showPendingSightGalleries();
     $('status').textContent=taskStatusLabel[state.status]||state.status;
-    $('status').classList.toggle('running',busy);
+    $('status').dataset.status=state.status;
     $('start').disabled=busy||pending;
     updateTaskActions();
     $('stop').disabled=state.status!=='running'||Boolean(state.other_workbench);
     const description=state.other_workbench?'任务在另一个工作台运行。请从启动任务的窗口停止。'
       : state.run_id?'已记录本次任务状态。':'尚未开始采集。';
+    const idle=!busy&&!state.run_id&&!state.result&&!state.error&&!state.messages.length;
+    $('draftSummary').hidden=!idle;
+    $('reportActions').hidden=!state.result;
+    $('progress').classList.toggle('idle',idle);
+    if(idle)updateDraft();
     $('progress').textContent=state.messages.length?state.messages.join('\n'):description;
     $('runError').textContent=state.error||state.history_error||'';
     lastResult=state.result;
@@ -2718,14 +2848,14 @@ async function refresh(){
     $('result').textContent=lastResult?JSON.stringify(lastResult,null,2):'';
     const signature=String(state.run_id)+':'+state.status;
     if(signature!==currentHistorySignature){
-      if($('runHistory').open)loadRunHistory();
+      loadRunHistory();
       if(sightQueueMode()&&lastResult?.queue_id&&lastResult.source_method==='android_sight_photo_gallery')
         loadSightQueueOptions();
     }
     currentHistorySignature=signature;
   }catch(error){
     taskBusy=true;updateTaskActions();
-    $('status').textContent='连接中断';$('start').disabled=true;$('stop').disabled=true;
+    $('status').dataset.status='error';$('status').textContent='连接中断';$('start').disabled=true;$('stop').disabled=true;
     $('runError').textContent='无法连接本地服务：'+error.message;
   }
   logger.info('任务快照读取结束');
@@ -2775,7 +2905,27 @@ async function loadPreview(){
   try{
     const source=$('previewSource').value,mobile=source!=='network',endpoint=source==='scoped'?'/api/scoped-mobile-preview':mobile?'/api/mobile-preview':'/api/preview';const data=await api(endpoint+(previewCursor===null?'':'?before='+previewCursor));if(generation!==previewGeneration)return;previewNext=data.next_cursor;$('previewItems').replaceChildren();
     // 3.1 不将评论正文插入HTML，避免外部内容变成页面代码。
-    for(const item of data.items){const article=document.createElement('article');article.style.cssText='border-top:1px solid var(--line);padding:20px 0;overflow-wrap:anywhere';const meta=document.createElement('p');meta.className='hint';meta.textContent=(mobile?mobilePreviewLabel(item):item.object_key)+' · '+(item.score?'评分 '+item.score+' · ':'')+item.fetched_at;const body=document.createElement('p');body.style.whiteSpace='pre-wrap';body.textContent=item.content+(item.truncated?'…（预览已截断）':'')+(item.expanded_content_observed?'（正文来自展开后的卡片，完整性未验证）':mobile&&item.has_expand?'（页面有折叠内容，完整性未验证）':'');article.append(meta,body);if(mobile&&item.first_saved_screen){const first=document.createElement('p');first.className='hint';first.textContent='原始正文首次保存：任务 '+item.first_saved_screen.run_id+' · 第 '+item.first_saved_screen.screen+' 屏';article.append(first)}if(mobile&&item.card_fields)article.append(makeCardFields(item));if(source==='scoped'&&item.local_key)article.append(makeObservationView(item));for(const format of (mobile?[]:['csv','jsonl'])){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format='+format;link.textContent='下载此对象 '+format.toUpperCase();link.style.cssText='color:var(--accent);font-size:12px;margin-right:18px';article.append(link)}if(!mobile&&item.observations_available){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format=observations';link.textContent='下载此对象评论观察记录';link.style.cssText='color:var(--accent);font-size:12px;margin-right:18px';article.append(link);const note=document.createElement('p');note.className='hint';note.textContent='观察记录包含不同来源的评论字段。采集中下载的文件可能是上次导出的版本。';article.append(note)}$('previewItems').append(article)}
+    if(data.items.length){
+      const head=document.createElement('div');
+      head.className='preview-head';
+      head.innerHTML='<span class="numeric">对象</span><span>点评正文 · 点击展开</span><span class="numeric">评分</span><span class="numeric">采集时间</span>';
+      $('previewItems').append(head);
+    }
+    for(const item of data.items){
+      const line=document.createElement('article'),details=document.createElement('details');
+      const summary=document.createElement('summary'),article=document.createElement('div');
+      article.className='preview-detail';
+      const fields=[mobile?mobilePreviewLabel(item):item.object_key,item.content||'查看详情',item.score??'—',item.fetched_at];
+      fields.forEach((value,index)=>{
+        const cell=document.createElement('span');
+        cell.textContent=value;
+        if(index!==1)cell.className='numeric';
+        cell.title=value;
+        summary.append(cell);
+      });
+      details.append(summary,article);
+      line.append(details);
+      const body=document.createElement('p');body.style.whiteSpace='pre-wrap';body.textContent=item.content+(item.truncated?'…（预览已截断）':'')+(item.expanded_content_observed?'（正文来自展开后的卡片，完整性未验证）':mobile&&item.has_expand?'（页面有折叠内容，完整性未验证）':'');article.append(body);if(mobile&&item.first_saved_screen){const first=document.createElement('p');first.className='hint';first.textContent='原始正文首次保存：任务 '+item.first_saved_screen.run_id+' · 第 '+item.first_saved_screen.screen+' 屏';article.append(first)}if(mobile&&item.card_fields)article.append(makeCardFields(item));if(source==='scoped'&&item.local_key)article.append(makeObservationView(item));for(const format of (mobile?[]:['csv','jsonl'])){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format='+format;link.textContent='下载此对象 '+format.toUpperCase();link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link)}if(!mobile&&item.observations_available){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format=observations';link.textContent='下载此对象评论观察记录';link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link);const note=document.createElement('p');note.className='hint';note.textContent='观察记录包含不同来源的评论字段。采集中下载的文件可能是上次导出的版本。';article.append(note)}$('previewItems').append(line)}
     $('previewNotice').textContent=data.items.length?'显示 '+data.items.length+' 条'+(data.has_more?(mobile?'，可继续翻页。':'，可继续翻页或下载完整文件。'):'。'):(mobile?'当前目录还没有手机评论。':'当前目录还没有网页评论。');
   }catch(error){if(generation===previewGeneration)$('previewNotice').textContent='读取失败：'+error.message}finally{if(generation===previewGeneration){button.disabled=false;$('previewPrev').disabled=!previewHistory.length;$('previewNext').disabled=previewNext===null}}
 };
@@ -2840,6 +2990,9 @@ function updateLinkGuidance(){
 function updateTaskEntry(intent,{choose=true}={}){
   const single=intent==='single',advanced=intent==='advanced';
   $('task').dataset.intent=intent;
+  $('taskIntent').hidden=advanced;
+  showWorkspace(advanced?'advanced':'simple');
+  $('pageTitle').textContent=advanced?'高级设置':'新建采集';
   $('taskChoices').hidden=advanced;
   $('singlePresets').hidden=!single;$('cityPresets').hidden=single||advanced;
   $('taskChoicesLabel').textContent=single?'对象类型':'要采的列表或队列';
@@ -2858,7 +3011,8 @@ function updateTaskEntry(intent,{choose=true}={}){
   }else if(!advanced&&choose){
     selectPresetMode(cityModes[cityPreset]);
   }
-  updateTaskActions();updateLinkGuidance();
+  $('reviewOptions').open=advanced||$('refreshExisting').checked;
+  updateTaskActions();updateLinkGuidance();updateDraft();
 }
 function clearPresetTarget(){
   $('name').value=$('resourceId').value='';
@@ -2884,6 +3038,35 @@ $('mode').addEventListener('change',()=>{
   if(!selectingPreset)updateTaskEntry('advanced',{choose:false});
   else{updateTaskActions();updateLinkGuidance()}
 });
-$('taskIntent').hidden=false;
+function showWorkspace(view){
+  const collecting=view==='simple'||view==='advanced';
+  $('collectView').hidden=$('monitorLink').hidden=!collecting;
+  $('historyView').hidden=view==='preview';
+  $('previewView').hidden=view!=='preview';
+  if(view==='history')loadRunHistory();
+  for(const button of document.querySelectorAll('.sidebar button')){
+    const active=button.id===view+'Mode';
+    button.setAttribute('aria-pressed',String(active));
+    if(active)$('viewName').textContent=button.textContent;
+  }
+}
+$('historyMode').onclick=()=>showWorkspace('history');
+$('previewMode').onclick=()=>{
+  showWorkspace('preview');
+  if(!$('previewButton').disabled)$('previewButton').click();
+};
+let simpleIntent='single';
+$('advancedMode').onclick=()=>{
+  if($('task').dataset.intent==='advanced')return showWorkspace('advanced');
+  simpleIntent=$('task').dataset.intent;
+  updateTaskEntry('advanced',{choose:false});
+};
+$('simpleMode').onclick=()=>{
+  if($('task').dataset.intent!=='advanced')return showWorkspace('simple');
+  const presetMode=simpleIntent==='city'?cityModes[cityPreset]:$('taskContent').value;
+  const changedKind=simpleIntent==='single'&&presetMode==='app_reviews'&&$('appKind').value!==singlePreset;
+  updateTaskEntry(simpleIntent,{choose:$('mode').value!==presetMode||changedKind});
+  if(changedKind)clearPresetTarget();
+};
 updateTaskEntry('single');
 </script></body></html>
