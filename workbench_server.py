@@ -572,8 +572,11 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     if len(refs) != 1:
                         raise ValueError('请只选择一个手机点评对象')
                     cursor = query.get('before', [None])[0]
+                    states = query.get('review_state', [None])
+                    if len(states) != 1:
+                        raise ValueError('请只选择一种长评状态')
                     self.reply(200, read_scoped_mobile_preview(
-                        output, before=int(cursor) if cursor is not None else None, object_ref=refs[0]))
+                        output, before=int(cursor) if cursor is not None else None, object_ref=refs[0], review_state=states[0]))
                 except ValueError as exc:
                     self.reply(400, {'error': str(exc)})
                 except sqlite3.Error:

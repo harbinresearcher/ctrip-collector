@@ -58,7 +58,7 @@ def open_network_observations(folder, object_key):
     return stream
 
 
-def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None):
+def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, review_state=None):
     # /* ===== 步骤1：读取手机评论；数据源：独立手机库；操作：1) 只读分页 2) 标明身份来源 ===== */
     logger.info('开始读取手机评论预览')
     if before is not None and (type(before) is not int or not 0 < before <= 9223372036854775807):
@@ -70,35 +70,61 @@ def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None):
             raise ValueError('无效的手机点评对象')
         conditions.append('kind = ? AND object_id = ?')
         params.extend(match.groups())
-    if before is not None:
-        conditions.append('rowid < ?')
-        params.append(before)
-    where = 'WHERE ' + ' AND '.join(conditions) if conditions else ''
+    audit = {}
+    if review_state is not None:
+        if not scoped or review_state not in ('all', 'pending', 'expanded'):
+            raise ValueError('无效的长评筛选条件')
+        if before is None:
+            audit['fold_counts'] = dict(total=0, pending=0, expanded=0)
     database = Path(folder).resolve() / 'reviews.sqlite3'
     if not database.is_file():
         logger.info('手机评论预览结束：尚无评论库')
-        return {'items': [], 'has_more': False, 'next_cursor': None, 'scope': 'mobile_scoped_database' if scoped else 'mobile_ui_database'}
+        return {**audit, 'items': [], 'has_more': False, 'next_cursor': None, 'scope': 'mobile_scoped_database' if scoped else 'mobile_ui_database'}
     # 1.1 手机评论使用内容指纹，不能伪装成网络评论ID。
     with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
         table = 'reviews_scoped' if scoped else 'reviews'
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
             logger.info('手机评论预览结束：所选数据表不存在')
-            return {'items': [], 'has_more': False, 'next_cursor': None, 'scope': 'mobile_scoped_database' if scoped else 'mobile_ui_database'}
+            return {**audit, 'items': [], 'has_more': False, 'next_cursor': None, 'scope': 'mobile_scoped_database' if scoped else 'mobile_ui_database'}
         has_identity_source = scoped and any(
             column[1] == 'identity_source' for column in db.execute('PRAGMA table_info(reviews_scoped)'))
         identity_column = 'identity_source' if has_identity_source else 'NULL'
+        observed = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_observations'").fetchone()
+        has_expanded = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_expansions'").fetchone()
+        if review_state is not None:
+            db.execute('BEGIN')
+            expanded_sql = ('EXISTS (SELECT 1 FROM reviews_scoped_expansions e '
+                            'WHERE e.review_key=reviews_scoped.key)' if has_expanded else '0')
+            folded_sql = 'reviews_scoped.has_expand=1'
+            if observed:
+                folded_sql += (' OR EXISTS (SELECT 1 FROM reviews_scoped_observations o '
+                               'WHERE o.review_key=reviews_scoped.key AND o.has_expand=1)')
+            state_sql = f'CASE WHEN {expanded_sql} THEN 2 WHEN {folded_sql} THEN 1 ELSE 0 END'
+            if before is None:
+                scope_sql = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+                counts = audit['fold_counts']
+                for state, count in db.execute(
+                        f'SELECT {state_sql}, COUNT(*) FROM reviews_scoped{scope_sql} GROUP BY 1', params):
+                    counts['total'] += count
+                    if state:
+                        counts['expanded' if state == 2 else 'pending'] = count
+            if review_state != 'all':
+                conditions.append(f'({state_sql}) = ?')
+                params.append(1 if review_state == 'pending' else 2)
+        if before is not None:
+            conditions.append('rowid < ?')
+            params.append(before)
+        where = 'WHERE ' + ' AND '.join(conditions) if conditions else ''
         rows = db.execute('SELECT rowid,kind,place,content,rating,captured_at,has_expand,raw_texts,'
                           + ('object_id,key' if scoped else 'NULL,NULL')
                           + f',source,{identity_column} FROM {table} '
                           + where + ' ORDER BY rowid DESC LIMIT 21', params).fetchall()
-        observed = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_observations'").fetchone()
         media_available = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_media'").fetchone()
         sight_counts_available = scoped and db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_sight_counts'").fetchone()
         card_fields = [resolve_card_fields(db, row[1], row[9], row[3], row[7], row[4], observed,
                                            media_available=media_available, sight_counts_available=sight_counts_available)
                        for row in rows[:20]]
-        has_expanded = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_expansions'").fetchone()
         expanded = {row[9]: result[0] for row in rows[:20]
                     if has_expanded and (result := db.execute(
                         'SELECT expanded_content FROM reviews_scoped_expansions WHERE review_key=?', (row[9],)).fetchone())}
@@ -129,15 +155,15 @@ def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None):
             item['first_saved_screen'] = screen
         items.append(item)
     logger.info('手机评论预览读取完成：%s条', len(items))
-    return {'items': items, 'has_more': len(rows) > 20,
+    return {**audit, 'items': items, 'has_more': len(rows) > 20,
             'next_cursor': rows[19][0] if len(rows) > 20 else None,
             'scope': 'mobile_scoped_database' if scoped else 'mobile_ui_database'}
 
 
-def read_scoped_mobile_preview(folder, before=None, *, object_ref=None):
+def read_scoped_mobile_preview(folder, before=None, *, object_ref=None, review_state=None):
     # 从作用域表读取点评及其首次保存时的编号来源。
     logger.info('开始读取作用域评论预览')
-    result = read_mobile_preview(folder, before=before, scoped=True, object_ref=object_ref)
+    result = read_mobile_preview(folder, before=before, scoped=True, object_ref=object_ref, review_state=review_state)
     logger.info('作用域评论预览读取完成')
     return result
 

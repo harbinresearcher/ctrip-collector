@@ -113,6 +113,10 @@ tbody tr:last-child td{border:0}
 #appReplayKinds legend{padding:0 4px;font-size:11px;font-weight:var(--bold)}
 #appReplayKinds label{display:inline-flex;align-items:center;gap:8px;margin:4px 12px 0 0;min-height:24px}
 #appReplayKinds input{width:auto;accent-color:var(--accent)}
+#foldAudit:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
+#foldAudit button{font-variant-numeric:tabular-nums}
+#foldAudit button[aria-pressed=true]{background:var(--blue);color:var(--surface)}
+#foldAudit .hint{margin:0 4px}
 #previewSource{max-width:480px}#previewNotice{color:var(--muted);font-size:11px}
 #previewItems .preview-detail>p{overflow-wrap:anywhere;white-space:pre-wrap}
 
@@ -433,7 +437,12 @@ input,textarea,select{transition:box-shadow 120ms,border-color 120ms}
     <tbody id="runHistoryItems"></tbody>
   </table></div>
 </section>
-<section class="panel" id="previewView" hidden><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><button id="clearPreviewObject" hidden type="button">查看所有对象</button><p id="previewNotice" role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></section></main>
+<section class="panel" id="previewView" hidden><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><button id="clearPreviewObject" hidden type="button">查看所有对象</button><div id="foldAudit" role="group" aria-label="长评复查" hidden>
+<button type="button" data-state="all" aria-pressed="true">全部 <span>—</span></button>
+<button type="button" data-state="pending" aria-pressed="false">待复查 <span>—</span></button>
+<button type="button" data-state="expanded" aria-pressed="false">已保存展开正文 <span>—</span></button>
+<p class="hint">待复查指曾出现展开入口、尚未保存展开正文的点评。其余点评也可能不完整。</p>
+</div><p id="previewNotice"  role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></section></main>
 <script>
 const motionOff=matchMedia('(prefers-reduced-motion: reduce)');
 function setupAppearance(){
@@ -3070,10 +3079,15 @@ function mobilePreviewLabel(item){
   })[item.identity_source]||'来源未知';
   return kind+' · '+item.place+' · 对象编号 '+item.object_id+'（'+source+'） · 本次预览未核验 App 页面编号';
 }
-let previewObject=null;
+let previewObject=null,reviewState='all';
+const auditButtons=$('foldAudit').querySelectorAll('button');
+for(const button of auditButtons)button.onclick=()=>{
+  reviewState=button.dataset.state;
+  return resetPreview();
+};
 function openObjectPreview(ref,name){
   showWorkspace('preview');
-  $('previewSource').value='scoped';
+  $('previewSource').value='scoped';reviewState='all';
   previewObject=ref;
   $('clearPreviewObject').hidden=false;
   $('previewHint').textContent='当前对象：'+name+'（'+ref+'） · 包含该编号的历史点评，每页 20 条。';
@@ -3089,9 +3103,21 @@ async function loadPreview(){
     const source=$('previewSource').value,mobile=source!=='network',endpoint=source==='scoped'?'/api/scoped-mobile-preview':mobile?'/api/mobile-preview':'/api/preview';
     const query=new URLSearchParams();
     if(previewCursor!==null)query.set('before',previewCursor);
+    $('foldAudit').hidden=source!=='scoped';
+    if(source==='scoped'){
+      query.set('review_state',reviewState);
+      for(const button of auditButtons){
+        button.setAttribute('aria-pressed',String(button.dataset.state===reviewState));
+        if(previewCursor===null)button.querySelector('span').textContent='—';
+      }
+    }
     if(source==='scoped'&&previewObject)query.set('object',previewObject);
     const data=await api(endpoint+(query.size?'?'+query:''));
     if(generation!==previewGeneration)return;previewNext=data.next_cursor;$('previewItems').replaceChildren();
+    if(data.fold_counts)for(const button of auditButtons){
+      const key=button.dataset.state;
+      button.querySelector('span').textContent=data.fold_counts[key==='all'?'total':key].toLocaleString('zh-CN');
+    }
     // 3.1 不将评论正文插入HTML，避免外部内容变成页面代码。
     if(data.items.length){
       const head=document.createElement('div');
@@ -3116,7 +3142,7 @@ async function loadPreview(){
       details.append(summary,fold);
       line.append(details);
       const body=document.createElement('p');body.style.whiteSpace='pre-wrap';body.textContent=item.content+(item.truncated?'…（预览已截断）':'')+(item.expanded_content_observed?'（正文来自展开后的卡片，完整性未验证）':mobile&&(item.card_fields?.latest_has_expand??item.has_expand)?'（页面有折叠内容，完整性未验证）':'');article.append(body);if(mobile&&item.first_saved_screen){const first=document.createElement('p');first.className='hint';first.textContent='原始正文首次保存：任务 '+item.first_saved_screen.run_id+' · 第 '+item.first_saved_screen.screen+' 屏';article.append(first)}if(mobile&&item.card_fields)article.append(makeCardFields(item));if(source==='scoped'&&item.local_key)article.append(makeObservationView(item));for(const format of (mobile?[]:['csv','jsonl'])){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format='+format;link.textContent='下载此对象 '+format.toUpperCase();link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link)}if(!mobile&&item.observations_available){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format=observations';link.textContent='下载此对象评论观察记录';link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link);const note=document.createElement('p');note.className='hint';note.textContent='观察记录包含不同来源的评论字段。采集中下载的文件可能是上次导出的版本。';article.append(note)}$('previewItems').append(line)}
-    $('previewNotice').textContent=data.items.length?'显示 '+data.items.length+' 条'+(data.has_more?(mobile?'，可继续翻页。':'，可继续翻页或下载完整文件。'):'。'):(mobile?'当前目录还没有手机评论。':'当前目录还没有网页评论。');
+    $('previewNotice').textContent=data.items.length?'显示 '+data.items.length+' 条'+(data.has_more?(mobile?'，可继续翻页。':'，可继续翻页或下载完整文件。'):'。'):(source==='scoped'?'当前筛选下没有点评。':mobile?'当前目录还没有手机评论。':'当前目录还没有网页评论。');
   }catch(error){if(generation===previewGeneration)$('previewNotice').textContent='读取失败：'+error.message}finally{if(generation===previewGeneration){button.disabled=false;$('previewPrev').disabled=!previewHistory.length;$('previewNext').disabled=previewNext===null}}
 };
 /* ===== 步骤4：查看评论观察；数据源：本地同指纹记录；操作：1) 按需分页 2) 导出摘要 ===== */
@@ -3135,7 +3161,7 @@ function makeObservationView(item){
   download.onclick=async()=>{download.disabled=true;try{let cursor=null,items=[],data;do{data=await api(url(cursor));items.push(...data.items);cursor=data.next_cursor;if(items.length>20000)throw Error('记录超过 20000 条，请分批查看');}while(cursor!==null);const payload={local_key:key,object:{kind:item.kind,object_id:item.object_id,place:item.place},review_identity:'content_fingerprint_not_platform_id',object_identity:data.object_identity,identity_id_verified:data.identity_id_verified,limitations:data.limitations,items};const objectUrl=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=objectUrl;a.download='手机评论观察摘要.json';a.click();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000)}catch(error){note.textContent='导出失败：'+error.message}finally{download.disabled=false}};
   details.append(summary,note,list,more,download);logger.info('观察记录入口创建完成');return details;
 }
-$('previewSource').onchange=()=>{previewObject=null;$('clearPreviewObject').hidden=true;$('previewHint').textContent=$('previewSource').value!=='network'?'手机界面采集结果。每条记录显示首次保存时的对象编号来源，核验范围见对应采集报告。':'当前输出目录的网页评论，每页20条，包含历史任务。';return resetPreview()};
+$('previewSource').onchange=()=>{reviewState='all';previewObject=null;$('clearPreviewObject').hidden=true;$('previewHint').textContent=$('previewSource').value!=='network'?'手机界面采集结果。每条记录显示首次保存时的对象编号来源，核验范围见对应采集报告。':'当前输出目录的网页评论，每页20条，包含历史任务。';return resetPreview()};
 function resetPreview(){
   previewCursor=null;previewHistory=[];previewNext=null;
   return loadPreview();
