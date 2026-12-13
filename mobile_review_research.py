@@ -227,12 +227,13 @@ def _add_overview_table(archive, manifest, report):
     with SpooledTemporaryFile(max_size=SPOOL_BYTES) as stream:
         stream.write(b'\xef\xbb\xbf')
         writer = csv.writer(ReviewCsvWriter(stream))
-        writer.writerow(('run_id', 'kind', 'object_id', 'screen', 'metric', 'label', 'display_value'))
         count = 0
         try:
             for screen, metric, label, value in _overview_rows(manifest, observations):
                 if screen > manifest.get('screens', 0):
                     continue
+                if not count:
+                    writer.writerow(('run_id', 'kind', 'object_id', 'screen', 'metric', 'label', 'display_value'))
                 writer.writerow((*identity, screen, metric, csv_cell(label), value))
                 count += 1
         except ReviewCsvTooLarge:

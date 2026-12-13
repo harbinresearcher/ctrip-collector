@@ -182,6 +182,12 @@ class MobileReviewResearchTests(unittest.TestCase):
             self.assertEqual((row['screen'], row['display_value']), ('1', '4.3w'))
             self.assertEqual(row['run_id'], RUN)
             self.assertEqual(manifest['overview_table']['rows'], 1)
+            for limit in (16, 64, 100):
+                with self.subTest(limit=limit), patch('mobile_review_research.MAX_REVIEW_CSV_BYTES', limit):
+                    _, limited, _, names = unpack(folder)
+                    self.assertNotIn('review-overview.csv', names)
+                    self.assertEqual(limited['overview_table']['status'], 'size_limit')
+                    self.assertEqual(limited['visible_all_count_labels'], ['4.3w'])
 
     def test_restaurant_filter_counts_keep_changes_without_asserting_selection(self):
         from xml.etree import ElementTree as ET
