@@ -498,6 +498,11 @@ def write_coverage_audit(folder, *, persist=True):
             # 3.5.4 同时记住「最新一次手机尝试」：后面的成功报告要能把旧的失败状态清掉，
             #       否则一个已经采到目标的对象会一直挂着「未知布局」。
             previous = item.get('phone_latest')
+            # 3.5.5 reason 必须是字符串或空：字典/数组混进来会让后面所有
+            #       「按原因分类」的逻辑把它当成未知状态，账面上看不出是坏证据。
+            if data.get('reason') is not None and not isinstance(data.get('reason'), str):
+                invalid_files += 1
+                continue
             if previous is None or path.stat().st_mtime >= previous['mtime']:
                 item['phone_latest'] = {'reason': data.get('reason'),
                                         'arrival_reason': data.get('arrival_reason'),
