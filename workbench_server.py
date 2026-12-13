@@ -58,6 +58,17 @@ from sight_photo_gallery import MAX_REPORT_BYTES, SOURCE as SIGHT_PHOTO_GALLERY_
 logger = logging.getLogger(__name__)
 # 1.0 本地库正被采集任务写入时，读接口给固定说明而不是断开连接。
 BUSY_REPLY = '本地数据库正被写入，请稍后再试'
+
+
+def cursor_before(raw):
+    # 分页游标必须是整数：直接 int() 会把
+    # `invalid literal for int() with base 10: 'abc'` 当成错误信息回给页面。
+    if raw is None:
+        return None
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ValueError('无效的评论分页游标') from exc
 SIGHT_GALLERY_REPORT = re.compile(r'sight-photo-gallery-([a-f0-9]{32})\.json')
 
 
@@ -553,7 +564,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
             elif urlsplit(self.path).path == '/api/preview':
                 try:
                     cursor = parse_qs(urlsplit(self.path).query).get('before', [None])[0]
-                    self.reply(200, read_preview(output, before=int(cursor) if cursor is not None else None))
+                    self.reply(200, read_preview(output, before=cursor_before(cursor)))
                 except ValueError as exc:
                     self.reply(400, {'error': str(exc)})
                 except sqlite3.Error:
@@ -561,7 +572,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
             elif urlsplit(self.path).path == '/api/mobile-preview':
                 try:
                     cursor = parse_qs(urlsplit(self.path).query).get('before', [None])[0]
-                    self.reply(200, read_mobile_preview(output, before=int(cursor) if cursor is not None else None))
+                    self.reply(200, read_mobile_preview(output, before=cursor_before(cursor)))
                 except ValueError as exc:
                     self.reply(400, {'error': str(exc)})
                 except sqlite3.Error:
@@ -603,7 +614,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     if len(states) != 1:
                         raise ValueError('请只选择一种长评状态')
                     self.reply(200, read_scoped_mobile_preview(
-                        output, before=int(cursor) if cursor is not None else None, object_ref=refs[0], review_state=states[0]))
+                        output, before=cursor_before(cursor), object_ref=refs[0], review_state=states[0]))
                 except ValueError as exc:
                     self.reply(400, {'error': str(exc)})
                 except sqlite3.Error:
@@ -614,7 +625,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     query = parse_qs(urlsplit(self.path).query)
                     key = query.get('review', [''])[0]
                     cursor = query.get('before', [None])[0]
-                    self.reply(200, read_observations(output, key, before=int(cursor) if cursor is not None else None))
+                    self.reply(200, read_observations(output, key, before=cursor_before(cursor)))
                 except ValueError as exc:
                     self.reply(400, {'error': str(exc)})
                 except sqlite3.Error:
