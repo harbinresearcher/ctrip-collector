@@ -278,4 +278,8 @@ def sample_rows(db, query, params, observed_keys):
         rows = {row[0]: row for row in db.execute(
             f'{query} AND key IN ({placeholders})', (*params, *keys))}
         for key in keys:
-            yield rows[key]
+            # 观察键可能指向已经不在 reviews_scoped 里的评论（库被重建或手工删行）。
+            # 直接 rows[key] 会抛 KeyError，把整份导出打断；跳过并继续。
+            row = rows.get(key)
+            if row is not None:
+                yield row
