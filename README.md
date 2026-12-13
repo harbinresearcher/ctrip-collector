@@ -2,7 +2,7 @@
 
 ![tests](https://github.com/harbinresearcher/ctrip-collector/actions/workflows/tests.yml/badge.svg)
 
-当前版本 **0.68.0**。Windows 电脑上的本地采集工作台，读取携程网页和已连接 Android 设备上可见的 App 资料，保存到本地目录。可以按对象或城市创建任务、试采点评、查看历史并导出 CSV、JSON 或适用的 ZIP。
+当前版本 **0.69.0**。Windows 电脑上的本地采集工作台，读取携程网页和已连接 Android 设备上可见的 App 资料，保存到本地目录。可以按对象或城市创建任务、试采点评、查看历史并导出 CSV、JSON 或适用的 ZIP。
 
 ## 在 Windows 启动
 
@@ -14,7 +14,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe app.py --desktop --output data
 ```
 
-默认打开独立的 Qt 桌面窗口。左侧切换数据概览、采集任务、点评数据、任务历史和任务报告。使用 Ctrl+F 搜索本地 App 点评正文、对象名称或编号，回车查看结果。F9 启动，F5 刷新。App 点评、酒店 AI 总结和图集需要已连接的 Android 设备。离线重读可直接使用原数据目录。旧版批量、目录和诊断工具仍可通过 `python app.py --workbench --output data` 打开。
+默认打开独立的 Qt 桌面窗口。按 Ctrl+, 调整纸张风格、暗色和减少动态效果。四类 App 点评离线重读可核对展开入口，详见[工作台说明](docs/WORKBENCH_USAGE.md)。左侧切换数据概览、采集任务、点评数据、任务历史和任务报告。使用 Ctrl+F 搜索本地 App 点评正文、对象名称或编号，回车查看结果。F9 启动，F5 刷新。App 点评、酒店 AI 总结和图集需要已连接的 Android 设备。离线重读可直接使用原数据目录。旧版批量、目录和诊断工具仍可通过 `python app.py --workbench --output data` 打开。
 
 ```powershell
 adb devices
