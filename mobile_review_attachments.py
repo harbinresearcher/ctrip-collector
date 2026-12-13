@@ -7,7 +7,7 @@ import struct
 from contextlib import ExitStack
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
-from hotel_review_bundle import latest_matching_summary
+from hotel_review_bundle import add_summary_table, latest_matching_summary
 from hotel_review_thumbnails import MAX_TILES, REVIEW_THUMBNAIL_KINDS
 from research_zip import artifact_info, json_bytes
 from workbench_result_files import open_output_file
@@ -39,6 +39,7 @@ def add_summary(output, archive, manifest, capture):
         return {'status': 'unavailable'}
     with io.BytesIO(json_bytes(summary)) as body:
         return {'status': 'included', 'same_review_run': True, 'section_count': len(summary['sections']),
+                'table': add_summary_table(archive, summary, same_run=True),
                 **artifact_info('ai-summary.json', body, archive)}
 
 

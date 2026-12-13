@@ -21,6 +21,27 @@ NAME = '示例酒店'
 
 
 class HotelReviewBundleTests(unittest.TestCase):
+    def test_table_preserves_lead_and_quotes_spreadsheet_formulas(self):
+        import hashlib
+        from hotel_review_bundle import add_summary_table
+        summary = dict(resource_id=123, name='=1+1', captured_at='2026-12-13T00:00:00+08:00',
+                       expanded_boundary_visible=False, lead=['说明，第一行\n第二行'],
+                       sections=[dict(topic='@主题', body=' +2', linked_count='12+')])
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w') as archive:
+            info = add_summary_table(archive, summary, same_run=False)
+        with zipfile.ZipFile(stream) as archive:
+            data = archive.read(info['file'])
+        self.assertEqual(info['sha256'], hashlib.sha256(data).hexdigest())
+        self.assertEqual(info['rows'], 2)
+        lead, section = csv.DictReader(io.StringIO(data.decode('utf-8-sig')))
+        self.assertEqual(lead['body'], summary['lead'][0])
+        self.assertEqual(lead['type'], 'lead')
+        self.assertEqual(section['hotel_name'], "'=1+1")
+        self.assertEqual(section['topic'], "'@主题")
+        self.assertEqual(section['body'], "' +2")
+        self.assertEqual(section['linked_count_display'], '12+')
+
     def test_combined_switch_reuses_first_review_screen_and_pins_its_own_summary(self):
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory:
             mock = factory.return_value.__enter__.return_value
@@ -45,11 +66,18 @@ class HotelReviewBundleTests(unittest.TestCase):
                     ai = json.loads(saved.read('ai-summary.json'))
                     self.assertEqual(ai['source_file'], archive.name)
                     self.assertEqual(len(ai['sections']), 1)
+                    table = saved.read('ai-sections.csv')
+                    rows = list(csv.DictReader(io.StringIO(table.decode('utf-8-sig'))))
+                    self.assertEqual(rows[-1]['body'], ai['sections'][0]['body'])
+                    self.assertEqual(rows[-1]['same_review_run'], 'yes')
+                    self.assertEqual(rows[-1]['expanded_boundary_visible'], 'no')
             with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as research:
                 manifest = json.loads(research.read('manifest.json'))
                 self.assertEqual(manifest['ai_summary']['status'], 'included')
                 self.assertTrue(manifest['ai_summary']['same_review_run'])
                 self.assertEqual(json.loads(research.read('ai-summary.json')), ai)
+                self.assertEqual(research.read('ai-sections.csv'), table)
+                self.assertEqual(manifest['ai_summary']['table']['rows'], len(rows))
             archive.unlink()
             with self.assertRaises(LookupError):
                 open_hotel_review_bundle(folder, {'status': 'finished', 'result': report})
@@ -144,7 +172,7 @@ class HotelReviewBundleTests(unittest.TestCase):
             capture_ai(ai, 'hotel', '同号不同名', '123', folder, stop=Event(), include_gallery=False)
             capture_ai(ai, 'hotel', NAME, '456', folder, stop=Event(), include_gallery=False)
             with open_hotel_review_bundle(folder, snapshot) as body, zipfile.ZipFile(body) as saved:
-                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'review-sample.csv'})
+                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'ai-sections.csv', 'review-sample.csv'})
                 manifest = json.loads(saved.read('manifest.json'))
                 summary = json.loads(saved.read('ai-summary.json'))
                 rows = list(csv.DictReader(io.StringIO(saved.read('review-sample.csv').decode('utf-8-sig'))))
@@ -169,15 +197,23 @@ class HotelReviewBundleTests(unittest.TestCase):
             capture_path = Path(original['evidence']).with_suffix('.json')
             stale = json.loads(capture_path.read_text('utf-8'))
             stale['sections'][0]['linked_count'] = '999'
+            stale['expanded_boundary_visible'] = False
             capture_path.write_text(json.dumps(stale, ensure_ascii=False), 'utf-8')
 
             with open_hotel_review_bundle(folder, snapshot) as body, zipfile.ZipFile(body) as saved:
-                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'review-sample.csv'})
+                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'ai-sections.csv', 'review-sample.csv'})
                 summary = json.loads(saved.read('ai-summary.json'))
                 self.assertEqual(summary['display_count_observations'], original['display_count_observations'])
 
                 self.assertEqual(summary['topic_count_changes'], original['topic_count_changes'])
                 self.assertEqual(summary['sections'][0]['linked_count'], '3372')
+                self.assertTrue(summary['expanded_boundary_visible'])
+                rows = csv.DictReader(io.StringIO(saved.read('ai-sections.csv').decode('utf-8-sig')))
+                sections = [row for row in rows if row['type'] == 'section']
+                self.assertEqual([row['topic'] for row in sections], ['设施与活动', '卫生与环境', '客人建议'])
+                self.assertEqual(sections[0]['linked_count_display'], '3372')
+                self.assertEqual(sections[0]['same_review_run'], 'no')
+                self.assertEqual(sections[0]['expanded_boundary_visible'], 'yes')
                 self.assertNotIn('header_texts', summary)
 
     def test_no_current_sample_or_no_matching_summary_is_an_explicit_failure(self):
