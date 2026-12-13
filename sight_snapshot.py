@@ -53,7 +53,7 @@ def ticket_title(card, parents, *, modern):
     return unique_value(titles)
 
 
-def ticket_cards(nodes, parents, *, modern=False, include_offers=False):
+def ticket_cards(nodes, parents, *, modern=False):
     logger.info('开始提取景点页面可见票品卡片')
     cards = []
     seen = set()
@@ -94,7 +94,7 @@ def ticket_cards(nodes, parents, *, modern=False, include_offers=False):
             currency, suffix = parts.get(base + '-currency'), parts.get(base + '-price-suffix', '')
             if currency in ('¥', '￥') and suffix in ('', '起'):
                 prices.append(currency + value + suffix)
-                if include_offers:
+                if modern:
                     struck_prices.extend(child.get('text', '').strip() for child in container
                                          if child.get('package') == APP and inside_detail(child, card)
                                          and child.get('resource-id') == base + '-delete-price'
@@ -104,7 +104,7 @@ def ticket_cards(nodes, parents, *, modern=False, include_offers=False):
                       'booking_conditions': list(dict.fromkeys(text for text in words if text in BOOKING)),
                       'badges': list(dict.fromkeys(text for text in words if text in TICKET_BADGES)),
                       'sold_label': unique_value(text for text in words if re.fullmatch(r'已售\s*[0-9]+(?:\.[0-9]+)?[万千]?\+?', text))})
-        if include_offers:
+        if modern:
             # Preserve the labels as shown. A crossed-out amount need not be a historical price.
             cards[-1]['struck_price'] = unique_value(struck_prices) if len(prices) == 1 else None
             cards[-1]['discount_label'] = unique_value(

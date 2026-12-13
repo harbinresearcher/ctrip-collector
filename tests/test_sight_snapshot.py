@@ -90,7 +90,7 @@ class SightSnapshotTests(unittest.TestCase):
             'display_price': '¥98',
             'booking_conditions': ['可订明日', '随时退', '无需取票'],
             'badges': ['销量最高'],
-            'sold_label': '已售3',
+            'sold_label': '已售3', 'struck_price': '¥180', 'discount_label': '已优惠82',
         }])
         self.assertEqual(snapshot['shelf_tour_cards'], [])
 

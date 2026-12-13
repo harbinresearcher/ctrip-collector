@@ -163,7 +163,7 @@ def booking_screen(xml, name):
         {'item_kind': 'admission_display', 'title': '门票概览', 'display_price': label}
         for label in report['price_texts']
     ]
-    items.extend(dict(item, item_kind='ticket') for item in ticket_cards(shelf, parents, modern=True, include_offers=True))
+    items.extend(dict(item, item_kind='ticket') for item in ticket_cards(shelf, parents, modern=True))
     items.extend(dict(item, item_kind='tour') for item in modern_tour_cards(shelf, scroller))
     context = {'address': address, 'visible_filters': visible, 'confirmed_filters': confirmed}
     return context, items, digest, gesture, tours_filters

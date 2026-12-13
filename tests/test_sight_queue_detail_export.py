@@ -8,6 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from mobile_sight_queue import save_sight_queue
+from sight_queue_detail import valid_ticket
 from sight_queue_ai_export import read_sight_queue_ai_report
 from sight_queue_research import json_bytes
 from test_sight_queue_gallery_export import FIRST, download, write_gallery
@@ -46,6 +47,13 @@ class QueueDetailExportTests(unittest.TestCase):
             saved, pending, unverified, oversized, legacy = queue['items']
             snapshot = set_detail(queue, saved)
             snapshot['notice_display'] = '公告：闭馆公告'
+            legacy_card = dict(title='成人票', display_price='¥98', booking_conditions=[], badges=[], sold_label=None)
+            offered = dict(legacy_card, struck_price='¥180', discount_label='已优惠82')
+            self.assertTrue(valid_ticket(legacy_card))
+            self.assertFalse(valid_ticket(dict(offered, discount_label=82)))
+            self.assertFalse(valid_ticket(dict(offered, unknown='x')))
+            self.assertFalse(valid_ticket(dict(offered, category='游览'), categorized=True))
+            snapshot['ticket_cards'] = [legacy_card, offered]
             pending['detail_snapshot'] = {'status': 'not_observed'}
             unverified['detail_snapshot'] = {'status': 'unverified'}
             oversized['detail_snapshot'] = {'status': 'snapshot_too_large'}

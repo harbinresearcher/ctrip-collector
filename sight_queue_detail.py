@@ -70,7 +70,9 @@ def text_list(value):
 
 def valid_ticket(card, *, categorized=False):
     required = TICKET_FIELDS | {'category'} if categorized else TICKET_FIELDS
-    return (isinstance(card, dict) and card.keys() == required
+    offers = {'struck_price', 'discount_label'} if not categorized else set()
+    return (isinstance(card, dict) and card.keys() in (required, required | offers)
+            and all(card.get(key) is None or isinstance(card[key], str) for key in offers)
             and isinstance(card['title'], str)
             and (not categorized or isinstance(card['category'], str))
             and all(card[key] is None or isinstance(card[key], str) for key in ('display_price', 'sold_label'))
