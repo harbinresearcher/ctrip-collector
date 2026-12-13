@@ -2384,6 +2384,17 @@ function renderAiReplay(box,result){
   }
   box.append(panel);
 }
+function reviewComparisonText(check){
+  const total=check.display_total,unique=check.current_run_unique;
+  if(check.state==='compared_display_only'&&check.filter&&Number.isSafeInteger(total)&&total>=0&&
+     Number.isSafeInteger(unique)&&unique>=0&&check.difference===total-unique){
+    const difference=total-unique;
+    const relation=difference>0?'比显示数少 '+difference+' 条':difference<0?'比显示数多 '+(-difference)+' 条':'数量相同';
+    return '「'+check.filter+'」显示 '+total+' 条 · '+relation+'。仅供对照，不能确认已读全。';
+  }
+  const why={selection_unconfirmed:'没有确认本次所有读取屏使用同一筛选',approximate_count:'页面显示约数或带加号的数量',count_not_stable:'读到的显示数不一致',display_count_unavailable:'没有读取到当前筛选的显示数',current_run_count_unavailable:'旧版模式没有逐次去重记录'};
+  return '无法对照显示数：'+(why[check.state]||'缺少可核对的记录')+'。';
+}
 function renderMobileSampling(box,result){
   const context=result.sampling_context||{};
   const check=result.review_count_check;
@@ -2399,13 +2410,7 @@ function renderMobileSampling(box,result){
   if(reasons[result.reason])line('停止原因：'+reasons[result.reason]+'。');
   if(check){
     line([Number.isInteger(check.current_run_unique)?'本次读到 '+check.current_run_unique+' 条不同点评':'', '本次新增 '+result.new_count+' 条','本地累计 '+result.count+' 条'].filter(Boolean).join(' · '));
-    if(check.state==='compared_display_only'){
-      const relation=check.difference>0?' · 比显示数少 '+check.difference+' 条':check.difference<0?' · 比显示数多 '+Math.abs(check.difference)+' 条':' · 数量相同';
-      line('「'+check.filter+'」显示 '+check.display_total+' 条'+relation+'。仅供对照，不能确认已读全。');
-    }else{
-      const why={selection_unconfirmed:'没有确认本次所有读取屏使用同一筛选',approximate_count:'页面显示约数或带加号的数量',count_not_stable:'读到的显示数不一致',display_count_unavailable:'没有读取到当前筛选的显示数',current_run_count_unavailable:'旧版模式没有逐次去重记录'};
-      if(why[check.state])line('无法对照显示数：'+why[check.state]+'。');
-    }
+    line(reviewComparisonText(check));
   }
   const summary=document.createElement('p');summary.className='hint';
   summary.textContent='检测到的筛选：'+(context.selected_filter||'未确认')+' · 排序：'+(context.sort_order||'未确认')+'。筛选按钮可见不等于已选中。';
@@ -2721,12 +2726,16 @@ function renderSightQueue(box,result){
     const row=document.createElement('li'),name=document.createElement('strong'),detail=document.createElement('small');
     name.textContent=item.name||item.object_ref;
     const run=item.result,parts=[states[item.status]||'请查看报告详情'];
-    if(Number.isInteger(item.review_target))parts.push((refreshReviews?'本次读取目标 ':'累计目标 ')+item.review_target+' 条');
+    const previousAttempt=run?.reason==='navigation_or_collection_error'||run?.reason==='stopped_by_user'&&item.status==='retry';
+    const historySample=run?.sample_run_id&&run.sample_run_id!==run.run_id;
+    const target=item.review_target??result.limit;
+    if(Number.isInteger(target))parts.push((refreshReviews?'本次读取目标 ':'累计目标 ')+target+' 条');
     if(run){
       if(reasons[run.reason])parts.push(reasons[run.reason]);
+      if(previousAttempt)parts.push('以下数据来自保留的报告');
       if(Number.isInteger(run.new_count))parts.push('新增 '+run.new_count+' 条');
       if(Number.isInteger(run.count))parts.push('本地累计 '+run.count+' 条');
-      if(Number.isInteger(run.sample_csv_count))parts.push((run.sample_run_id?'已保存样本 ':'本轮样本 ')+run.sample_csv_count+' 条');
+      if(Number.isInteger(run.sample_csv_count))parts.push((historySample?'历史样本 ':'已保存样本 ')+run.sample_csv_count+' 条');
       if(Number.isInteger(run.screens))parts.push('读取 '+run.screens+' 屏');
       if(Number.isInteger(run.review_thumbnails?.saved_count))parts.push('本轮裁图 '+run.review_thumbnails.saved_count+' 张');
       const expansion=run.review_expansion;
@@ -2738,6 +2747,14 @@ function renderSightQueue(box,result){
     }
     detail.textContent=parts.join(' · ');
     row.append(name,detail);
+    const check=run?.review_count_check;
+    if(check?.scope==='current_run_fingerprints_vs_app_filter_label'){
+      const comparison=document.createElement('small');
+      const label=previousAttempt?'报告去重 ':'本轮去重 ';
+      const unique=check.current_run_unique;
+      comparison.textContent=(Number.isSafeInteger(unique)&&unique>=0?label+unique+' 条 · ':'')+reviewComparisonText(check);
+      row.append(comparison);
+    }
     if(item.gap_evidence){
       const evidence=document.createElement('small');
       evidence.textContent='计划时 '+sightGapEvidenceText(item.gap_evidence);
@@ -2762,7 +2779,7 @@ function renderSightQueue(box,result){
       const link=document.createElement('a');
       link.href='/api/saved-review-sample?'+new URLSearchParams({run:sampleRun});
       link.download='';
-      link.textContent=run.sample_run_id?'下载已保存样本':'下载本轮样本';
+      link.textContent=historySample?'下载历史样本':previousAttempt?'下载已保存样本':'下载本轮样本';
       row.append(link);
     }
     list.append(row);
