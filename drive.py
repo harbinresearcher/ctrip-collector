@@ -6,6 +6,7 @@ gap_collect.collect_gaps（它内部就是 coverage_audit 的 before / after）�
 以及三种长跑保护（每日配额、连续失败熔断、速率下降降速），保证不会无限循环。
 """
 import json
+import re
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -75,25 +76,48 @@ def local_day():
 
 
 def read_state(folder, day):
-    # /* ===== 步骤3.2：读回当天累计；数据源：输出目录的 drive-state.json；操作：1) 读不到或坏文件按零 2) 日期不是今天就归零 ===== */
+    # /* ===== 步骤3.2：读回当天累计；数据源：输出目录的 drive-state.json；操作：1) 坏文件按「额度已用尽」处理 2) 日期不是今天就归零 ===== */
     # 3.2.1 隔天必须从 0 起步：不能让前一天的额度压死今天。
+    # 3.2.2 文件存在但读不出来（写一半断电、被杀）时不能当成 0 重新起算：
+    #       那等于毁掉「每日配额」这道保护。按额度用尽处理，并让调用方把原因写进报告。
     path = Path(folder) / STATE_FILE
+    if not path.exists():
+        return {'date': day, 'collected_today': 0, 'error': None}
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {'date': day, 'collected_today': 0}
-    if not isinstance(data, dict) or data.get('date') != day:
-        return {'date': day, 'collected_today': 0}
+    except (OSError, ValueError) as exc:
+        return {'date': day, 'collected_today': None,
+                'error': f'配额状态文件无法读取（{STATE_FILE}）：{exc}。'
+                         '请确认当天已采数量后修复或删除该文件再继续。'}
+    if not isinstance(data, dict):
+        return {'date': day, 'collected_today': None,
+                'error': f'配额状态文件格式不对（{STATE_FILE}）：应为 JSON 对象。'
+                         '请确认当天已采数量后修复或删除该文件再继续。'}
+    raw_date = data.get('date')
+    if not isinstance(raw_date, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', raw_date):
+        # 3.2.3 日期字段坏掉和「昨天的记录」不是一回事：前者说明文件被写坏了，
+        #       按 0 起算会白送一份额度。
+        return {'date': day, 'collected_today': None,
+                'error': f'配额状态文件的日期无效（{STATE_FILE}）：{raw_date!r}。'
+                         '请确认当天已采数量后修复或删除该文件再继续。'}
+    if raw_date != day:
+        return {'date': day, 'collected_today': 0, 'error': None}
     used = data.get('collected_today')
-    return {'date': day, 'collected_today': used if type(used) is int and used >= 0 else 0}
+    if type(used) is not int or used < 0:
+        return {'date': day, 'collected_today': None,
+                'error': f'配额状态文件里的 collected_today 无效（{STATE_FILE}）。'
+                         '请确认当天已采数量后修复或删除该文件再继续。'}
+    return {'date': day, 'collected_today': used, 'error': None}
 
 
 def save_state(folder, state):
     # /* ===== 步骤3.3：原子写回配额状态；数据源：本轮结束后的累计；操作：1) 先写临时文件再替换 ===== */
     path = Path(folder) / STATE_FILE
     temporary = path.with_suffix('.tmp')
+    # 3.3.0 只落盘格式约定的两个字段：error 是读文件时的诊断信息，不属于持久状态。
+    durable = {'date': state.get('date'), 'collected_today': state.get('collected_today')}
     try:
-        temporary.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+        temporary.write_text(json.dumps(durable, ensure_ascii=False), encoding='utf-8')
         temporary.replace(path)
     except OSError as exc:
         # 3.3.1 状态写不进去不影响本轮结果，但重启后配额会从旧数字继续算。
@@ -167,6 +191,10 @@ def drive_rounds(folder, rounds, discovery_pages, max_objects, limit, gap_limit,
     folder.mkdir(parents=True, exist_ok=True)
     # 4.0 配额状态按本地自然日读回：同一天重启接着算，隔天归零。
     state = read_state(folder, local_day())
+    # 4.0.1 状态文件坏了就停下来问人：按 0 重新起算会悄悄突破每日配额，
+    #       而那正是「长跑不失控」的保险。
+    if state.get('error'):
+        raise ValueError(state['error'])
     report = {'reason': 'cancelled', 'rounds': [], 'rounds_used': 0, 'discovery': None,
               'output': str(folder), 'complete': False,
               'round_budget': rounds, 'discovery_pages': discovery_pages, 'max_objects': max_objects,
