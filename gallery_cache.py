@@ -105,8 +105,15 @@ class GalleryCandidateSession:
             # 2.3 有界读取并核对长度；元数据变化时覆盖本会话候选，不沿用旧字节。
             self.adb.ensure_foreground()
             command = [self.adb.executable, '-s', self.adb.serial, 'exec-out', f'head -c {meta[0] + 1} {remote}']
-            result = subprocess.run(command, capture_output=True, timeout=35,
-                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            try:
+                result = subprocess.run(command, capture_output=True, timeout=35,
+                                        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError('图片缓存读取超时（35 秒），请重试') from exc
+            except OSError as exc:
+                # 不要回 `[WinError 2] 系统找不到指定的文件。`：要指出是哪个 adb。
+                detail = str(exc.strerror or exc).strip().rstrip('。.')
+                raise RuntimeError(f'无法运行 adb（{self.adb.executable}）：{detail}') from exc
             if result.returncode:
                 raise RuntimeError('图片缓存读取失败')
             if len(result.stdout) != meta[0]:

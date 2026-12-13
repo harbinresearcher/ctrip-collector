@@ -518,7 +518,9 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
                 body_control = hotel_body_control(card, body_nodes[0], parents)
                 has_expand = body_control is not None and body_control[0] == '展开'
             else:
-                has_expand = '展开' in texts or full_text_entry
+                # 只认正文容器里的控件：整卡文本里出现的「展开」常常属于被截断的
+                # 商家回复，按它标记正文折叠会把非长评算成待补采（见 issue #23）。
+                has_expand = body_control is not None and body_control[0] in ('展开', '全文')
             rows.append({'author': author, 'date': date_node.get('text'),
                          'date_kind': 'stay_month' if kind == 'hotel' else 'review_date',
                          'rating': rating, 'content': body,

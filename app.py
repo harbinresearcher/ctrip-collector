@@ -521,7 +521,10 @@ def main():
     if args.coverage:
         if args.url or args.url_file or args.city_list or args.region_seeds or args.resume_regions or args.hotel_public or args.shopping_district is not None or args.collect or args.capture_ai or args.import_capture or args.download_media:
             parser.error('--coverage 不能与采集任务同时使用')
-        print(json.dumps(write_coverage_report(args.output), ensure_ascii=False, indent=2))
+        # 命令行与工作台口径一致：手机侧已采数据也要计入，
+        # 否则只有 App 采集结果的目录会被判成「什么都没有」。
+        print(json.dumps(write_coverage_report(args.output, include_android=True),
+                         ensure_ascii=False, indent=2))
         return
     # 3.0.0 图片任务与评论采集分开，避免参数混用触发额外请求。
     if args.download_media:

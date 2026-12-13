@@ -136,10 +136,14 @@ def build_identity_queue(folder, audit, max_objects=None):
                       'command': f'python app.py --phone-target --auto-open --object-ref {key} '
                                  f'--output {folder}'})
     queue.sort(key=lambda entry: (entry['latest_reason'] or '', entry['object_key']))
+    # 6.3 先记总数再截断：`needs_reverify` 是「一共要重扫几个」，
+    #     不能因为加了 --max-objects 就跟着变小，否则使用者会以为只剩这么快。
+    total_needs_reverify = len(queue)
     queue = queue[:max_objects] if max_objects else queue
     report = {'scope': 'identity_reverify_queue_readonly', 'output': str(folder),
               'max_objects': max_objects, 'queue': queue,
-              'summary': {'objects': len(audit['objects']), 'needs_reverify': len(queue)},
+              'summary': {'objects': len(audit['objects']), 'needs_reverify': total_needs_reverify,
+                          'returned': len(queue)},
               'limitations': ['不连接设备、不访问网络；只读对账结果。',
                               '队列含义是「最近一份手机报告没有记录身份证据」，不是「身份核验失败」。']}
     logger.info('身份补核验队列完成：%d 个待重扫', len(queue))
