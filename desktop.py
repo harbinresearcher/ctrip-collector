@@ -4,16 +4,16 @@ import json
 import sqlite3
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSize, QTimer, QUrl, QSettings
+from PySide6.QtCore import QVariantAnimation, Qt, QSize, QTimer, QUrl, QSettings
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLineEdit, QPushButton, QLabel, QPlainTextEdit,
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
-    QStackedWidget, QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
+    QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
 from desktop_paper import Specimen, paper_style
-from desktop_effects import Check, Choice, Number, PrettyLabel, CopyButton, FocusRing, InkLine, Reveal, SlideGrip
+from desktop_effects import Activity, MotionButton, Pages, Check, Choice, Number, PrettyLabel, CopyButton, FocusRing, InkLine, Reveal, SlideGrip
 from desktop_theme import Lift, Series, theme, card, install_font, nav_icon, overview
 from workbench_jobs import make_job
 from workbench_tasks import TaskManager
@@ -50,7 +50,7 @@ def label(text, name='hint'):
 
 
 def button(title, action):
-    item = QPushButton(title)
+    item = MotionButton(title)
     item.clicked.connect(action)
     return item
 
@@ -149,7 +149,7 @@ class Desktop(QMainWindow):
         self.group_label = label('工作空间')
         rail.addWidget(self.group_label)
         self.nav = []
-        titles = ['数据概览','采集任务','点评数据','任务历史','任务报告']
+        titles = ['数据概览','采集任务','点评数据','任务历史','任务报告','设置']
         for i, title in enumerate(titles):
             item = button(title, lambda checked=False, n=i: self.navigate(n))
             item.setObjectName('nav')
@@ -159,12 +159,17 @@ class Desktop(QMainWindow):
             item.setIconSize(QSize(18,18))
             item.setToolTip(title)
             item.setAccessibleName(title)
-            item.setShortcut(f'Ctrl+{i+1}')
-            rail.addWidget(item)
+            item.setShortcut('Ctrl+,' if i == 5 else f'Ctrl+{i+1}')
+            if i != 5:
+                rail.addWidget(item)
             self.nav.append(item)
         rail.addStretch()
         self.status = label('就绪','heading')
-        rail.addWidget(self.status)
+        self.activity = Activity()
+        activity_row = QHBoxLayout()
+        activity_row.addWidget(self.activity)
+        activity_row.addWidget(self.status, 1)
+        rail.addLayout(activity_row)
         self.path_label = label(self.output.name or str(self.output))
         self.path_label.setToolTip(str(self.output))
         self.path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -177,14 +182,13 @@ class Desktop(QMainWindow):
         self.motion.setChecked(self.settings.value('reduceMotion', False, type=bool))
         self.motion.toggled.connect(self.motion_changed)
         self.motion_changed(self.motion.isChecked())
-        rail.addWidget(self.paper)
-        rail.addWidget(self.dark)
-        rail.addWidget(self.motion)
+        rail.addSpacing(8)
+        rail.addWidget(self.nav[5])
         self.rail = rail
         self.sidebar = sidebar
         self.shell = shell
-        self.rail_extras = [self.brand, self.group_label, self.status, self.path_label, self.folder_action,
-                            self.open_folder, self.paper, self.dark, self.motion]
+        self.rail_extras = [self.brand, self.group_label, self.activity, self.status, self.path_label, self.folder_action,
+                            self.open_folder]
         self.frost = QLabel(canvas)
         self.frost.hide()
         blur = QGraphicsBlurEffect(self.frost)
@@ -208,7 +212,7 @@ class Desktop(QMainWindow):
         self.toggle = button('', self.toggle_sidebar)
         self.toggle.setToolTip('展开或收起导航')
         self.toggle.setAccessibleName('切换侧栏')
-        self.toggle.setIcon(nav_icon(5))
+        self.toggle.setIcon(nav_icon(7))
         self.toggle.setFixedSize(32,32)
         self.toggle.setObjectName('toggle')
         tools.addWidget(self.toggle)
@@ -243,7 +247,7 @@ class Desktop(QMainWindow):
         top = QHBoxLayout()
         self.title = label(titles[0],'title')
         top.addWidget(self.title,1)
-        refresh = button('刷新数据    F5',self.refresh)
+        refresh = self.refresh_button = button('刷新数据    F5',self.refresh)
         refresh.setShortcut('F5')
         top.addWidget(refresh)
         create = button('新建任务', self.new_task)
@@ -252,7 +256,7 @@ class Desktop(QMainWindow):
         self.create_action = Lift(create,True)
         top.addWidget(self.create_action)
         main.addLayout(top)
-        self.tabs = QStackedWidget()
+        self.tabs = Pages()
         main.addWidget(self.tabs,1)
         self.compact = False
         self.drawer_open = False
@@ -426,6 +430,19 @@ class Desktop(QMainWindow):
         report_layout.addWidget(self.report)
         self.tabs.addWidget(report_panel)
         self.history.cellDoubleClicked.connect(self.open_run)
+        preferences = QWidget()
+        self.tabs.addWidget(preferences)
+        sections = QVBoxLayout(preferences)
+        sections.setContentsMargins(0,0,0,0)
+        sections.setSpacing(16)
+        for title, options in (('外观', (self.paper, self.dark)), ('动效', (self.motion,))):
+            tile, box = card()
+            box.addWidget(label(title, 'heading'))
+            for option in options:
+                box.addWidget(option)
+            tile.setFixedHeight(112 + 48*len(options))
+            sections.addWidget(tile)
+        sections.addStretch()
         logs, bottom = card()
         bottom.addWidget(label('运行日志', 'heading'))
         self.log = QPlainTextEdit(readOnly=True)
@@ -466,9 +483,12 @@ class Desktop(QMainWindow):
         if self.width() < 768:
             self.drawer_open = not self.drawer_open
         else:
-            self.compact = self.sidebar.width() != 64
-            self.forced_rail = self.compact
+            compact = self.forced_rail if self.grip.snap.state() == QVariantAnimation.Running else self.sidebar.width() == 64
+            self.grip.settle(not compact)
+            return
         self.reflow()
+        if self.drawer_open:
+            self.grip.open_drawer()
 
     def dismiss_drawer(self):
         if self.drawer_open:
@@ -507,7 +527,7 @@ class Desktop(QMainWindow):
             self.brand_icon.setPixmap(self.windowIcon().pixmap(32,32))
             self.feature.setProperty('featured',paper)
             self.moth.setVisible(paper and len(self.metrics[0].text()) < 6)
-            self.toggle.setIcon(nav_icon(5,paper,dark))
+            self.toggle.setIcon(nav_icon(7,paper,dark))
             self.search_icon.setIcon(nav_icon(6,paper,dark))
             for i, item in enumerate(self.nav):
                 item.setIcon(nav_icon(i,paper,dark))
@@ -519,6 +539,7 @@ class Desktop(QMainWindow):
         self.settings.setValue('dark', dark)
 
     def reflow(self):
+        self.grip.drawer.stop()
         drawer = self.width() < 768
         if not drawer:
             self.drawer_open = False
@@ -551,15 +572,22 @@ class Desktop(QMainWindow):
         narrow = width < 844
         for layout in self.row_layouts:
             layout.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
-        self.tabs.setMinimumHeight(([1140, 970, 620, 500, 500] if narrow else
-                                    [616, 592, 500, 500, 500])[self.tabs.currentIndex()])
+        self.tabs.setMinimumHeight(([1140, 970, 620, 500, 500, 410] if narrow else
+                                    [616, 592, 500, 500, 500, 410])[self.tabs.currentIndex()])
         self.controls.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
         self.grid.setColumnHidden(4, narrow)
         self.grid.setColumnWidth(1,100 if narrow else 158)
 
     def motion_changed(self, checked):
         QApplication.instance().setProperty('reduceMotion', checked)
+        self.activity.sync()
         if checked and hasattr(self,'ink'):
+            self.tabs.clear_cover()
+            self.grip.snap.stop()
+            self.reflow()
+            for animation in self.findChildren(QVariantAnimation):
+                if animation.state() == QVariantAnimation.Running and animation.loopCount() == 1:
+                    animation.setCurrentTime(animation.duration())
             self.ink.animation.stop()
             self.ink.frame(100000)
             self.extra.animation.stop()
@@ -570,8 +598,9 @@ class Desktop(QMainWindow):
         self.settings.setValue('reduceMotion', checked)
 
     def navigate(self, index):
-        self.tabs.setCurrentIndex(index)
-        self.create_action.setVisible(index != 1)
+        self.tabs.switch(index)
+        self.create_action.setVisible(index not in (1,5))
+        self.refresh_button.setVisible(index != 5)
         self.title.setText(self.nav[index].toolTip())
         self.crumb.setText('工作台   /   ' + self.title.text())
         self.drawer_open = False
@@ -716,6 +745,8 @@ class Desktop(QMainWindow):
             job = make_job(req, self.output, self.adb.text().strip() or None, adb_serial=self.serial.text().strip() or None)
             self.manager.start(job, mode=req['mode'], request=req)
         except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
+            self.activity.change('error')
+            self.status.setText('任务未启动')
             QMessageBox.warning(self, '任务未启动', str(error))
             return
         self.active = True
@@ -727,6 +758,7 @@ class Desktop(QMainWindow):
     def cancel(self):
         self.manager.cancel()
         self.stop.setEnabled(False)
+        self.activity.change('waiting')
         self.status.setText('正在停止并保存…')
 
     def poll(self):
@@ -740,8 +772,16 @@ class Desktop(QMainWindow):
         self.folder_action.setEnabled(not running)
         self.stop.setEnabled(status == 'running' and not state.get('stop_requested') and not state.get('other_workbench'))
         self.backfill.setEnabled(not running and self.grid.currentRow() >= 0)
-        self.status.setText(STATUS.get(status, status))
         messages = list(state['messages'])
+        phase = {'running': 'running', 'stopping': 'waiting', 'finished': 'finished',
+                 'error': 'error', 'interrupted': 'error'}.get(status, 'idle')
+        caption = STATUS.get(status, status)
+        if status == 'running' and not messages:
+            phase, caption = 'thinking', '准备中'
+        elif status == 'running' and messages[-1].startswith(('等待登录', '等待验证', '等待用户', '如浏览器提示登录')):
+            phase, caption = 'waiting', '等待响应'
+        self.activity.change(phase)
+        self.status.setText(caption)
         if state.get('error'):
             messages.append(state['error'])
         if state.get('history_error'):

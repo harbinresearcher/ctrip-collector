@@ -27,6 +27,51 @@ class NativeDesktopTests(unittest.TestCase):
         replacement.start()
         self.addCleanup(replacement.stop)
 
+    def test_interruptible_motion_and_task_phases(self):
+        window = Desktop(self.settings.fileName() + '-data')
+        try:
+            window.show()
+            self.app.processEvents()
+            QTest.mouseClick(window.nav[1], Qt.LeftButton)
+            self.assertTrue(window.tabs.cover.isVisible())
+            window.tabs.transition.setCurrentTime(60)
+            self.assertTrue(0 < window.tabs.fade.opacity() < 1)
+            QTest.mouseClick(window.nav[2], Qt.LeftButton)
+            window.tabs.transition.setCurrentTime(240)
+            self.assertFalse(window.tabs.cover.isVisible())
+            self.assertEqual(window.tabs.currentIndex(), 2)
+            QTest.keyClick(window, Qt.Key_1, Qt.ControlModifier)
+            QTest.qWait(120)
+            self.assertEqual(window.tabs.currentIndex(), 0)
+            self.assertFalse(window.tabs.cover.isVisible())
+            QTest.mouseClick(window.toggle, Qt.LeftButton)
+            window.grip.snap.setCurrentTime(60)
+            self.assertTrue(64 < window.sidebar.width() < 240)
+            QTest.mouseClick(window.toggle, Qt.LeftButton)
+            window.grip.snap.setCurrentTime(240)
+            self.assertEqual(window.sidebar.width(), 240)
+            with patch.object(window.manager, 'snapshot') as snapshot:
+                for status, messages, expected in (
+                    ('idle', [], 'idle'), ('running', [], 'thinking'),
+                    ('running', ['读取点评'], 'running'), ('stopping', [], 'waiting'),
+                    ('finished', [], 'finished'), ('error', [], 'error')):
+                    snapshot.return_value = dict(status=status, messages=messages)
+                    window.poll()
+                    window.activity.blend.setCurrentTime(200)
+                    self.assertEqual(window.activity.state, expected)
+                    self.assertEqual(window.activity.breath.state().name == 'Running',
+                                     expected in ('thinking', 'running', 'waiting'))
+            window.activity.change('running')
+            window.navigate(5)
+            window.motion.setChecked(True)
+            self.assertFalse(window.tabs.cover.isVisible())
+            self.assertEqual(window.activity.breath.state().name, 'Stopped')
+            self.assertEqual(window.activity.bars, window.activity.shapes['running'])
+            window.motion.setChecked(False)
+        finally:
+            window.close()
+            window.deleteLater()
+
     def test_dark_mode_grip_and_motion_preference(self):
         with TemporaryDirectory() as tmp:
             window = Desktop(tmp)
@@ -34,6 +79,14 @@ class NativeDesktopTests(unittest.TestCase):
                 window.resize(1280, 840)
                 window.show()
                 self.app.processEvents()
+                for i in range(5):
+                    window.navigate(i)
+                    for option in (window.paper, window.dark, window.motion):
+                        self.assertFalse(option.isVisible())
+                window.nav[5].click()
+                for option in (window.paper, window.dark, window.motion):
+                    self.assertTrue(option.isVisible())
+                window.navigate(0)
                 self.assertTrue(window.paper.isChecked())
                 self.assertTrue(window.moth.isVisible())
                 self.assertIn('#f0eee6',window.styleSheet())

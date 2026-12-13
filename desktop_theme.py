@@ -100,8 +100,8 @@ class Lift(QWidget):
         self.animation.valueChanged.connect(self.draw)
         if primary:
             self.setFixedHeight(52)
-            child.pressed.connect(lambda: self.draw(0 if QApplication.instance().property('reduceMotion') else -1))
-            child.released.connect(lambda: self.draw(0 if QApplication.instance().property('reduceMotion') else int(self.underMouse())))
+            child.pressed.connect(lambda: self.animate(-1))
+            child.released.connect(lambda: self.animate(int(self.underMouse())))
         self.draw(0)
 
     def sizeHint(self):
@@ -111,20 +111,23 @@ class Lift(QWidget):
         self.draw(0)
 
     def draw(self, t):
-        active = t < 0
+        self.position = t
+        press = max(0, -t)
+        active = press > 0
         t = max(0, t)
-        inset = round(self.width() * .01) if active else 0
-        lift = round(t * (2 if self.primary else 4))
-        self.child.setGeometry(inset, 4 - lift, self.width() - 2*inset, self.height()-4-int(active))
+        inset = round(min(3, self.width() * .01) * press)
+        lift = round(t * (2 if self.primary or self.window().property('paper') else 4))
+        self.child.setGeometry(inset, 4 - lift, self.width() - 2*inset, self.height()-4-round(press))
         self.shadow.setBlurRadius((12+8*t if self.primary else 24+16*t) if not active else 6)
         self.shadow.setOffset(0, 4 if self.primary else 8+8*t)
         self.shadow.setColor(QColor(74,157,154,51) if self.primary else QColor(0,0,0,round(10+10*t)))
 
     def animate(self, end):
-        if self.window().property('paper') or QApplication.instance().property('reduceMotion'):
-            return
         self.animation.stop()
-        self.animation.setStartValue(float(self.animation.currentValue() or 0))
+        if QApplication.instance().property('reduceMotion') or QApplication.instance().property('keyboardAction'):
+            self.draw(0)
+            return
+        self.animation.setStartValue(float(self.position))
         self.animation.setEndValue(float(end))
         self.animation.start()
 
@@ -216,6 +219,15 @@ def nav_icon(index, paper=False, dark=False):
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(QPen(QColor(('#b0aea5' if dark else '#3d3d3a') if paper else '#6b8e8e'),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
         if index == 5:
+            p.drawEllipse(14,14,12,12)
+            p.translate(20,20)
+            for _ in range(8):
+                p.drawLine(-3,-17,3,-17)
+                p.drawLine(3,-17,5,-13)
+                p.drawLine(5,-13,8,-11)
+                p.drawLine(8,-11,10,-14)
+                p.rotate(45)
+        elif index == 7:
             for y in (9,20,31):
                 p.drawLine(5,y,35,y)
         elif index == 6:
