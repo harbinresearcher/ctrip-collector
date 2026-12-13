@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -42,27 +43,51 @@ def backup_output(source, destination):
         raise ValueError('备份目录不能是输出目录本身或它的子目录')
     if destination.exists() and any(destination.iterdir()):
         raise ValueError(f'备份目录已存在且不为空：{destination}')
+    created = not destination.exists()
     destination.mkdir(parents=True, exist_ok=True)
     manifest = {'source': str(source), 'destination': str(destination), 'databases': {}, 'files': {}}
-    for path in sorted(source.iterdir()):
-        if not path.is_file():
-            continue
-        target = destination / path.name
-        if path.name in DATABASES:
-            # 3.2 数据库一律用 VACUUM INTO：直接复制可能拷到半个事务。
-            connection = sqlite3.connect(str(path))
-            try:
-                connection.execute('VACUUM INTO ?', (str(target),))
-            finally:
-                connection.close()
-            manifest['databases'][path.name] = table_counts(target)
-        else:
-            target.write_bytes(path.read_bytes())
-        manifest['files'][path.name] = {'bytes': target.stat().st_size, 'sha256': file_sha256(target)}
+    # 3.3 先备份数据库：数据库被占用时（例如正在采集）会立刻失败，
+    #     不至于先写几百个文件再报错，留下半份备份。
+    ordered = sorted(source.iterdir(), key=lambda item: (item.name not in DATABASES, item.name))
+    try:
+        for path in ordered:
+            if not path.is_file():
+                continue
+            target = destination / path.name
+            if path.name in DATABASES:
+                # 3.2 数据库一律用 VACUUM INTO：直接复制可能拷到半个事务。
+                connection = sqlite3.connect(str(path))
+                try:
+                    connection.execute('VACUUM INTO ?', (str(target),))
+                except sqlite3.Error as exc:
+                    # 3.4 采集任务正在写库时是最常见的失败原因：给一句能照做的提示，
+                    #     不要把 sqlite 的原文甩给使用者。
+                    raise ValueError(
+                        f'数据库暂时无法备份（{path.name}）：{exc}。'
+                        '请等正在运行的采集任务结束后再备份。') from exc
+                finally:
+                    connection.close()
+                manifest['databases'][path.name] = table_counts(target)
+            else:
+                target.write_bytes(path.read_bytes())
+            manifest['files'][path.name] = {'bytes': target.stat().st_size, 'sha256': file_sha256(target)}
+    except BaseException:
+        # 3.5 失败时不留半份备份：否则下次会撞上「备份目录已存在且不为空」而无法重试。
+        shutil.rmtree(destination, ignore_errors=True) if created else _clear_written(destination, manifest)
+        raise
     (destination / 'backup-manifest.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     logger.info('备份输出目录完成')
     return manifest
+
+
+def _clear_written(destination, manifest):
+    # 目标目录是使用者自己建的（原本为空）：只删本次写进去的文件，不动目录本身。
+    for name in manifest['files']:
+        try:
+            (destination / name).unlink()
+        except OSError:
+            pass
 
 
 def verify_backup(destination):
