@@ -1803,6 +1803,10 @@ function sightBookingLink(file){
   link.download='';link.textContent='下载景点预订报价（CSV）';
   return link;
 }
+function ticketLabels(ticket){
+  return [ticket.struck_price&&'划线价 '+ticket.struck_price,ticket.discount_label,
+          ...(ticket.booking_conditions||[]),...(ticket.badges||[]),ticket.sold_label].filter(Boolean);
+}
 function renderSightBooking(box,result){
   const section=document.createElement('section');section.className='graph-index';section.setAttribute('aria-label','App 景点预订');
   const heading=document.createElement('h3');heading.textContent=result.name;
@@ -1821,14 +1825,21 @@ function renderSightBooking(box,result){
   }
   if(/^sight-booking-[a-f0-9]{32}\.json$/.test(filename))section.append(sightBookingLink(filename));
   const list=document.createElement('ul');list.className='graph-list';
-  for(const item of items.slice(0,12)){
+  const rest=list.cloneNode(false),previewLimit=12;
+  for(const [index,item] of items.entries()){
     const li=document.createElement('li'),name=document.createElement('strong'),meta=document.createElement('small');
     name.textContent=item.title;
-    meta.textContent=['第 '+item.screen+' 屏',item.category,item.display_price,...(item.booking_conditions||[]),item.sold_label]
+    meta.textContent=['第 '+item.screen+' 屏',item.category,item.display_price,...ticketLabels(item)]
       .filter(Boolean).join(' · ');
-    li.append(name,meta);list.append(li);
+    li.append(name,meta);
+    (index<previewLimit?list:rest).append(li);
   }
   if(list.children.length)section.append(list);
+  if(rest.children.length){
+    const more=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='其余 '+rest.children.length+' 条展示';
+    more.append(summary,rest);section.append(more);
+  }
   box.append(section);
 }
 function renderSightSnapshot(box,result){
@@ -1851,7 +1862,7 @@ function renderSightSnapshot(box,result){
   for(const ticket of [...result.ticket_cards,...tours]){
     const row=document.createElement('li'),name=document.createElement('strong'),metadata=document.createElement('small');
     name.textContent=ticket.title+' · '+(ticket.display_price||'卡片未识别出价格');
-    metadata.textContent=[ticket.category,ticket.struck_price&&'划线价 '+ticket.struck_price,ticket.discount_label,...(ticket.booking_conditions||[]),...(ticket.badges||[]),ticket.sold_label].filter(Boolean).join(' · ');
+    metadata.textContent=[ticket.category,...ticketLabels(ticket)].filter(Boolean).join(' · ');
     row.append(name,metadata);list.append(row);
   }
   card.append(list);box.append(card);
