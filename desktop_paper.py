@@ -50,9 +50,9 @@ def paper_style(dark):
     QPushButton#primary {background:@clay;color:#ffffff;font-size:15px;font-weight:500;padding:12px 24px;border-radius:8px}
     QPushButton#primary:hover {background:@clay-deep}
     QPushButton:disabled,QPushButton#primary:disabled {color:@cloud-dark;background:@ivory-medium}
-    QLineEdit,QComboBox,QSpinBox {background:@ivory-light;border:1px solid @stone;border-radius:12px;padding:10px 16px}
+    QLineEdit,QComboBox,QSpinBox,QPlainTextEdit#pageLabels {background:@ivory-light;border:1px solid @stone;border-radius:12px;padding:10px 16px}
     QLineEdit#search {padding:0 12px}
-    QLineEdit:focus,QComboBox:focus,QSpinBox:focus {border-color:@cloud-medium}
+    QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QPlainTextEdit#pageLabels:focus {border-color:@cloud-medium}
     QComboBox::drop-down {border:0;width:26px}
     QSpinBox::up-button,QSpinBox::down-button {border:0;width:22px}
     QComboBox QAbstractItemView {background:@ivory-light;color:@slate-dark}

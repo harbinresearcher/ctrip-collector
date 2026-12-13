@@ -33,8 +33,8 @@ QPushButton#nav:checked {color:#3d8380;background:rgba(74,157,154,31);font-weigh
 QPushButton#primary {background:#4a9d9a;color:white;font-size:15px;font-weight:500;padding:12px 24px}
 QPushButton#primary:hover {background:#3d8380}
 QPushButton:disabled,QPushButton#primary:disabled {color:#938681;background:#eee8e2}
-QLineEdit,QComboBox,QSpinBox {background:rgba(255,255,255,204);border:1px solid rgba(212,160,136,64);border-radius:12px;padding:10px 16px}
-QLineEdit:focus,QComboBox:focus,QSpinBox:focus {border-color:rgba(74,157,154,88)}
+QLineEdit,QComboBox,QSpinBox,QPlainTextEdit#pageLabels {background:rgba(255,255,255,204);border:1px solid rgba(212,160,136,64);border-radius:12px;padding:10px 16px}
+QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QPlainTextEdit#pageLabels:focus {border-color:rgba(74,157,154,88)}
 QComboBox::drop-down {width:26px;border:0;background:transparent}
 QSpinBox::up-button,QSpinBox::down-button {border:0;background:transparent;width:22px}
 QComboBox QAbstractItemView {background:#faf8f5;selection-background-color:#4a9d9a}

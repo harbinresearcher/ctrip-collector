@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import QPoint, Qt, QSettings
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 from core import parse_reviews
 from desktop import Desktop
 from mobile_scoped_store import MobileScopedStore
@@ -27,6 +27,60 @@ class NativeDesktopTests(unittest.TestCase):
         replacement.start()
         self.addCleanup(replacement.stop)
 
+    def test_native_page_archive_and_live_defaults(self):
+        with TemporaryDirectory() as tmp:
+            run = '20261122T214455-012abc'
+            folder = Path(tmp) / 'raw' / run
+            folder.mkdir(parents=True)
+            for i, name in enumerate(('ctrip-comments.xml', 'sight-guide-overview.xml')):
+                (folder / f'{i:05}.xml').write_bytes((Path(__file__).parent / 'fixtures' / name).read_bytes())
+            window = Desktop(tmp)
+            try:
+                window.show()
+                window.navigate(1)
+                window.mode.setCurrentIndex(window.mode.findData('app_page_fields'))
+                window.name.setText('长白山西景区')
+                req = window.request()
+                self.assertTrue(req['field_capture_text'])
+                self.assertEqual(req['field_max_pages'], 1)
+                self.assertFalse(req['field_archive_run'])
+                window.page_run.setCurrentIndex(window.page_run.findData(run))
+                window.page_start.setValue(2)
+                with patch('workbench_jobs.Adb') as adb:
+                    window.run()
+                    window.manager.worker.join(5)
+                    window.poll()
+                    state = window.manager.snapshot()
+                    self.assertEqual(state['status'], 'finished', state['error'])
+                    self.assertEqual(state['result']['archive_start_screen'], 2)
+                    self.assertGreater(state['result']['visible_text_count'], 0)
+                    with Path(state['result']['csv']).open(encoding='utf-8-sig', newline='') as stream:
+                        records = list(csv.DictReader(stream))
+                    self.assertEqual(len(records), state['result']['visible_text_count'])
+                    self.assertEqual(records[0]['screen'], '2')
+                    self.assertTrue(records[0]['left'])
+                    window.page_format.setCurrentIndex(1)
+                    window.labels.setPlainText('游玩建议\n全年')
+                    self.assertFalse(window.page_start.isVisible())
+                    window.run()
+                    window.manager.worker.join(5)
+                    window.poll()
+                    state = window.manager.snapshot()
+                    self.assertEqual(state['status'], 'finished', state['error'])
+                    self.assertEqual(state['result']['matched_screens'], 2)
+                    self.assertEqual(state['result']['field_labels'], ['游玩建议', '全年'])
+                    with Path(state['result']['csv']).open(encoding='utf-8-sig', newline='') as stream:
+                        records = list(csv.DictReader(stream))
+                    self.assertIn('07:30-17:00开放（13:30停止入园）', [r['value'] for r in records])
+                    self.assertIn('not_found', [r['status'] for r in records])
+                    adb.assert_not_called()
+                window.new_task()
+                self.assertEqual(window.mode.currentData(), 'app_reviews')
+                self.assertFalse(window.page_run.isVisible())
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_interruptible_motion_and_task_phases(self):
         window = Desktop(self.settings.fileName() + '-data')
         try:
@@ -40,8 +94,9 @@ class NativeDesktopTests(unittest.TestCase):
             window.tabs.transition.setCurrentTime(240)
             self.assertFalse(window.tabs.cover.isVisible())
             self.assertEqual(window.tabs.currentIndex(), 2)
+            changed = QSignalSpy(window.tabs.currentChanged)
             QTest.keyClick(window, Qt.Key_1, Qt.ControlModifier)
-            QTest.qWait(120)
+            self.assertTrue(changed.count() or changed.wait(1000))
             self.assertEqual(window.tabs.currentIndex(), 0)
             self.assertFalse(window.tabs.cover.isVisible())
             QTest.mouseClick(window.toggle, Qt.LeftButton)

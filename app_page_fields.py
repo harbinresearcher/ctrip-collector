@@ -1,4 +1,5 @@
 """Read selected fields or visible text from a specified public Android page."""
+import csv
 import hashlib
 import json
 import re
@@ -10,6 +11,7 @@ from xml.etree import ElementTree as ET
 
 from app_hotel_list import swipe_results
 from core import bounds
+from hotel_quote_export import csv_cell
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from runner import REVIEW_ACTION_REQUIRED
 from sight_guide import app_nodes
@@ -266,6 +268,18 @@ def list_raw_page_runs(output):
     return sorted(result, key=lambda row: (row['modified'], row['name']), reverse=True)[:100]
 
 
+def write_page_csv(stream, result):
+    writer = csv.writer(stream)
+    writer.writerow(('name', 'screen', 'raw_hash', 'label', 'status', 'value', 'left', 'top', 'right', 'bottom'))
+    for screen in result['screens']:
+        prefix = (csv_cell(result['name']), screen['screen'], screen['raw_hash'])
+        for entry in screen.get('visible_text', ()):
+            writer.writerow((*prefix, '', 'visible', csv_cell(entry['text']), *entry['bounds']))
+        for field in screen['fields']:
+            for value in field['values'] or ['']:
+                writer.writerow((*prefix, csv_cell(field['label']), field['status'], csv_cell(value), '', '', '', ''))
+
+
 def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, max_pages=1,
                         capture_text=False, archive_start=1):
     screens, skipped = [], []
@@ -295,11 +309,25 @@ def collect_page_fields(output, title, labels, run, stop, emit, *, device=None, 
                 result.update(archive_available_screens=available_screens, archive_start_screen=archive_start,
                               next_archive_screen=next_archive_screen)
         folder.mkdir(parents=True, exist_ok=True)
+        csv_path = path.with_suffix('.csv')
+        staged = path.with_suffix('.csv.part')
         try:
+            if reason != 'in_progress':
+                with staged.open('x', encoding='utf-8-sig', newline='') as stream:
+                    write_page_csv(stream, result)
+                result['csv'] = str(csv_path)
             temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
-            temporary.replace(path)
+            if 'csv' in result:
+                staged.replace(csv_path)
+            try:
+                temporary.replace(path)
+            except OSError:
+                if 'csv' in result:
+                    csv_path.unlink(missing_ok=True)
+                raise
         finally:
             temporary.unlink(missing_ok=True)
+            staged.unlink(missing_ok=True)
         return result
 
     if run:

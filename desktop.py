@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
 from desktop_paper import Specimen, paper_style
+from app_page_fields import MAX_FIELD_SCREENS, list_raw_page_runs
 from desktop_effects import Activity, MotionButton, Pages, Check, Choice, Number, PrettyLabel, CopyButton, FocusRing, InkLine, Reveal, SlideGrip
 from desktop_theme import Lift, Series, theme, card, install_font, nav_icon, overview
 from workbench_jobs import make_job
@@ -21,7 +22,7 @@ from workbench_preview import read_scoped_mobile_preview, read_preview, write_pe
 
 KINDS = {'hotel': '酒店', 'sight': '景点', 'restaurant': '餐饮', 'shopping': '购物'}
 MODES = {'app_reviews': 'App 点评', 'app_ai': '酒店 AI 总结', 'app_gallery': '酒店 AI 图集',
-         'app_review_replay': '离线重读点评', 'reviews': '网页点评'}
+         'app_review_replay': '离线重读点评', 'reviews': '网页点评', 'app_page_fields': 'App 页面文字和字段'}
 STATUS = {'idle': '就绪', 'running': '采集中', 'stopping': '正在停止', 'error': '出错',
           'finished': '已结束', 'cancelled': '已停止', 'interrupted': '已中断'}
 FIELD_NAMES = {
@@ -344,9 +345,23 @@ class Desktop(QMainWindow):
         self.gallery.setRange(1, 500)
         self.gallery.setValue(10)
         self.gallery.setSuffix(' 页')
+        self.page_run = combo({'': '当前 Android 页面'})
+        self.page_format = combo({'text': '可见文字', 'fields': '指定标签'})
+        self.page_start = Number()
+        self.page_start.setRange(1, 1000000)
+        self.page_count = Number()
+        self.page_count.setRange(1, MAX_FIELD_SCREENS)
+        self.page_count.setSuffix(' 屏')
+        self.labels = QPlainTextEdit()
+        self.labels.setObjectName('pageLabels')
+        self.labels.setTabChangesFocus(True)
+        self.labels.setPlaceholderText('每行一个标签，例如营业时间')
+        self.labels.setFixedHeight(86)
         for title, widget in [('采集方式', self.mode), ('对象类型', self.kind), ('对象名称', self.name),
                               ('对象编号', self.code), ('详情链接', self.url), ('目标数量', self.limit),
-                              ('图集上限', self.gallery)]:
+                              ('图集上限', self.gallery), ('页面来源', self.page_run),
+                              ('读取内容', self.page_format), ('标签', self.labels),
+                              ('起始屏号', self.page_start), ('最多读取', self.page_count)]:
             form.addRow(title, widget)
         self.ai = Check('同时保存酒店首屏 AI 总结')
         self.expand = Check('展开长评并核对正文')
@@ -376,7 +391,8 @@ class Desktop(QMainWindow):
         form.addRow('滑动上限', self.swipes)
         form.addRow('ADB 路径', self.adb)
         form.addRow('设备编号', self.serial)
-        for field in (self.mode, self.kind):
+        self.mode.currentIndexChanged.connect(self.load_archives)
+        for field in (self.mode, self.kind, self.page_run, self.page_format):
             field.currentIndexChanged.connect(self.options)
         for field in (self.advanced, self.ai, self.expand):
             field.toggled.connect(self.options)
@@ -629,16 +645,39 @@ class Desktop(QMainWindow):
         self.bars.update()
         self.ring.update()
 
+    def load_archives(self):
+        if self.mode.currentData() != 'app_page_fields':
+            return
+        selected = self.page_run.currentData()
+        self.page_run.blockSignals(True)
+        try:
+            while self.page_run.count() > 1:
+                self.page_run.removeItem(1)
+            for run in list_raw_page_runs(self.output):
+                self.page_run.addItem(run['name'], run['name'])
+        except OSError as error:
+            self.log.appendPlainText(f'无法列出存档：{error}')
+        finally:
+            if selected and self.page_run.findData(selected) < 0:
+                self.page_run.addItem('存档不可用 · ' + selected, selected)
+            self.page_run.setCurrentIndex(self.page_run.findData(selected))
+            self.page_run.blockSignals(False)
+
     def options(self):
         mode = self.mode.currentData()
         reviews = mode == 'app_reviews'
         hotel = reviews and self.kind.currentData() == 'hotel'
         advanced = self.advanced.isChecked()
-        device = mode in ('app_reviews', 'app_ai', 'app_gallery')
+        page = mode == 'app_page_fields'
+        archived = page and bool(self.page_run.currentData())
+        text = self.page_format.currentData() == 'text'
+        device = mode in ('app_reviews', 'app_ai', 'app_gallery') or (page and not archived)
         for widget, visible in (
-            (self.kind, reviews), (self.name, device), (self.code, device), (self.url, mode == 'reviews'),
+            (self.kind, reviews), (self.name, device or page), (self.code, device and not page), (self.url, mode == 'reviews'),
             (self.limit, reviews or mode == 'reviews'), (self.gallery, mode == 'app_gallery'),
-            (self.ai, hotel), (self.expand, reviews), (self.advanced, mode != 'app_review_replay'),
+            (self.page_run, page), (self.page_format, page), (self.labels, page and not text),
+            (self.page_start, archived and text), (self.page_count, page and (text or not archived)),
+            (self.ai, hotel), (self.expand, reviews), (self.advanced, not archived and mode != 'app_review_replay'),
         ):
             self.form.setRowVisible(widget, visible)
         for widget, visible in (
@@ -649,9 +688,11 @@ class Desktop(QMainWindow):
             (self.adb, device), (self.serial, device)
         ):
             self.details.setRowVisible(widget, visible)
-        self.extra.display(advanced and mode != 'app_review_replay')
-        self.start.setText('开始重读    F9' if mode == 'app_review_replay' else '开始采集    F9')
+        self.extra.display(advanced and not archived and mode != 'app_review_replay')
+        self.start.setText('开始重读    F9' if archived or mode == 'app_review_replay' else '开始采集    F9')
         self.tip.setText({
+            'app_page_fields': ('从选定存档按屏号读取可见文字。' if text else '核对所选存档的全部页面，每行填写一个标签。')
+                               if archived else '打开携程公开页面，填写与页面一致的标题。默认只读当前屏。',
             'app_reviews': '请在携程 App 打开对应点评列表。展开长评默认跳过已有展开正文，仍需逐屏查找。',
             'app_ai': '请打开酒店点评页，停在 AI 总结可见的位置。',
             'app_gallery': '请打开酒店 AI 图集，停在第一张图片。',
@@ -662,6 +703,13 @@ class Desktop(QMainWindow):
     def request(self):
         mode = self.mode.currentData()
         advanced = self.advanced.isChecked()
+        if mode == 'app_page_fields':
+            text = self.page_format.currentData() == 'text'
+            run = self.page_run.currentData()
+            return dict(mode=mode, name=self.name.text().strip(), field_capture_text=text,
+                        field_labels=[] if text else self.labels.toPlainText().strip().splitlines(),
+                        field_archive_run=run, field_archive_start=self.page_start.value() if run and text else 1,
+                        field_max_pages=self.page_count.value() if text or not run else 1)
         if mode == 'app_review_replay':
             return dict(mode=mode, review_kinds=list(KINDS))
         if mode == 'reviews':
@@ -687,6 +735,11 @@ class Desktop(QMainWindow):
         if self.active:
             return
         self.mode.setCurrentIndex(0)
+        self.page_run.setCurrentIndex(0)
+        self.page_format.setCurrentIndex(0)
+        self.page_start.setValue(1)
+        self.page_count.setValue(1)
+        self.labels.clear()
         for box in (self.name, self.code, self.url):
             box.clear()
         for option in (self.advanced, self.expand, self.reread, self.ai, self.more_ai, self.images):
@@ -734,6 +787,7 @@ class Desktop(QMainWindow):
             self.manager = TaskManager(self.output)
             self.report.clear()
             self.log.clear()
+            self.page_run.setCurrentIndex(0)
             self.refresh()
             self.poll()
 
@@ -813,6 +867,7 @@ class Desktop(QMainWindow):
         self.navigate(4)
 
     def refresh(self):
+        self.load_archives()
         self.update_overview()
         self.pages = [None]
         self.load_page()
