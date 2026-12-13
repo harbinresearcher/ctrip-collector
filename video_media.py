@@ -72,7 +72,12 @@ def download_videos(source, output, limit=20, stop=None, opener=None, delay=1.5)
                     if stop.is_set():
                         report['reason'] = 'cancelled'
                         break
-                    row = json.loads(line)
+                    try:
+                        row = json.loads(line)
+                    except ValueError as exc:
+                        raise ValueError('视频采集需要本工具导出的评论 JSONL，请确认 --download-video 指向的文件。') from exc
+                    if not isinstance(row, dict):
+                        raise ValueError('视频采集需要本工具导出的评论 JSONL，请确认 --download-video 指向的文件。')
                     data = row.get('data')
                     if not isinstance(data, dict) or not row.get('object_key') or not (data.get('commentId') or data.get('id')):
                         raise ValueError('评论缺少对象或稳定评论 ID')

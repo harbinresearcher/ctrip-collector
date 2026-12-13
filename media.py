@@ -87,7 +87,14 @@ def download_media(source, output, limit=20, stop=None, fetch=None, delay=1.5):
                     if stop.is_set():
                         report['reason'] = 'cancelled'
                         break
-                    row = json.loads(line)
+                    try:
+                        row = json.loads(line)
+                    except ValueError as exc:
+                        # 5.1 传错文件（例如对象快照）时要指出该给什么，
+                        #     而不是把解码器原文「Expecting property name...」写进报告。
+                        raise ValueError('图片采集需要本工具导出的评论 JSONL，请确认 --download-media 指向的文件。') from exc
+                    if not isinstance(row, dict) or not isinstance(row.get('data'), dict):
+                        raise ValueError('图片采集需要本工具导出的评论 JSONL，请确认 --download-media 指向的文件。')
                     comment_id = row['data'].get('commentId') or row['data'].get('id')
                     if not comment_id or not row.get('object_key'):
                         raise ValueError('评论缺少对象或稳定评论ID')
