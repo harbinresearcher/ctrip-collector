@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
     QStackedWidget, QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
+from desktop_paper import Specimen, paper_style
 from desktop_effects import Check, Choice, Number, PrettyLabel, CopyButton, FocusRing, InkLine, Reveal, SlideGrip
 from desktop_theme import Lift, Series, theme, card, install_font, nav_icon, overview
 from workbench_jobs import make_job
@@ -62,6 +63,7 @@ def table(headers, stretch):
     grid.setEditTriggers(QAbstractItemView.NoEditTriggers)
     grid.setAlternatingRowColors(True)
     grid.setShowGrid(False)
+    grid.setWordWrap(False)
     grid.verticalHeader().hide()
     grid.verticalHeader().setDefaultSectionSize(40)
     grid.horizontalHeader().setSectionResizeMode(stretch, QHeaderView.Stretch)
@@ -84,16 +86,16 @@ def populate(grid, rows, numeric=()):
         grid.selectRow(0)
 
 
-def logo():
+def logo(paper=False):
     tile = QPixmap(64, 64)
     tile.fill(Qt.transparent)
     with QPainter(tile) as paint:
         paint.setRenderHint(QPainter.Antialiasing)
         paint.setPen(Qt.NoPen)
-        paint.setBrush(QColor('#4a9d9a'))
+        paint.setBrush(QColor('#141413' if paper else '#4a9d9a'))
         paint.drawRoundedRect(0, 0, 64, 64, 13, 13)
         for x, height in ((13, 18), (27, 32), (41, 40)):
-            paint.setBrush(QColor('#e8b86d' if x == 13 else '#ffffff'))
+            paint.setBrush(QColor('#e3dacc' if paper else '#e8b86d' if x == 13 else '#ffffff'))
             paint.drawRoundedRect(x, 51-height, 10, height, 3, 3)
     return QIcon(tile)
 
@@ -104,8 +106,11 @@ class Desktop(QMainWindow):
         self.setWindowTitle('携程采集工作台')
         self.setWindowIcon(logo())
         self.resize(1300, 848)
-        self.setMinimumSize(540, 540)
+        self.setMinimumSize(540, 596)
         self.settings = QSettings('CtripCollector', 'Desktop')
+        self.paper = Check('Anthropic 纸张风格')
+        self.paper.setChecked(self.settings.value('paper', True, type=bool))
+        self.paper.toggled.connect(lambda: self.apply_theme(self.dark.isChecked()))
         self.dark = Check('暗色模式')
         self.dark.setChecked(self.settings.value('dark', False, type=bool))
         self.dark.toggled.connect(self.apply_theme)
@@ -134,7 +139,7 @@ class Desktop(QMainWindow):
         rail.setContentsMargins(16,32,16,24)
         rail.setSpacing(8)
         brand = QHBoxLayout()
-        icon = QLabel()
+        icon = self.brand_icon = QLabel()
         icon.setPixmap(self.windowIcon().pixmap(32,32))
         brand.addWidget(icon)
         self.brand = label('携程采集工作台','heading')
@@ -172,13 +177,14 @@ class Desktop(QMainWindow):
         self.motion.setChecked(self.settings.value('reduceMotion', False, type=bool))
         self.motion.toggled.connect(self.motion_changed)
         self.motion_changed(self.motion.isChecked())
+        rail.addWidget(self.paper)
         rail.addWidget(self.dark)
         rail.addWidget(self.motion)
         self.rail = rail
         self.sidebar = sidebar
         self.shell = shell
         self.rail_extras = [self.brand, self.group_label, self.status, self.path_label, self.folder_action,
-                            self.open_folder, self.dark, self.motion]
+                            self.open_folder, self.paper, self.dark, self.motion]
         self.frost = QLabel(canvas)
         self.frost.hide()
         blur = QGraphicsBlurEffect(self.frost)
@@ -215,7 +221,7 @@ class Desktop(QMainWindow):
         self.search.setAccessibleName('搜索本地 App 点评')
         self.search.setFixedHeight(36)
         self.search.setMaximumWidth(360)
-        self.search.addAction(nav_icon(6), QLineEdit.LeadingPosition)
+        self.search_icon = self.search.addAction(nav_icon(6), QLineEdit.LeadingPosition)
         self.search.returnPressed.connect(self.search_data)
         self.search.textChanged.connect(self.clear_search)
         self.query = ''
@@ -243,7 +249,8 @@ class Desktop(QMainWindow):
         create = button('新建任务', self.new_task)
         create.setObjectName('primary')
         create.setShortcut(QKeySequence.New)
-        top.addWidget(Lift(create,True))
+        self.create_action = Lift(create,True)
+        top.addWidget(self.create_action)
         main.addLayout(top)
         self.tabs = QStackedWidget()
         main.addWidget(self.tabs,1)
@@ -271,7 +278,15 @@ class Desktop(QMainWindow):
             value.setAlignment(Qt.AlignRight)
             value.setWordWrap(False)
             self.metrics.append(value)
-            box.addWidget(value)
+            if index == 0:
+                self.feature = tile.child
+                self.moth = Specimen()
+                line = QHBoxLayout()
+                line.addWidget(self.moth)
+                line.addWidget(value,1)
+                box.addLayout(line)
+            else:
+                box.addWidget(value)
             metrics.addWidget(tile,1)
         charts = QHBoxLayout()
         charts.setSpacing(16)
@@ -386,9 +401,10 @@ class Desktop(QMainWindow):
         controls.addWidget(self.next)
         data.addLayout(controls)
         self.grid = table(['类型', '对象', '评分', '点评正文', '采集时间'], 3)
-        for index, width in ((0, 62), (1, 158), (2, 58), (4, 164)):
+        for index, width in ((0, 62), (1, 158), (2, 58), (4, 196)):
             self.grid.setColumnWidth(index, width)
         self.body = QPlainTextEdit(readOnly=True)
+        self.body.setObjectName('reader')
         self.body.setPlaceholderText('这里会显示选中点评的正文和字段。可按 Ctrl+C 复制选中内容。')
         body_split = QSplitter(Qt.Vertical)
         body_split.setHandleWidth(2)
@@ -421,6 +437,7 @@ class Desktop(QMainWindow):
         self.grip = SlideGrip(self)
         self.row_layouts = [metrics, charts, split]
         self.controls = controls
+        self.apply_theme(self.dark.isChecked())
         self.navigate(0)
         self.search.setFocus()
         self.grid.itemSelectionChanged.connect(self.describe)
@@ -472,7 +489,7 @@ class Desktop(QMainWindow):
         self.grip.setGeometry(width-4,0,8,self.height())
         self.grip.raise_()
         compact = width < 192
-        self.rail.setContentsMargins(8 if compact else 16,24,8 if compact else 16,24)
+        self.rail.setContentsMargins(8 if compact else 16,16,8 if compact else 16,16)
         for widget in self.rail_extras:
             widget.setVisible(not compact)
         for item in self.nav:
@@ -482,7 +499,23 @@ class Desktop(QMainWindow):
     def apply_theme(self, dark):
         QApplication.styleHints().setColorScheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
         self.setProperty('dark', dark)
-        self.setStyleSheet(theme(dark))
+        paper = self.paper.isChecked()
+        self.setProperty('paper', paper)
+        self.settings.setValue('paper',paper)
+        self.setWindowIcon(logo(paper))
+        if hasattr(self, 'feature'):
+            self.brand_icon.setPixmap(self.windowIcon().pixmap(32,32))
+            self.feature.setProperty('featured',paper)
+            self.moth.setVisible(paper and len(self.metrics[0].text()) < 6)
+            self.toggle.setIcon(nav_icon(5,paper,dark))
+            self.search_icon.setIcon(nav_icon(6,paper,dark))
+            for i, item in enumerate(self.nav):
+                item.setIcon(nav_icon(i,paper,dark))
+            for frame in self.findChildren(Lift):
+                frame.shadow.setEnabled(not paper)
+                frame.animation.stop()
+                frame.draw(0)
+        self.setStyleSheet(paper_style(dark) if paper else theme(dark))
         self.settings.setValue('dark', dark)
 
     def reflow(self):
@@ -538,6 +571,7 @@ class Desktop(QMainWindow):
 
     def navigate(self, index):
         self.tabs.setCurrentIndex(index)
+        self.create_action.setVisible(index != 1)
         self.title.setText(self.nav[index].toolTip())
         self.crumb.setText('工作台   /   ' + self.title.text())
         self.drawer_open = False
@@ -556,8 +590,10 @@ class Desktop(QMainWindow):
             self.bars.values = self.ring.values = []
         else:
             counts = [sum(n for (_, key), n in totals.items() if key == i) for i in range(3)]
+            self.moth.setVisible(self.paper.isChecked() and sum(counts) < 10000)
             for value, n in zip(self.metrics, (sum(counts), counts[2], counts[1])):
                 value.setText(f'{n:,}')
+                value.setStyleSheet('font-size:32px' if n >= 100000 else '')
             self.bars.values = [(text, sum(n for (key, _), n in totals.items() if kind == key))
                                 for kind,text in KINDS.items()]
             self.ring.values = [('已展开',counts[2]), ('待复查',counts[1])]

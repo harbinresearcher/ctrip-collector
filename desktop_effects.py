@@ -20,7 +20,7 @@ class Halo(QWidget):
         with QPainter(self) as p:
             p.setRenderHint(QPainter.Antialiasing)
             for inset, alpha in ((1, 22), (2, 36), (3, 55), (4, 85)):
-                p.setPen(QPen(QColor(74,157,154,alpha),1))
+                p.setPen(QPen(QColor(135,134,127,alpha) if self.window().property('paper') else QColor(74,157,154,alpha),1))
                 p.drawRoundedRect(QRectF(self.rect()).adjusted(inset,inset,-inset,-inset),16-inset,16-inset)
 
 
@@ -151,7 +151,7 @@ class InkLine(QWidget):
 
     def paintEvent(self, event):
         with QPainter(self) as p:
-            p.setPen(QColor('#89c9c3' if self.window().property('dark') else '#3d8380'))
+            p.setPen(self.palette().windowText().color())
             y = (self.height()+self.fontMetrics().ascent()-self.fontMetrics().descent())/2
             for i,(x,glyph) in enumerate(self.glyphs):
                 age = self.time-i*22
@@ -239,7 +239,7 @@ class CopyButton(QPushButton):
                 p.setRenderHint(QPainter.Antialiasing)
                 p.translate(22,self.height()/2+self.fontMetrics().height()/8)
                 p.scale(self.scale,self.scale)
-                p.setPen(QPen(QColor('#4a9d9a'),1.8,Qt.SolidLine,Qt.RoundCap))
+                p.setPen(QPen(self.palette().windowText().color(),1.8,Qt.SolidLine,Qt.RoundCap))
                 p.drawLine(-5,0,-2,3)
                 p.drawLine(-2,3,5,-5)
 
@@ -247,7 +247,7 @@ class CopyButton(QPushButton):
 def chevron(widget, y, direction):
     with QPainter(widget) as p:
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor('#6b8e8e'),1.5,Qt.SolidLine,Qt.RoundCap))
+        p.setPen(QPen(QColor('#87867f' if widget.window().property('paper') else '#6b8e8e'),1.5,Qt.SolidLine,Qt.RoundCap))
         p.translate(widget.width()-15, y)
         p.drawLine(-4,-direction*2,0,direction*2)
         p.drawLine(0,direction*2,4,-direction*2)

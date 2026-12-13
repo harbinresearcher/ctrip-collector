@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QPainter, QPixmap, QIcon, QPen, QFont, QFontDa
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QGraphicsDropShadowEffect, QFrame,
                                QApplication)
 from workbench_preview import fold_state_sql
+from desktop_paper import SERIES, DARK_SERIES
 
 PALETTE = ('#4a9d9a', '#e8b86d', '#c17767', '#6b8e8e')
 STYLE = """
@@ -120,7 +121,7 @@ class Lift(QWidget):
         self.shadow.setColor(QColor(74,157,154,51) if self.primary else QColor(0,0,0,round(10+10*t)))
 
     def animate(self, end):
-        if QApplication.instance().property('reduceMotion'):
+        if self.window().property('paper') or QApplication.instance().property('reduceMotion'):
             return
         self.animation.stop()
         self.animation.setStartValue(float(self.animation.currentValue() or 0))
@@ -171,44 +172,49 @@ class Series(QWidget):
             p.setRenderHint(QPainter.Antialiasing)
             width, height = self.width(), self.height()
             dark = self.window().property('dark')
+            paper = self.window().property('paper')
+            colors = (DARK_SERIES if dark else SERIES) if paper else PALETTE
+            ink = '#ebe4dd' if dark else '#141413' if paper else '#3a3330'
+            muted = ('#b0aea5' if dark else '#3d3d3a') if paper else '#a8c2bf' if dark else '#6b8e8e'
+            track = QColor(135,134,127,42) if paper else QColor(212,160,136,38)
             total = sum(n for _, n in self.values)
             if self.ring:
                 d = min(height-24, width*.44)
                 rect = QRectF(12,(height-d)/2,d,d)
-                p.setPen(QPen(QColor(212,160,136,38),16))
+                p.setPen(QPen(track,16))
                 p.drawEllipse(rect)
                 angle = 90*16
                 for i, (_, n) in enumerate(self.values):
                     span = round(5760*n/total) if total else 0
-                    p.setPen(QPen(QColor(PALETTE[i]),16))
+                    p.setPen(QPen(QColor(colors[i]),16))
                     p.drawArc(rect,angle,-span)
                     angle -= span
-                p.setPen(QColor('#ebe4dd' if dark else '#3a3330'))
+                p.setPen(QColor(ink))
                 p.drawText(rect, Qt.AlignCenter, f'{total:,} 条' if total else '暂无数据')
             for i,(name,n) in enumerate(self.values):
                 y = int((i+.5)*height/len(self.values))
                 left = int(d)+40 if self.ring else 0
-                p.setPen(QColor('#a8c2bf' if dark else '#6b8e8e'))
+                p.setPen(QColor(muted))
                 p.drawText(left+16,y+5,name)
-                p.setPen(QColor('#ebe4dd' if dark else '#3a3330'))
+                p.setPen(QColor(ink))
                 p.drawText(QRectF(width-80,y-12,80,24),Qt.AlignRight|Qt.AlignVCenter,f'{n:,}')
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(PALETTE[i]))
+                p.setBrush(QColor(colors[i]))
                 p.drawEllipse(left,y-4,8,8)
                 if not self.ring:
                     length = max(0,width-136)
-                    p.setBrush(QColor(212,160,136,38))
+                    p.setBrush(track)
                     p.drawRoundedRect(QRectF(64,y-5,length,10),5,5)
                     if n:
-                        p.setBrush(QColor(PALETTE[i]))
+                        p.setBrush(QColor(colors[i]))
                         p.drawRoundedRect(QRectF(64,y-5,length*n/max(v for _,v in self.values),10),5,5)
 
-def nav_icon(index):
+def nav_icon(index, paper=False, dark=False):
     tile = QPixmap(40,40)
     tile.fill(Qt.transparent)
     with QPainter(tile) as p:
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor('#6b8e8e'),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+        p.setPen(QPen(QColor(('#b0aea5' if dark else '#3d3d3a') if paper else '#6b8e8e'),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
         if index == 5:
             for y in (9,20,31):
                 p.drawLine(5,y,35,y)
