@@ -15,7 +15,7 @@ from zipfile import BadZipFile, ZipFile
 from object_identity import list_object_refs
 from android_tools import emulator_readiness
 from mobile_sight_queue import list_sight_queues
-from sight_queue_ai_export import build_sight_queue_ai_export
+from sight_queue_ai_export import build_sight_queue_ai_export, sight_queue_ai_csv
 from sight_gallery_checkpoint import list_pending_galleries
 from sight_gallery_chain import list_gallery_chains, open_saved_gallery, read_gallery_chain
 from sight_queue_research import open_sight_queue_research
@@ -113,8 +113,11 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
             # /* ===== 步骤1：输出接口结果；数据源：任务状态；操作：1) UTF8编码 2) 禁止缓存 ===== */
             logger.info('开始发送接口响应')
             body = json.dumps(value, ensure_ascii=False).encode('utf-8')
+            self.reply_bytes(status, body, 'application/json; charset=utf-8', filename)
+
+        def reply_bytes(self, status, body, content_type, filename):
             self.send_response(status)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
@@ -251,7 +254,7 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.reply(400, {'error': str(exc)})
                 except (OSError, sqlite3.Error):
                     self.reply(500, {'error': '无法读取本地景点待补清单'})
-            elif urlsplit(self.path).path == '/api/sight-queue-ai':
+            elif urlsplit(self.path).path in ('/api/sight-queue-ai', '/api/sight-queue-ai-csv'):
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 queues = params.get('queue', [])
                 try:
@@ -261,7 +264,11 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                 except (ValueError, OSError):
                     self.reply(404, {'error': '找不到此队列可导出的景点 AI 总结'})
                 else:
-                    self.reply(200, bundle, filename=f'sight-queue-ai-{bundle["queue_id"]}.json')
+                    stem = f'sight-queue-ai-{bundle["queue_id"]}'
+                    if urlsplit(self.path).path.endswith('-csv'):
+                        self.reply_bytes(200, sight_queue_ai_csv(bundle), 'text/csv; charset=utf-8', stem + '.csv')
+                    else:
+                        self.reply(200, bundle, filename=stem + '.json')
             elif urlsplit(self.path).path == '/api/sight-queue-research':
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 queues = params.get('queue', [])

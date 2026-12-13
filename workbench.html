@@ -261,6 +261,7 @@ input,textarea,select{transition:box-shadow 120ms,border-color 120ms}
   <p id="sightQueueSavedStatus" class="hint" role="status"></p>
   <div class="graph-actions">
     <a id="sightQueueSavedResearch" class="hint" download hidden>下载研究批次（ZIP）</a>
+    <a id="sightQueueSavedAiCsv" class="hint" download hidden>下载所选队列 AI 分段表（CSV）</a>
     <a id="sightQueueSavedAi" class="hint" download hidden>下载所选队列 AI 总结（JSON）</a>
   </div>
   <details id="sightQueueGallery" hidden>
@@ -730,6 +731,7 @@ function showSightQueueForm(){
   const aiSaved=resume&&sightQueueResume.selectedOptions[0]?.dataset.aiSaved==='true';
   for(const [id,path,available] of [
     ['sightQueueSavedResearch','/api/sight-queue-research',resume],
+    ['sightQueueSavedAiCsv','/api/sight-queue-ai-csv',aiSaved],
     ['sightQueueSavedAi','/api/sight-queue-ai',aiSaved],
   ]){
     const link=$(id),href=available?sightQueueExportUrl(sightQueueResume.value,path):'';
@@ -2796,7 +2798,10 @@ function renderSightQueue(box,result){
     const actions=document.createElement('div');
     actions.className='graph-actions';
     const downloads=[[researchHref,'下载研究批次（ZIP）']];
-    if(aiSaved)downloads.push([sightQueueExportUrl(result.queue_id,'/api/sight-queue-ai'),'下载队列 AI 总结（JSON）']);
+    if(aiSaved)downloads.push(
+      [sightQueueExportUrl(result.queue_id,'/api/sight-queue-ai-csv'),'下载队列 AI 分段表（CSV）'],
+      [sightQueueExportUrl(result.queue_id,'/api/sight-queue-ai'),'下载队列 AI 总结（JSON）']
+    );
     for(const [href,label] of downloads){
       const link=document.createElement('a');
       link.href=href;

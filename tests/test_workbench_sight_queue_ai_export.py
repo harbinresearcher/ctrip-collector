@@ -1,4 +1,6 @@
+import csv
 import http.client
+import io
 import json
 import tempfile
 import unittest
@@ -65,6 +67,39 @@ def local_http(folder):
 
 
 class SightQueueAIExportTests(unittest.TestCase):
+    def test_csv_preserves_sections_and_missing_objects_in_order(self):
+        with tempfile.TemporaryDirectory() as folder:
+            queue = ai_queue(folder, 4, 9, 2, 6)
+            expanded, pending, preview, missing = queue['items']
+            write_summary(folder, queue, expanded, 'a' * 32, checkpoint={'section_count': 2},
+                          sections=[{'topic': '景色', 'body': '一行，正文\n第二行'},
+                                    {'topic': '=1+1', 'body': '+内容'}])
+            write_summary(folder, queue, preview, 'b' * 32, checkpoint={'summary_state': 'preview'},
+                          summary_state='preview')
+            write_summary(folder, queue, missing, 'c' * 32, queue_id='f' * 32)
+            save_sight_queue(folder, queue)
+            with local_http(folder) as connection:
+                connection.request('GET', f"/api/sight-queue-ai-csv?queue={queue['queue_id']}")
+                response = connection.getresponse()
+                data = response.read()
+                self.assertEqual(response.status, 200)
+                self.assertIn('text/csv', response.getheader('Content-Type'))
+                self.assertIn('.csv', response.getheader('Content-Disposition'))
+            self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
+            self.assertNotIn(b'private', data)
+            rows = list(csv.DictReader(io.StringIO(data.decode('utf-8-sig'))))
+            self.assertEqual([row['object_ref'] for row in rows], ['sight-4', 'sight-4', 'sight-9', 'sight-2', 'sight-6'])
+            self.assertEqual(rows[0]['body'], '一行，正文\n第二行')
+            self.assertEqual(rows[0]['review_count_text'], '123条点评')
+            self.assertEqual(rows[0]['image_count_display'], '140')
+            self.assertEqual(rows[1]['position'], '2')
+            self.assertEqual(rows[1]['topic'], "'=1+1")
+            self.assertEqual(rows[1]['body'], "'+内容")
+            self.assertEqual(rows[2]['status'], 'not_attempted')
+            self.assertEqual(rows[3]['summary_state'], 'preview')
+            self.assertEqual(rows[4]['status'], 'unavailable')
+            self.assertEqual(rows[4]['body'], '')
+
     def test_attachment_preserves_queue_order_and_labels_unavailable_reports(self):
         with tempfile.TemporaryDirectory() as folder:
             queue = ai_queue(folder, 4, 9, 2, 6, 13, 14, 15)

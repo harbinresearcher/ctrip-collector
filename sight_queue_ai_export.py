@@ -1,8 +1,11 @@
 """Build a download from sight queue AI reports with verified local provenance."""
 
+import csv
+import io
 import json
 from pathlib import Path
 
+from hotel_quote_export import csv_cell
 from mobile_sight_queue import AI_REPORT_FILE, load_sight_queue
 from object_identity import MAX_EVIDENCE_BYTES
 from sight_ai import SOURCE
@@ -104,3 +107,21 @@ def build_sight_queue_ai_export(output, queue_id):
     return {'queue_id': queue_id, 'scope': 'saved_sight_ai_summaries', 'complete': False,
             'requested_count': len(items), 'exported_count': exported,
             'omitted_count': len(items) - exported, 'items': items}
+
+
+def sight_queue_ai_csv(bundle):
+    text = io.StringIO(newline='')
+    writer = csv.writer(text)
+    writer.writerow(('queue_id', 'object_ref', 'name', 'status', 'summary_state', 'section_count',
+                     'position', 'topic', 'body', 'score_text', 'review_count_text', 'image_count_display'))
+    for item in bundle['items']:
+        review = item.get('review_display', {})
+        images = item.get('ai_selected_images', {})
+        sections = item.get('sections', [])
+        for index, section in enumerate(sections or [{}], 1):
+            row = (bundle['queue_id'], item['object_ref'], item['name'], item['status'],
+                   item.get('summary_state'), item.get('section_count'), index if sections else None,
+                   section.get('topic'), section.get('body'), review.get('score_text'),
+                   review.get('count_text'), images.get('display_count'))
+            writer.writerow(csv_cell(value) for value in row)
+    return text.getvalue().encode('utf-8-sig')
