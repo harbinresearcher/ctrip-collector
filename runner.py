@@ -86,9 +86,16 @@ class Adb:
     def run(self, *args, timeout=None):
         selector = ['-s', self.serial] if self.serial and args != ('devices',) else []
         command = [self.executable, *selector, *args]
-        result = subprocess.run(command, capture_output=True, encoding='utf-8', errors='replace',
-                                timeout=self.command_timeout if timeout is None else timeout,
-                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        try:
+            result = subprocess.run(command, capture_output=True, encoding='utf-8', errors='replace',
+                                    timeout=self.command_timeout if timeout is None else timeout,
+                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except OSError as exc:
+            # 5.0 adb 路径不存在或是目录时，不要回 `[WinError 2] 系统找不到指定的文件。`：
+            #     要指出是哪个路径、以及该怎么改。
+            detail = str(exc.strerror or exc).strip().rstrip('。.')
+            raise RuntimeError(f'无法运行 adb（{self.executable}）：{detail}。'
+                               '请用 --adb 指定 adb.exe 的实际路径。') from exc
         if result.returncode:
             raise RuntimeError((result.stderr or result.stdout).strip())
         return result.stdout
