@@ -90,8 +90,15 @@ def capture_current_gallery_frame(adb, baseline, region, output, object_key, con
 
 def read_gallery_screenshot(adb):
     command = [adb.executable, '-s', adb.serial, 'exec-out', 'screencap', '-p']
-    result = subprocess.run(command, capture_output=True, timeout=35,
-                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=35,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError('图集截图读取超时（35 秒），请重试') from exc
+    except OSError as exc:
+        # 不要回 `[WinError 2] 系统找不到指定的文件。`：要指出是哪个 adb。
+        detail = str(exc.strerror or exc).strip().rstrip('。.')
+        raise RuntimeError(f'无法运行 adb（{adb.executable}）：{detail}') from exc
     if result.returncode:
         raise RuntimeError('图集截图读取失败')
     return result.stdout
