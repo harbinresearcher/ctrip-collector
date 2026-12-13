@@ -79,7 +79,10 @@ class WorkbenchRunHistory:
     @contextmanager
     def database(self, *, write=False):
         try:
-            if self.path.resolve().parent != self.path.parent or self.path.is_symlink():
+            # 两边都要规范化再比：Windows 上输出目录可能带 8.3 短名（如 RUNNER~1），
+            # resolve() 会展开成长名，直接比「解析后的父目录 != 未解析的父目录」会把
+            # 正常目录判成越界，工作台于是一个任务都起不来。
+            if self.path.resolve().parent != self.path.parent.resolve() or self.path.is_symlink():
                 raise RuntimeError('工作台运行记录必须是输出目录中的文件。')
             path = self.path if write else self.path.as_uri() + '?mode=ro'
             with closing(sqlite3.connect(path, uri=not write)) as db, db:
