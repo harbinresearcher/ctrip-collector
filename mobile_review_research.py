@@ -209,13 +209,21 @@ def _overview_rows(manifest, observations):
                 if isinstance(row, dict) and (topic := hotel_topic(row.get('text'))):
                     yield screen, 'topic', topic['label'], topic['display_count']
     context = manifest['sampling_context']
+    # 屏次必须是正整数：老报告里写成字符串 "2" 时，后面的 screen > screens
+    # 会抛 TypeError，整份研究包都导不出来。
     for observation in context.get('hotel_rating_observations', []):
+        screen = observation.get('screen') if isinstance(observation, dict) else None
+        if type(screen) is not int or screen < 1:
+            continue
         for label, score in observation['scores'].items():
-            yield observation['screen'], 'score', label, score
+            yield screen, 'score', label, score
     for observation in context.get('shopping_rating_observations', []):
-        yield observation['screen'], 'score', '总评分', observation['overall_score']
+        screen = observation.get('screen') if isinstance(observation, dict) else None
+        if type(screen) is not int or screen < 1:
+            continue
+        yield screen, 'score', '总评分', observation['overall_score']
         for label, score in observation['rating_dimensions'].items():
-            yield observation['screen'], 'score', label, score
+            yield screen, 'score', label, score
 
 
 def _add_overview_table(archive, manifest, report):
