@@ -14,7 +14,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe app.py --desktop --output data
 ```
 
-默认打开独立的 Qt 桌面窗口。左侧设置采集任务，右侧查看点评、历史和任务报告。F9 启动，F5 刷新。App 点评、酒店 AI 总结和图集需要已连接的 Android 设备。离线重读可直接使用原数据目录。旧版批量、目录和诊断工具仍可通过 `python app.py --workbench --output data` 打开。
+默认打开独立的 Qt 桌面窗口。左侧切换数据概览、采集任务、点评数据、任务历史和任务报告。使用 Ctrl+F 搜索本地 App 点评正文、对象名称或编号，回车查看结果。F9 启动，F5 刷新。App 点评、酒店 AI 总结和图集需要已连接的 Android 设备。离线重读可直接使用原数据目录。旧版批量、目录和诊断工具仍可通过 `python app.py --workbench --output data` 打开。
 
 ```powershell
 adb devices

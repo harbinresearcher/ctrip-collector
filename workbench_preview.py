@@ -109,7 +109,7 @@ def write_pending_csv(folder, object_ref, output):
             writer.writerow([*(csv_cell(value) for value in row[:-1]), evidence.get('run_id'), evidence.get('screen')])
 
 
-def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, review_state=None):
+def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, review_state=None, search=''):
     # /* ===== 步骤1：读取手机评论；数据源：独立手机库；操作：1) 只读分页 2) 标明身份来源 ===== */
     logger.info('开始读取手机评论预览')
     if before is not None and (type(before) is not int or not 0 < before <= 9223372036854775807):
@@ -144,6 +144,12 @@ def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, r
         has_expanded = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_expansions'").fetchone()
         has_row_expand = any(column[1] == 'has_expand'
                              for column in db.execute('PRAGMA table_info(reviews_scoped)'))
+        if scoped and search:
+            columns = ['place', 'object_id', 'content']
+            if has_expanded:
+                columns.append('(SELECT expanded_content FROM reviews_scoped_expansions WHERE review_key=reviews_scoped.key)')
+            conditions.append('(' + ' OR '.join(f'instr(lower({col}), lower(?))>0' for col in columns) + ')')
+            params.extend([search] * len(columns))
         if review_state is not None:
             db.execute('BEGIN')
             state_sql = fold_state_sql(observed, has_expanded, has_row_expand)
@@ -209,10 +215,10 @@ def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, r
             'scope': 'mobile_scoped_database' if scoped else 'mobile_ui_database'}
 
 
-def read_scoped_mobile_preview(folder, before=None, *, object_ref=None, review_state=None):
+def read_scoped_mobile_preview(folder, before=None, *, object_ref=None, review_state=None, search=''):
     # 从作用域表读取点评及其首次保存时的编号来源。
     logger.info('开始读取作用域评论预览')
-    result = read_mobile_preview(folder, before=before, scoped=True, object_ref=object_ref, review_state=review_state)
+    result = read_mobile_preview(folder, before=before, scoped=True, object_ref=object_ref, review_state=review_state, search=search)
     logger.info('作用域评论预览读取完成')
     return result
 

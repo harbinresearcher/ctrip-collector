@@ -1,16 +1,18 @@
 """Native Qt workbench. Tasks run directly in the shared collection engine."""
+import getpass
 import json
 import sqlite3
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl, QSettings
-from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QKeySequence
+from PySide6.QtCore import Qt, QSize, QTimer, QUrl, QSettings
+from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QFormLayout,
+    QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLineEdit, QComboBox, QCheckBox, QSpinBox, QPushButton, QLabel, QPlainTextEdit,
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
-    QTabWidget, QScrollArea, QFileDialog, QMessageBox, QToolBar,
+    QStackedWidget, QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
+from desktop_theme import FocusRing, Lift, Series, STYLE, card, install_font, nav_icon, overview
 from workbench_jobs import make_job
 from workbench_tasks import TaskManager
 from workbench_preview import read_scoped_mobile_preview, read_preview, write_pending_csv
@@ -30,32 +32,6 @@ FIELD_NAMES = {
     'shopping_reaction_count_display': '互动数', 'full_text_entry_observed': '曾见全文入口',
     'latest_has_expand': '最近可见展开入口', 'media_layout_unrecognized': '图片布局未识别',
 }
-STYLE = """
-QWidget {font:12px "Microsoft YaHei UI"; color:#1e293b}
-QMainWindow,QWidget#panel,QTabWidget::pane,QTableWidget,QPlainTextEdit,QScrollArea {background:#fff}
-QToolBar, QToolBar * {background:#f8fafc; border:0; spacing:6px; padding:4px}
-QToolButton:hover, QPushButton:hover, QHeaderView::section:hover {background:#eaf2ff}
-QLabel#heading {font-size:14px; font-weight:600}
-QLabel#hint {color:#52657e; padding:4px 0}
-QLineEdit,QSpinBox,QComboBox,QPushButton {background:#fff; border:1px solid #dbe3ee; border-radius:4px; padding:3px 7px; min-height:21px}
-QLineEdit:focus,QSpinBox:focus,QComboBox:focus {border-color:#6695dc; background:#f7fbff}
-QPushButton#primary {background:#245ed2; color:white; border:0; font-weight:600; padding:6px}
-QPushButton#primary:hover {background:#194cab}
-QPushButton:disabled,QPushButton#primary:disabled {color:#8896aa; background:#eef2f7}
-QCheckBox {padding:3px 0; spacing:7px}
-QTabWidget::pane,QPlainTextEdit,QTableWidget,QScrollArea {border:0}
-QTabBar::tab {padding:8px 16px; border-bottom:2px solid #e2e8f0; color:#52657e}
-QTabBar::tab:selected {color:#245ed2; border-bottom:2px solid #245ed2; font-weight:600}
-QHeaderView::section {background:#f1f5f9; padding:6px; border:0; border-right:1px solid #e2e8f0; color:#475569}
-QTableWidget {alternate-background-color:#f8fafc; selection-background-color:#dfecff; selection-color:#173c80}
-QTableWidget::item {padding:0 5px; border-bottom:1px solid #edf1f5}
-QSplitter::handle {background:#e2e8f0}
-QStatusBar,QStatusBar * {background:#f1f5f9; color:#455970}
-QStatusBar::item {border:0}
-QPlainTextEdit {padding:6px; selection-background-color:#245ed2}
-"""
-
-
 def combo(mapping):
     box = QComboBox()
     for value, title in mapping.items():
@@ -85,7 +61,7 @@ def table(headers, stretch):
     grid.setAlternatingRowColors(True)
     grid.setShowGrid(False)
     grid.verticalHeader().hide()
-    grid.verticalHeader().setDefaultSectionSize(28)
+    grid.verticalHeader().setDefaultSectionSize(40)
     grid.horizontalHeader().setSectionResizeMode(stretch, QHeaderView.Stretch)
     return grid
 
@@ -99,7 +75,7 @@ def populate(grid, rows, numeric=()):
             if j in numeric:
                 cell.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 font = cell.font()
-                font.setFamily('Consolas')
+                font.setFeature(type(font).Tag('tnum'), 1)
                 cell.setFont(font)
             grid.setItem(i, j, cell)
     if grid.rowCount():
@@ -112,10 +88,10 @@ def logo():
     with QPainter(tile) as paint:
         paint.setRenderHint(QPainter.Antialiasing)
         paint.setPen(Qt.NoPen)
-        paint.setBrush(QColor('#245ed2'))
+        paint.setBrush(QColor('#4a9d9a'))
         paint.drawRoundedRect(0, 0, 64, 64, 13, 13)
         for x, height in ((13, 18), (27, 32), (41, 40)):
-            paint.setBrush(QColor('#a2d9ff' if x == 13 else '#ffffff'))
+            paint.setBrush(QColor('#e8b86d' if x == 13 else '#ffffff'))
             paint.drawRoundedRect(x, 51-height, 10, height, 3, 3)
     return QIcon(tile)
 
@@ -127,8 +103,8 @@ class Desktop(QMainWindow):
         self.setWindowTitle('携程采集工作台')
         self.setWindowIcon(logo())
         self.setStyleSheet(STYLE)
-        self.resize(1180, 760)
-        self.setMinimumSize(900, 580)
+        self.resize(1300, 848)
+        self.setMinimumSize(540, 540)
         self.settings = QSettings('CtripCollector', 'Desktop')
         self.output = Path(output).resolve()
         self.output.mkdir(parents=True, exist_ok=True)
@@ -137,31 +113,188 @@ class Desktop(QMainWindow):
         self.closing = False
         self.pages = [None]
         self.items = []
-        bar = QToolBar()
-        bar.setMovable(False)
-        self.addToolBar(bar)
-        brand = QLabel()
-        brand.setPixmap(self.windowIcon().pixmap(22, 22))
-        bar.addWidget(brand)
-        bar.addWidget(label('携程采集工作台  ', 'heading'))
-        bar.addSeparator()
-        bar.addAction('新建任务', self.new_task).setShortcut(QKeySequence.New)
-        bar.addAction('刷新数据', self.refresh).setShortcut('F5')
-        self.folder_action = bar.addAction('切换目录', self.choose_folder)
-        bar.addAction('打开输出目录', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.output))))
-        self.status = QLabel('就绪')
-        self.statusBar().addWidget(self.status)
-        self.path_label = QLabel(str(self.output))
-        self.statusBar().addPermanentWidget(self.path_label)
-        self.split = QSplitter()
-        self.split.setHandleWidth(2)
-        self.setCentralWidget(self.split)
-        left = QWidget()
-        left.setObjectName('panel')
-        layout = QVBoxLayout(left)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
-        layout.addWidget(label('采集任务', 'heading'))
+        install_font()
+        self.focus_ring = FocusRing(self)
+        QApplication.instance().installEventFilter(self.focus_ring)
+        canvas = QWidget()
+        canvas.setObjectName('canvas')
+        self.setCentralWidget(canvas)
+        shell = QHBoxLayout(canvas)
+        shell.setContentsMargins(0,0,0,0)
+        shell.setSpacing(0)
+        sidebar = QFrame()
+        sidebar.setObjectName('sidebar')
+        sidebar.setFixedWidth(240)
+        shell.addWidget(sidebar)
+        rail = QVBoxLayout(sidebar)
+        rail.setContentsMargins(16,32,16,24)
+        rail.setSpacing(8)
+        brand = QHBoxLayout()
+        icon = QLabel()
+        icon.setPixmap(self.windowIcon().pixmap(32,32))
+        brand.addWidget(icon)
+        self.brand = label('携程采集工作台','heading')
+        brand.addWidget(self.brand,1)
+        rail.addLayout(brand)
+        rail.addSpacing(24)
+        self.group_label = label('工作空间')
+        rail.addWidget(self.group_label)
+        self.nav = []
+        titles = ['数据概览','采集任务','点评数据','任务历史','任务报告']
+        for i, title in enumerate(titles):
+            item = button(title, lambda checked=False, n=i: self.navigate(n))
+            item.setObjectName('nav')
+            item.setCheckable(True)
+            item.setFixedHeight(40)
+            item.setIcon(nav_icon(i))
+            item.setIconSize(QSize(18,18))
+            item.setToolTip(title)
+            item.setAccessibleName(title)
+            item.setShortcut(f'Ctrl+{i+1}')
+            rail.addWidget(item)
+            self.nav.append(item)
+        rail.addStretch()
+        self.status = label('就绪','heading')
+        rail.addWidget(self.status)
+        self.path_label = label(self.output.name or str(self.output))
+        self.path_label.setToolTip(str(self.output))
+        self.path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        rail.addWidget(self.path_label)
+        self.folder_action = button('切换目录', self.choose_folder)
+        rail.addWidget(self.folder_action)
+        self.open_folder = button('打开输出目录', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.output))))
+        rail.addWidget(self.open_folder)
+        self.motion = QCheckBox('减少动态效果')
+        self.motion.setChecked(self.settings.value('reduceMotion', False, type=bool))
+        self.motion.toggled.connect(self.motion_changed)
+        self.motion_changed(self.motion.isChecked())
+        rail.addWidget(self.motion)
+        self.rail = rail
+        self.sidebar = sidebar
+        self.shell = shell
+        self.rail_extras = [self.brand, self.group_label, self.status, self.path_label, self.folder_action,
+                            self.open_folder, self.motion]
+        self.frost = QLabel(canvas)
+        self.frost.hide()
+        blur = QGraphicsBlurEffect(self.frost)
+        blur.setBlurRadius(12)
+        self.frost.setGraphicsEffect(blur)
+        self.scrim = QPushButton(canvas)
+        self.scrim.setStyleSheet("background:rgba(58,51,48,40);border:none;border-radius:0")
+        self.scrim.clicked.connect(self.dismiss_drawer)
+        self.scrim.setAccessibleName('关闭导航抽屉')
+        self.scrim.hide()
+        area = self.area = QWidget()
+        shell.addWidget(area,1)
+        column = QVBoxLayout(area)
+        column.setContentsMargins(0,0,0,0)
+        column.setSpacing(0)
+        toolbar = QFrame()
+        toolbar.setObjectName('toolbar')
+        toolbar.setFixedHeight(56)
+        tools = QHBoxLayout(toolbar)
+        tools.setContentsMargins(16,0,24,0)
+        self.toggle = button('', self.toggle_sidebar)
+        self.toggle.setToolTip('展开或收起导航')
+        self.toggle.setAccessibleName('切换侧栏')
+        self.toggle.setIcon(nav_icon(5))
+        self.toggle.setFixedSize(32,32)
+        self.toggle.setObjectName('toggle')
+        tools.addWidget(self.toggle)
+        self.crumb = QLabel()
+        tools.addWidget(self.crumb,1)
+        self.search = QLineEdit()
+        self.search.setObjectName('search')
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText('搜索本地 App 点评、对象名称或编号')
+        self.search.setAccessibleName('搜索本地 App 点评')
+        self.search.setFixedHeight(36)
+        self.search.setMaximumWidth(360)
+        self.search.addAction(nav_icon(6), QLineEdit.LeadingPosition)
+        self.search.returnPressed.connect(self.search_data)
+        self.search.textChanged.connect(self.clear_search)
+        self.query = ''
+        tools.addWidget(self.search,2)
+        self.account = QLabel('本机  ·  ' + getpass.getuser())
+        self.account.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        tools.addWidget(self.account,1)
+        column.addWidget(toolbar)
+        self.viewport = QScrollArea()
+        self.viewport.setWidgetResizable(True)
+        self.viewport.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        column.addWidget(self.viewport)
+        content = QWidget()
+        content.setMaximumWidth(1200)
+        self.viewport.setWidget(content)
+        main = QVBoxLayout(content)
+        main.setContentsMargins(24,24,24,24)
+        main.setSpacing(16)
+        top = QHBoxLayout()
+        self.title = label(titles[0],'title')
+        top.addWidget(self.title,1)
+        refresh = button('刷新数据    F5',self.refresh)
+        refresh.setShortcut('F5')
+        top.addWidget(refresh)
+        create = button('新建任务', self.new_task)
+        create.setObjectName('primary')
+        create.setShortcut(QKeySequence.New)
+        top.addWidget(Lift(create,True))
+        main.addLayout(top)
+        self.tabs = QStackedWidget()
+        main.addWidget(self.tabs,1)
+        self.compact = False
+        self.drawer_open = False
+        self.escape = QShortcut(QKeySequence('Esc'), self)
+        self.escape.activated.connect(self.dismiss_drawer)
+        self.find_shortcut = QShortcut(QKeySequence.Find, self)
+        self.find_shortcut.activated.connect(self.search.setFocus)
+        home = QWidget()
+        self.tabs.addWidget(home)
+        dashboard = QVBoxLayout(home)
+        dashboard.setContentsMargins(0,0,0,0)
+        dashboard.setSpacing(16)
+        metrics = QHBoxLayout()
+        metrics.setSpacing(16)
+        dashboard.addLayout(metrics)
+        self.metrics = []
+        for index, text in enumerate(('App 点评总数', '已保存展开正文', '长评待复查')):
+            tile, box = card()
+            tile.setMinimumWidth(240)
+            tile.setFixedHeight(148)
+            box.addWidget(label(text))
+            value = label('0','metric')
+            value.setAlignment(Qt.AlignRight)
+            value.setWordWrap(False)
+            self.metrics.append(value)
+            box.addWidget(value)
+            metrics.addWidget(tile,1)
+        charts = QHBoxLayout()
+        charts.setSpacing(16)
+        dashboard.addLayout(charts, 3)
+        self.bars, self.ring = Series(), Series(True)
+        for chart, text in ((self.bars,'各类点评数量'), (self.ring,'长评复查进度')):
+            tile, box = card()
+            box.addWidget(label(text,'heading'))
+            box.addWidget(chart,1)
+            charts.addWidget(tile,1)
+        recent, box = card()
+        box.addWidget(label('最近任务','heading'))
+        self.recent_table = table(['任务号','采集方式','状态','开始时间'],1)
+        self.recent_table.setColumnWidth(3,216)
+        self.recent_table.cellDoubleClicked.connect(self.open_run)
+        self.empty = label('暂无任务。点击右上角「新建任务」开始，或切换到已有的数据目录。')
+        box.addWidget(self.empty)
+        box.addWidget(self.recent_table,1)
+        dashboard.addWidget(recent, 2)
+        jobs = QWidget()
+        self.tabs.addWidget(jobs)
+        split = QHBoxLayout(jobs)
+        split.setContentsMargins(0,0,0,0)
+        split.setSpacing(16)
+        left, layout = card()
+        left.setMinimumWidth(392)
+        split.addWidget(left, 5)
+        layout.addWidget(label('任务设置', 'heading'))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         self.config = QWidget()
@@ -221,20 +354,10 @@ class Desktop(QMainWindow):
         self.start.setShortcut('F9')
         self.stop = button('停止并保存', self.cancel)
         self.stop.setEnabled(False)
-        layout.addWidget(self.start)
+        layout.addWidget(Lift(self.start, True))
         layout.addWidget(self.stop)
-        self.split.addWidget(left)
-        right = QSplitter(Qt.Vertical)
-        right.setHandleWidth(2)
-        self.split.addWidget(right)
-        self.split.setSizes([316, 864])
-        self.split.setStretchFactor(1, 1)
-        self.tabs = QTabWidget()
-        right.addWidget(self.tabs)
-        panel = QWidget()
-        self.tabs.addTab(panel, '点评数据')
-        data = QVBoxLayout(panel)
-        data.setContentsMargins(8, 8, 8, 6)
+        panel, data = card()
+        self.tabs.addWidget(panel)
         controls = QHBoxLayout()
         self.source = combo({'all': '全部 App 点评', 'pending': '长评待复查', 'expanded': '已保存展开正文', 'network': '网页点评'})
         self.counts = QLabel()
@@ -262,19 +385,26 @@ class Desktop(QMainWindow):
         data.addWidget(body_split)
         self.history = table(['任务号', '采集方式', '状态', '开始时间'], 1)
         self.history.setColumnWidth(3, 245)
-        self.tabs.addTab(self.history, '任务历史')
+        history_panel, history_layout = card()
+        history_layout.addWidget(label('双击任务查看保存的报告'))
+        history_layout.addWidget(self.history)
+        self.tabs.addWidget(history_panel)
         self.report = QPlainTextEdit(readOnly=True)
-        self.tabs.addTab(self.report, '任务报告')
+        report_panel, report_layout = card()
+        self.report.setPlaceholderText('任务结束后在这里查看报告，或从历史记录中双击选择任务。')
+        report_layout.addWidget(self.report)
+        self.tabs.addWidget(report_panel)
         self.history.cellDoubleClicked.connect(self.open_run)
-        logs = QWidget()
-        bottom = QVBoxLayout(logs)
-        bottom.setContentsMargins(8, 4, 8, 4)
+        logs, bottom = card()
         bottom.addWidget(label('运行日志', 'heading'))
         self.log = QPlainTextEdit(readOnly=True)
         self.log.setPlaceholderText('等待任务启动。采集进度、停止原因与错误会显示在这里。')
         bottom.addWidget(self.log)
-        right.addWidget(logs)
-        right.setSizes([550, 150])
+        split.addWidget(logs, 6)
+        self.row_layouts = [metrics, charts, split]
+        self.controls = controls
+        self.navigate(0)
+        self.search.setFocus()
         self.grid.itemSelectionChanged.connect(self.describe)
         self.source.currentIndexChanged.connect(self.refresh)
         self.timer = QTimer(self)
@@ -283,6 +413,116 @@ class Desktop(QMainWindow):
         self.poll()
         if self.settings.contains('geometry'):
             self.restoreGeometry(self.settings.value('geometry'))
+
+    def clear_search(self, text):
+        if not text and self.query:
+            self.query = ''
+            self.pages = [None]
+            self.load_page()
+
+    def search_data(self):
+        self.query = self.search.text().strip()
+        self.navigate(2)
+        self.source.setCurrentIndex(0)
+        self.pages = [None]
+        self.load_page()
+
+    def toggle_sidebar(self):
+        if self.width() < 768:
+            self.drawer_open = not self.drawer_open
+        else:
+            self.compact = self.sidebar.width() != 64
+            self.forced_rail = self.compact
+        self.reflow()
+
+    def dismiss_drawer(self):
+        if self.drawer_open:
+            self.drawer_open = False
+            self.reflow()
+            self.toggle.setFocus()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'row_layouts'):
+            if event.oldSize().width() != event.size().width():
+                self.forced_rail = None
+            self.reflow()
+
+    def reflow(self):
+        drawer = self.width() < 768
+        if not drawer:
+            self.drawer_open = False
+        override = getattr(self, 'forced_rail', None)
+        compact = not drawer and (self.width() < 1024 if override is None else override)
+        self.scrim.setGeometry(self.centralWidget().rect())
+        self.scrim.setVisible(drawer and self.drawer_open)
+        if self.drawer_open:
+            self.frost.setGeometry(0, 0, 252, self.height())
+            self.frost.setPixmap(self.area.grab(self.frost.geometry()))
+            self.frost.show()
+            self.frost.raise_()
+            self.scrim.raise_()
+        else:
+            self.frost.hide()
+        self.sidebar.setFixedWidth(64 if compact else 240)
+        if drawer:
+            self.shell.removeWidget(self.sidebar)
+            self.sidebar.setGeometry(0,0,240,self.height())
+            self.sidebar.setVisible(self.drawer_open)
+            self.sidebar.raise_()
+        else:
+            if self.shell.indexOf(self.sidebar) < 0:
+                self.shell.insertWidget(0,self.sidebar)
+            self.sidebar.show()
+        self.rail.setContentsMargins(8 if compact else 16,24,8 if compact else 16,24)
+        for widget in self.rail_extras:
+            widget.setVisible(not compact)
+        for item in self.nav:
+            item.setText('' if compact else item.toolTip())
+            item.setStyleSheet('padding:0;text-align:center' if compact else '')
+        self.account.setVisible(not drawer)
+        self.crumb.setVisible(self.width() >= 660)
+        width = self.width() - (0 if drawer else self.sidebar.width())
+        narrow = width < 844
+        for layout in self.row_layouts:
+            layout.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
+        self.tabs.setMinimumHeight(([1140, 970, 620, 500, 500] if narrow else
+                                    [616, 592, 500, 500, 500])[self.tabs.currentIndex()])
+        self.controls.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
+        self.grid.setColumnHidden(4, narrow)
+        self.grid.setColumnWidth(1,100 if narrow else 158)
+
+    def motion_changed(self, checked):
+        QApplication.instance().setProperty('reduceMotion', checked)
+        self.settings.setValue('reduceMotion', checked)
+
+    def navigate(self, index):
+        self.tabs.setCurrentIndex(index)
+        self.title.setText(self.nav[index].toolTip())
+        self.crumb.setText('工作台   /   ' + self.title.text())
+        self.drawer_open = False
+        self.reflow()
+        self.viewport.verticalScrollBar().setValue(0)
+        for i, item in enumerate(self.nav):
+            item.setChecked(i == index)
+
+    def update_overview(self):
+        try:
+            totals = overview(self.output)
+        except (sqlite3.Error, OSError) as exc:
+            self.log.appendPlainText(str(exc))
+            for value in self.metrics:
+                value.setText('—')
+            self.bars.values = self.ring.values = []
+        else:
+            counts = [sum(n for (_, key), n in totals.items() if key == i) for i in range(3)]
+            for value, n in zip(self.metrics, (sum(counts), counts[2], counts[1])):
+                value.setText(f'{n:,}')
+            self.bars.values = [(text, sum(n for (key, _), n in totals.items() if kind == key))
+                                for kind,text in KINDS.items()]
+            self.ring.values = [('已展开',counts[2]), ('待复查',counts[1])]
+        self.bars.update()
+        self.ring.update()
 
     def options(self):
         mode = self.mode.currentData()
@@ -334,6 +574,7 @@ class Desktop(QMainWindow):
         return req
 
     def new_task(self):
+        self.navigate(1)
         if self.active:
             return
         self.mode.setCurrentIndex(0)
@@ -379,7 +620,8 @@ class Desktop(QMainWindow):
         if path and not self.active:
             self.manager.close()
             self.output = Path(path)
-            self.path_label.setText(path)
+            self.path_label.setText(self.output.name or path)
+            self.path_label.setToolTip(path)
             self.manager = TaskManager(self.output)
             self.report.clear()
             self.log.clear()
@@ -397,7 +639,7 @@ class Desktop(QMainWindow):
             QMessageBox.warning(self, '任务未启动', str(error))
             return
         self.active = True
-        self.tabs.setCurrentIndex(0)
+        self.navigate(1)
         self.report.clear()
         self.timer.start(500)
         self.poll()
@@ -447,17 +689,25 @@ class Desktop(QMainWindow):
     def open_run(self, row, column):
         saved = self.manager.saved(int(self.history.item(row, 0).text()))
         self.report.setPlainText(json.dumps(saved, ensure_ascii=False, indent=2))
-        self.tabs.setCurrentWidget(self.report)
+        self.navigate(4)
 
     def refresh(self):
+        self.update_overview()
         self.pages = [None]
         self.load_page()
         try:
             runs = self.manager.recent()
-            populate(self.history, [(r['run_id'], MODES.get(r['mode'], r['mode']),
-                                     STATUS.get(r['status'], r['status']), r['started_at']) for r in runs], (0,))
+            rows = [(r['run_id'], MODES.get(r['mode'], r['mode']),
+                     STATUS.get(r['status'], r['status']), r['started_at']) for r in runs]
+            populate(self.history, rows, (0,))
+            populate(self.recent_table, rows[:5], (0,))
+            self.empty.setVisible(not rows)
+            self.recent_table.setVisible(bool(rows))
         except (OSError, sqlite3.Error, RuntimeError, ValueError) as error:
+            self.empty.setText('历史记录暂时无法读取，请查看运行日志。')
+            self.empty.show()
             self.history.setRowCount(0)
+            self.recent_table.setRowCount(0)
             self.log.appendPlainText(str(error))
 
     def previous(self):
@@ -472,9 +722,12 @@ class Desktop(QMainWindow):
 
     def load_page(self):
         source = self.source.currentData()
+        if source == 'network' and self.query:
+            self.query = ''
+            self.search.clear()
         try:
             data = (read_preview(self.output, self.pages[-1]) if source == 'network' else
-                    read_scoped_mobile_preview(self.output, self.pages[-1], review_state=source))
+                    read_scoped_mobile_preview(self.output, self.pages[-1], review_state=source, search=self.query))
         except (ValueError, OSError, RuntimeError, sqlite3.Error) as error:
             self.log.appendPlainText(str(error))
             data = {'items': [], 'next_cursor': None}
@@ -482,7 +735,7 @@ class Desktop(QMainWindow):
         self.cursor = data['next_cursor']
         self.prev.setEnabled(len(self.pages) > 1)
         self.next.setEnabled(self.cursor is not None)
-        self.download.setVisible(source == 'pending')
+        self.download.setVisible(source == 'pending' and not self.query)
         self.download.setEnabled(bool(self.items))
         self.backfill.setVisible(source == 'pending')
         self.backfill.setEnabled(bool(self.items) and not self.active)
@@ -493,6 +746,8 @@ class Desktop(QMainWindow):
         elif source == 'network':
             self.counts.setText(f'本页 {len(self.items)} 条')
         self.body.clear()
+        if not self.items:
+            self.body.setPlaceholderText('没有匹配的点评。' if self.query else '当前范围暂无点评。')
         populate(self.grid, [(KINDS.get(r.get('kind'), '网页'), r.get('place') or r.get('object_key'),
                               r.get('score'), r.get('content'), r.get('fetched_at', '')[:19].replace('T', ' '))
                              for r in self.items], (2, 4))
@@ -520,6 +775,7 @@ class Desktop(QMainWindow):
                 self.cancel()
             return
         self.timer.stop()
+        QApplication.instance().removeEventFilter(self.focus_ring)
         self.manager.close()
         self.settings.setValue('geometry', self.saveGeometry())
         event.accept()

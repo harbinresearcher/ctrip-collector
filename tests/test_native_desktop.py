@@ -39,6 +39,14 @@ class NativeDesktopTests(unittest.TestCase):
                 db.close()
             window = Desktop(folder, 'adb')
             try:
+                self.assertEqual([v.text() for v in window.metrics], ['1','0','1'])
+                window.search.setText('不存在的对象')
+                window.search_data()
+                self.assertEqual(window.grid.rowCount(), 0)
+                window.search.setText('酒店')
+                window.search_data()
+                self.assertEqual(window.grid.rowCount(), 1)
+                window.search.clear()
                 window.source.setCurrentIndex(window.source.findData('pending'))
                 self.assertEqual(window.grid.rowCount(), 1)
                 window.backfill.click()
@@ -55,6 +63,25 @@ class NativeDesktopTests(unittest.TestCase):
                 with Path(state['result']['csv']).open(encoding='utf-8-sig', newline='') as stream:
                     item, = csv.DictReader(stream)
                 self.assertEqual(item['object_id'], '123')
+            finally:
+                window.manager.close()
+                window.deleteLater()
+
+    def test_sidebar_breakpoints_and_drawer(self):
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp)
+            try:
+                window.show()
+                for width, rail in ((1240,240), (960,64), (720,0), (560,0), (1280,240)):
+                    window.resize(width, 720)
+                    self.app.processEvents()
+                    self.assertEqual(window.sidebar.width() if window.sidebar.isVisible() else 0, rail)
+                    self.assertEqual(window.viewport.horizontalScrollBar().maximum(), 0)
+                    if not rail:
+                        window.toggle.click()
+                        self.assertTrue(window.sidebar.isVisible())
+                        window.scrim.click()
+                        self.assertFalse(window.sidebar.isVisible())
             finally:
                 window.manager.close()
                 window.deleteLater()
