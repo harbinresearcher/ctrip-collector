@@ -99,6 +99,15 @@ class ShoppingAppReviewsTests(unittest.TestCase):
             self.assertEqual(report['sampling_context']['observations'][0]['shopping_review_overview'], {
                 'overall_score': 4.7, 'rating_dimensions': {'商品': 4.7, '环境': 4.6, '服务': 4.7},
             })
+            import json
+            import zipfile
+            from mobile_review_research import open_mobile_review_research
+            with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+            self.assertEqual(manifest['sampling_context']['shopping_rating_observations'], [{
+                'screen': 1, 'overall_score': 4.7, 'rating_dimensions': {'商品': 4.7, '环境': 4.6, '服务': 4.7},
+            }])
+            self.assertEqual(manifest['visible_filter_counts']['全部'], ['703'])
             for sample in (False, True):
                 with open_task_csv(folder, {'status': 'error', 'result': report}, sample=sample) as stream:
                     rows = list(csv.DictReader(io.StringIO(stream.read().decode('utf-8-sig'))))

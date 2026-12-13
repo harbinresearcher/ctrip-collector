@@ -166,6 +166,24 @@ class MobileReviewResearchTests(unittest.TestCase):
             self.assertEqual(manifest['reviews']['status'], 'bundle_size_limit')
             self.assertEqual(manifest['reviews']['rows_in_csv'], 0)
 
+    def test_restaurant_filter_counts_keep_changes_without_asserting_selection(self):
+        from xml.etree import ElementTree as ET
+        from mobile_review_context import read_review_context
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            kind, place, fixture = CASES[2]
+            save_sample(folder, kind, place, fixture)
+            context = read_review_context(ET.parse(FIXTURES / fixture).getroot(), kind)
+            extra = {'visible_filters': [{'label': '好评', 'display_count': '99'},
+                                         {'label': '内部路径', 'display_count': 2},
+                                         {'label': [], 'display_count': 12},
+                                         {'label': '差评', 'display_count': True}]}
+            save_report(folder, kind, place, sampling_context={'observations': [context, context, extra]})
+            _, manifest, _, _ = unpack(folder)
+            self.assertEqual(manifest['visible_filter_counts'],
+                             {'全部': ['99'], '视频/图片': ['74'], '好评': ['98', '99']})
+            self.assertIsNone(manifest['coverage']['app_display_total'])
+
     def test_visible_all_tab_labels_are_retained_when_selection_cannot_be_proven(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -180,6 +198,7 @@ class MobileReviewResearchTests(unittest.TestCase):
             })
             _, manifest, _, _ = unpack(folder)
             self.assertEqual(manifest['visible_all_count_labels'], ['4.3w'])
+            self.assertEqual(manifest['visible_filter_counts'], {'全部': ['4.3w'], '好评': ['12']})
             self.assertEqual(manifest['coverage']['reason'], 'all_filter_unverified')
             self.assertIsNone(manifest['coverage']['app_display_total'])
 

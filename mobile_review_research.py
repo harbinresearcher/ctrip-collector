@@ -10,7 +10,8 @@ from zipfile import ZipFile
 
 from mobile_expansion import checked_expansion_counts
 from mobile_review_attachments import add_review_attachments
-from mobile_review_context import COUNT, RATING_DIMENSIONS, hotel_topic
+from mobile_review_context import COUNT, FILTERS, RATING_DIMENSIONS, RESTAURANT_FILTERS, SHOPPING_FILTERS, hotel_topic
+from mobile_review_fields import SHOPPING_RATING_FIELDS, SHOPPING_SCORE_VALUE
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID, write_review_csv
 from object_identity import OBJECT_KINDS, positive_identity
@@ -115,6 +116,7 @@ def _run_members(db, run_id, kind, scope, object_id):
 def _add_report_context(output, manifest):
     manifest['sampling_context'] = {}
     manifest['visible_all_count_labels'] = []
+    manifest['visible_filter_counts'] = {}
     manifest['report_status'] = 'unavailable'
     manifest['coverage'] = unknown_coverage('run_report_unavailable')
     if manifest['status'] == 'unfinalized':
@@ -140,7 +142,13 @@ def _add_report_context(output, manifest):
         manifest['sampling_context'] = {key: context[key] for key in ('selected_filter', 'sort_order')
                                         if isinstance(context.get(key), str)}
         observations = context.get('observations')
-        manifest['visible_all_count_labels'] = _visible_all_count_labels(observations)
+        counts = _visible_filter_counts(observations, manifest['kind'])
+        manifest['visible_filter_counts'] = counts
+        manifest['visible_all_count_labels'] = counts.get('全部', [])
+        if manifest['kind'] == 'shopping' and isinstance(observations, list):
+            ratings = _shopping_ratings(observations)
+            if ratings:
+                manifest['sampling_context']['shopping_rating_observations'] = ratings
         if manifest['kind'] == 'hotel' and isinstance(observations, list):
             topics = {}
             for observation in observations:
@@ -182,19 +190,41 @@ def _add_report_context(output, manifest):
     return report
 
 
-def _visible_all_count_labels(observations):
+def _shopping_ratings(observations):
+    def valid(value):
+        return type(value) in (int, float) and re.fullmatch(SHOPPING_SCORE_VALUE, str(value))
+
+    results = []
+    for item in observations:
+        if not isinstance(item, dict):
+            continue
+        screen, overview = item.get('screen'), item.get('shopping_review_overview')
+        if type(screen) is not int or screen < 1 or not isinstance(overview, dict):
+            continue
+        score, dimensions = overview.get('overall_score'), overview.get('rating_dimensions')
+        if not valid(score) or not isinstance(dimensions, dict):
+            continue
+        scores = {label: dimensions[label] for label in SHOPPING_RATING_FIELDS if valid(dimensions.get(label))}
+        results.append({'screen': screen, 'overall_score': score, 'rating_dimensions': scores})
+    return results
+
+
+def _visible_filter_counts(observations, kind):
+    allowed = {'restaurant': RESTAURANT_FILTERS, 'shopping': SHOPPING_FILTERS}.get(kind, FILTERS)
     labels = {}
-    if isinstance(observations, list):
-        for observation in observations:
-            filters = observation.get('visible_filters') if isinstance(observation, dict) else None
-            if not isinstance(filters, list):
+    if not isinstance(observations, list):
+        return labels
+    for observation in observations:
+        filters = observation.get('visible_filters') if isinstance(observation, dict) else None
+        if not isinstance(filters, list):
+            continue
+        for entry in filters:
+            if not isinstance(entry, dict) or not isinstance(label := entry.get('label'), str) or label not in allowed:
                 continue
-            for entry in filters:
-                if isinstance(entry, dict) and entry.get('label') == '全部':
-                    count = entry.get('display_count_text', entry.get('display_count'))
-                    if isinstance(count, str) and COUNT.fullmatch(count) or type(count) is int and count >= 0:
-                        labels[str(count)] = None
-    return list(labels)
+            count = entry.get('display_count_text', entry.get('display_count'))
+            if (isinstance(count, str) and COUNT.fullmatch(count)) or (type(count) is int and count >= 0):
+                labels.setdefault(label, {})[str(count)] = None
+    return {label: list(values) for label, values in labels.items()}
 
 
 def _stage_sample(output, db, manifest, scope, sample, members, available):
