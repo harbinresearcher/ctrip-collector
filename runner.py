@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
-from core import Store, bounds, parse_reviews
+from core import Store, bounds, hotel_review_tail, parse_reviews
 from mobile_scoped_store import IDENTITY_SOURCES, MOBILE_REVIEW_RUN_ID, OPERATOR_DECLARED, MobileScopedStore
 from mobile_expansion import EXPANSION_LABELS, expand_card, visible_expansion_cards
 from mobile_review_context import read_review_context, summarize_review_count
@@ -573,6 +573,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
     total = initial
     previous = None
     track_review_motion = scoped and kind == 'sight'
+    previous_hotel_rows = []
     previous_motion_frame = None
     early_read = False
     review_pacing = {'early_reads': 0, 'confirmed_early_reads': 0, 'fallback_reads': 0}
@@ -701,7 +702,14 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
             expansion_attempted = False
             if scoped:
                 screen_keys = {}
-                store.save(place, rows, str(source.relative_to(folder)), observed_keys=screen_keys, run_id=run_id)
+                to_save = rows
+                if kind == 'hotel':
+                    tail = hotel_review_tail(root, previous_hotel_rows, rows)
+                    previous_hotel_rows = rows
+                    if tail:
+                        # 仅补充原记录的观察，不参与本屏展开、截图或翻页判断。
+                        to_save = [tail, *rows]
+                store.save(place, to_save, str(source.relative_to(folder)), observed_keys=screen_keys, run_id=run_id)
                 for review_key, first_source in screen_keys.items():
                     observed_keys.setdefault(review_key, first_source)
                     if thumbnails and review_key not in sample_orders:

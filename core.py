@@ -397,6 +397,44 @@ def hotel_body_control(card, body, parents):
     return controls[0] if len(controls) == 1 else None
 
 
+def hotel_review_tail(root, previous, current):
+    """仅关联上屏最后一张卡与本屏滚动列表首张缺头卡。"""
+    if not previous:
+        return None
+    row = previous[-1]
+    body = row['content']
+    if (len(body.strip()) < 32 or row['has_expand']
+            or sum(item['content'] == body for item in previous + current) != 1):
+        return None
+    nodes = list(root.iter('node'))
+    matches = [n for n in nodes if n.get('text') == body]
+    if len(matches) != 1:
+        return None
+    parents = {child: parent for parent in root.iter() for child in parent}
+    card = matches[0]
+    while card in parents:
+        group = parents[card]
+        scroll = parents.get(group)
+        if scroll is not None and scroll.get('class') == 'android.widget.ScrollView':
+            if group[0] is not card or scroll[0] is not group:
+                return None
+            break
+        card = group
+    else:
+        return None
+    leaves = [n for n in card.iter('node') if n.get('text', '').strip()]
+    if any(n.get('package') != 'ctrip.android.view' or not review_ancestry_available(n, parents)
+           for n in leaves):
+        return None
+    texts = [n.get('text') for n in leaves]
+    if texts[0] != body or any(re.fullmatch(DATE_PATTERNS['hotel'], t) for t in texts):
+        return None
+    fields = extract_card_fields('hotel', texts, body, row['rating'])
+    if not fields.get('hotel_reply'):
+        return None
+    return {**row, 'raw_texts': texts, 'card_fields': fields}
+
+
 def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, locate_date=False):
     # /* ================================================================
     # 步骤1：定位完整评论卡片

@@ -127,6 +127,12 @@ class HotelReviewBundleTests(unittest.TestCase):
             self.assertEqual([action.args[2] for action in device.run.call_args_list], ['tap', 'tap', 'swipe'])
             with open_hotel_review_bundle(folder, {'status': 'finished', 'result': result}) as stream:
                 with zipfile.ZipFile(stream) as saved:
+                    sample = list(csv.DictReader(io.StringIO(saved.read('review-sample.csv').decode('utf-8-sig'))))
+                    self.assertEqual(len(sample), 2)
+                    replies = [row for row in sample if row['hotel_reply']]
+                    self.assertEqual(len(replies), 1)
+                    self.assertTrue(replies[0]['content'].startswith('房间干净整洁'))
+                    self.assertTrue(replies[0]['hotel_reply'].startswith('尊敬的宾客'))
                     summary = json.loads(saved.read('ai-summary.json'))
                     self.assertEqual([item['topic'] for item in summary['sections']],
                                      ['设施与活动', '卫生与环境', '客人建议'])

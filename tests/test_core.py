@@ -6,13 +6,32 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from core import parse_reviews, Store
+from core import hotel_review_tail, parse_reviews, Store
 
 logger = logging.getLogger(__name__)
 FIXTURES = Path(__file__).parent / 'fixtures'
 
 
 class CoreTests(unittest.TestCase):
+    def test_hotel_tail_requires_unique_adjacent_visible_body(self):
+        previous = parse_reviews((FIXTURES / 'hotel-comments.xml').read_text('utf-8'), 'hotel')
+        xml = (FIXTURES / 'hotel-comments2.xml').read_text('utf-8')
+        current = parse_reviews(xml, 'hotel')
+        root = ET.fromstring(xml)
+        row = previous[-1]
+        tail = hotel_review_tail(root, previous, current)
+        self.assertIn('hotel_reply', tail['card_fields'])
+        self.assertNotIn('hotel_reply', row['card_fields'])
+        for before, after in (([], current), (previous * 2, current), (previous, current + previous),
+                              (previous + current, []), ([dict(row, has_expand=True)], current)):
+            self.assertIsNone(hotel_review_tail(root, before, after))
+        reply = next(n for n in root.iter('node') if n.get('text', '').startswith('酒店回复'))
+        reply.set('visible-to-user', 'false')
+        self.assertIsNone(hotel_review_tail(root, previous, current))
+        reply.set('visible-to-user', 'true')
+        reply.set('package', 'other.app')
+        self.assertIsNone(hotel_review_tail(root, previous, current))
+
     def test_mixed_window_excludes_foreign_review_cards(self):
         # /* ===== 步骤1：核验评论来源；数据源：真实页面的混合窗口；操作：1) 加入外部卡片 2) 仅保留携程 ===== */
         logger.info('开始混合窗口评论检查')
