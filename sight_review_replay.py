@@ -1,8 +1,10 @@
 """Reparse stored Android review evidence without modifying the review database."""
 import csv
 import json
+import logging
 import re
 import uuid
+from threading import Event
 from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -11,6 +13,8 @@ from xml.etree import ElementTree as ET
 from core import APP, hotel_review_tail, parse_reviews
 from mobile_review_fields import RESTAURANT_CARD_FIELDS, SHOPPING_CARD_FIELDS, SIGHT_COUNT_FIELDS
 from mobile_review_recovery import review_database
+
+logger = logging.getLogger(__name__)
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from runner import restaurant_review_screen, shopping_review_screen, sight_screen_title
 from workbench_result_files import open_output_file
@@ -208,6 +212,9 @@ def replay_app_reviews(output, stop, emit, *, kinds):
 
 
 def replay_reviews(output, stop, emit, kinds, *, legacy_sight):
+    # 与其它长任务入口保持一致：不传停止信号时自己造一个，
+    # 否则直接调用会抛 AttributeError: 'NoneType' object has no attribute 'is_set'。
+    stop, emit = stop or Event(), emit or logger.info
     folder = Path(output).resolve()
     identity = uuid.uuid4().hex
     stem = 'sight-review-replay' if legacy_sight else 'app-review-replay'
