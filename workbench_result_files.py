@@ -183,7 +183,10 @@ def open_output_file(output, path):
     if path.is_symlink():
         raise ValueError('不允许下载符号链接')
     resolved = path.resolve(strict=True)
-    if path.parent.resolve() != root or resolved.parent != root or resolved != path.absolute():
+    # 只保留「解析后的父目录必须是输出目录」这一条越界判定。
+    # 原来还要求 `resolved == path.absolute()`，等于强制路径必须已经是规范长名：
+    # 输出目录带 8.3 短名（如 RUNNER~1）时它必然不成立，所有下载都会被拒。
+    if path.parent.resolve() != root or resolved.parent != root:
         raise ValueError('结果文件不在输出目录内')
     logger.info('手机评论导出路径核验完成')
     # /* ===== 步骤2：打开已核验文件；数据源：固定输出目录；操作：1) 限定普通文件 2) 返回已打开流 ===== */
