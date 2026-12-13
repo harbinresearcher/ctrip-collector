@@ -2112,11 +2112,23 @@ function renderRestaurantList(box,result){
   }
   panel.append(title,note);if(result.restaurants.length)panel.append(list);box.append(panel);
 }
-function appReviewButton(name,kind,label){
+function appReviewButton(name,kind,label,backfillId=null){
   const button=document.createElement('button');button.type='button';button.textContent=label;
   button.onclick=()=>{
+    if(backfillId){
+      $('advancedMode').click();
+      for(const key of ['hotelReviewEntry','reviewAi','reviewAiExpand','reviewThumbnails','autoSight'])
+        $(key).checked=false;
+      for(const key of ['reviewExpand','reuseExpansions','refreshExisting'])
+        $(key).checked=true;
+      $('reviewOptions').open=true;
+      $('formError').textContent='';
+    }
     $('mode').value='app_reviews';$('appKind').value=kind;$('mode').dispatchEvent(new Event('change'));
-    $('name').value=name;$('resourceId').value='';$('resourceId').focus();
+    $('name').value=name;
+    $('resourceId').value=backfillId||'';
+    updateDraft();
+    $('resourceId').focus();
   };
   return button;
 }
@@ -3153,7 +3165,15 @@ async function loadPreview(){
       fold.className='fold';fold.append(article);
       details.append(summary,fold);
       line.append(details);
-      const body=document.createElement('p');body.style.whiteSpace='pre-wrap';body.textContent=item.content+(item.truncated?'…（预览已截断）':'')+(item.expanded_content_observed?'（正文来自展开后的卡片，完整性未验证）':mobile&&(item.card_fields?.latest_has_expand??item.has_expand)?'（页面有折叠内容，完整性未验证）':'');article.append(body);if(mobile&&item.first_saved_screen){const first=document.createElement('p');first.className='hint';first.textContent='原始正文首次保存：任务 '+item.first_saved_screen.run_id+' · 第 '+item.first_saved_screen.screen+' 屏';article.append(first)}if(mobile&&item.card_fields)article.append(makeCardFields(item));if(source==='scoped'&&item.local_key)article.append(makeObservationView(item));for(const format of (mobile?[]:['csv','jsonl'])){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format='+format;link.textContent='下载此对象 '+format.toUpperCase();link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link)}if(!mobile&&item.observations_available){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format=observations';link.textContent='下载此对象评论观察记录';link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link);const note=document.createElement('p');note.className='hint';note.textContent='观察记录包含不同来源的评论字段。采集中下载的文件可能是上次导出的版本。';article.append(note)}$('previewItems').append(line)}
+      const body=document.createElement('p');body.style.whiteSpace='pre-wrap';body.textContent=item.content+(item.truncated?'…（预览已截断）':'')+(item.expanded_content_observed?'（正文来自展开后的卡片，完整性未验证）':mobile&&(item.card_fields?.latest_has_expand??item.has_expand)?'（页面有折叠内容，完整性未验证）':'');article.append(body);if(mobile&&item.first_saved_screen){const first=document.createElement('p');first.className='hint';first.textContent='原始正文首次保存：任务 '+item.first_saved_screen.run_id+' · 第 '+item.first_saved_screen.screen+' 屏';article.append(first)}if(mobile&&item.card_fields)article.append(makeCardFields(item));if(source==='scoped'&&item.local_key)article.append(makeObservationView(item));
+      if(source==='scoped'&&reviewState==='pending'&&item.place&&/^[1-9][0-9]{0,19}$/.test(item.object_id)
+          &&['hotel','sight','restaurant','shopping'].includes(item.kind)){
+        const hint=document.createElement('p');
+        hint.className='hint';
+        hint.textContent='按当前目标条数逐屏查找。请在 App 打开该对象的点评列表，核对编号与范围后再启动。';
+        article.append(appReviewButton(item.place,item.kind,'准备补采该对象的长评',item.object_id),hint);
+      }
+      for(const format of (mobile?[]:['csv','jsonl'])){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format='+format;link.textContent='下载此对象 '+format.toUpperCase();link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link)}if(!mobile&&item.observations_available){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format=observations';link.textContent='下载此对象评论观察记录';link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link);const note=document.createElement('p');note.className='hint';note.textContent='观察记录包含不同来源的评论字段。采集中下载的文件可能是上次导出的版本。';article.append(note)}$('previewItems').append(line)}
     $('previewNotice').textContent=data.items.length?'显示 '+data.items.length+' 条'+(data.has_more?(mobile?'，可继续翻页。':'，可继续翻页或下载完整文件。'):'。'):(source==='scoped'?'当前筛选下没有点评。':mobile?'当前目录还没有手机评论。':'当前目录还没有网页评论。');
   }catch(error){if(generation===previewGeneration)$('previewNotice').textContent='读取失败：'+error.message}finally{if(generation===previewGeneration){button.disabled=false;$('previewPrev').disabled=!previewHistory.length;$('previewNext').disabled=previewNext===null}}
 };
