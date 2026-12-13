@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from core import APP, parse_reviews
+from core import APP, hotel_review_tail, parse_reviews
 from mobile_review_fields import RESTAURANT_CARD_FIELDS, SHOPPING_CARD_FIELDS, SIGHT_COUNT_FIELDS
 from mobile_review_recovery import review_database
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
@@ -39,22 +39,22 @@ APP_COLUMNS = ('record_source', 'kind', *RECORD_COLUMNS, *ALL_APP_FIELDS, 'evide
 HOTEL_CARD_ANCHOR = 'htl_x_htlcmtlist_list_card_exposure'
 
 
-def read_screen(folder, source, opened, kind='sight'):
+def read_screen(folder, source, opened, kind='sight', *, previous=None):
     match = EVIDENCE.fullmatch(source)
     if not match:
-        return 'unavailable_evidence', None, {}
+        return 'unavailable_evidence', None, {}, None
     raw = folder / 'raw'
     run = raw / match[1]
     if not run.is_dir() or run.resolve() != run or raw.is_junction() or run.is_junction():
-        return 'unavailable_evidence', None, {}
+        return 'unavailable_evidence', None, {}, None
     try:
         with open_output_file(run, run / match[2]) as stream:
             evidence = stream.read(MAX_BYTES + 1)
     except (OSError, ValueError):
-        return 'unavailable_evidence', None, {}
+        return 'unavailable_evidence', None, {}, None
     opened.add(source)
     if len(evidence) > MAX_BYTES:
-        return 'invalid_evidence', None, {}
+        return 'invalid_evidence', None, {}, None
     try:
         xml = evidence.decode('utf-8-sig')
         root = ET.fromstring(xml)
@@ -62,7 +62,7 @@ def read_screen(folder, source, opened, kind='sight'):
             if not any(node.get('package') == APP
                        and node.get('resource-id', '').rsplit(':', 1)[-1] == HOTEL_CARD_ANCHOR
                        for node in root.iter('node')):
-                return 'title_mismatch', None, {}
+                return 'title_mismatch', None, {}, None
             title = None  # Hotel review pages only support archive-run binding.
         elif kind in CARD_READERS:
             title, scroll, _ = CARD_READERS[kind](root)
@@ -71,16 +71,20 @@ def read_screen(folder, source, opened, kind='sight'):
         else:
             title = sight_screen_title(root)
         if kind != 'hotel' and (not title or '…' in title or '...' in title):
-            return 'title_mismatch', None, {}
+            return 'title_mismatch', None, {}, None
         matches = defaultdict(list)
-        for row in parse_reviews(xml, kind):
+        rows = parse_reviews(xml, kind)
+        if previous is not None:
+            return 'matched', title, {}, hotel_review_tail(root, previous, rows)
+        for row in rows:
             fields = row['card_fields']
             if kind in CARD_READERS and row['has_expand']:
                 fields['full_text_entry_observed'] = True
             matches[row['author'], row['date'], row['content']].append(fields)
-        return 'matched', title, {key: matches[key][0] for key in matches if len(matches[key]) == 1}
+        unique = {key: items[0] for key, items in matches.items() if len(items) == 1}
+        return 'matched', title, unique, rows if kind == 'hotel' else None
     except (ValueError, ET.ParseError):
-        return 'invalid_evidence', None, {}
+        return 'invalid_evidence', None, {}, None
 
 
 def read_legacy_hotel_report(folder, run_id):
@@ -115,14 +119,37 @@ def hotel_archive_binding(db, existing, source_kind, row, source, legacy_report)
             and int(first_source[2].removesuffix('.xml')) <= screen_index)
 
 
-def reconcile_row(row, sources, screen, stop, *, fields_to_replay=FIELDS, accept_archive=None):
+def adjacent_hotel_fields(folder, opened, db, existing, source_kind, source, previous, binding):
+    run_id, filename = EVIDENCE.fullmatch(source).groups()
+    index = int(filename[:-4]) + 1
+    adjacent = f'raw/{run_id}/{index:05d}.xml'
+    if index > 999999 or not binding(adjacent):
+        return None
+    # 旧版报告有屏数上限。新版还需证明相邻页被本次任务实际保存过。
+    if source_kind == 'scoped':
+        paths = (adjacent, adjacent.replace('/', '\\'))
+        linked = db.execute('SELECT 1 FROM mobile_review_run_items WHERE run_id=? AND first_source IN (?,?) LIMIT 1',
+                            (run_id, *paths)).fetchone()
+        if not linked and 'reviews_scoped_observations' in existing:
+            linked = db.execute("""SELECT 1 FROM mobile_review_run_items i
+                JOIN reviews_scoped_observations o ON o.review_key=i.review_key
+                WHERE i.run_id=? AND o.source IN (?,?) LIMIT 1""", (run_id, *paths)).fetchone()
+        if not linked:
+            return None
+    _, _, _, tail = read_screen(folder, adjacent, opened, 'hotel', previous=previous)
+    if tail:
+        return adjacent, tail['card_fields']
+    return None
+
+
+def reconcile_row(row, sources, screen, stop, *, fields_to_replay=FIELDS, accept_archive=None, continuation=None):
     _, place, _, author, date, _, content, *_ = row
     fields, field_sources, matched_sources = {}, {}, []
     errors = set()
     for source in dict.fromkeys(path.replace('\\', '/') for path in sources if isinstance(path, str)):
         if stop.is_set():
             break
-        status, title, matches = screen(source)
+        status, title, matches, hotel_rows = screen(source)
         if status != 'matched':
             errors.add(status)
             continue
@@ -141,6 +168,17 @@ def reconcile_row(row, sources, screen, stop, *, fields_to_replay=FIELDS, accept
             if field in matched and field not in fields:
                 fields[field] = matched[field]
                 field_sources[field] = source
+        if (continuation and hotel_rows and not stop.is_set()
+                and len(content.strip()) >= 32 and not hotel_rows[-1]['has_expand']
+                and hotel_rows[-1]['content'] == content and 'hotel_reply' not in fields):
+            extra = continuation(source, hotel_rows)
+            if extra:
+                adjacent, values = extra
+                matched_sources.append(adjacent)
+                for field in ('hotel_reply', 'helpful_count_display'):
+                    if field in values and field not in fields:
+                        fields[field] = values[field]
+                        field_sources[field] = adjacent
         if len(fields) == len(fields_to_replay):
             break
     if matched_sources:
@@ -211,13 +249,15 @@ def replay_reviews(output, stop, emit, kinds, *, legacy_sight):
                             observed = db.execute('''SELECT source FROM reviews_scoped_observations
                                                      WHERE review_key=? ORDER BY observation_id DESC''', (key,))
                             sources = [item[0] for item in observed] + sources
-                    binding = None
+                    binding = continuation = None
                     if kind == 'hotel':
                         binding = lambda source: hotel_archive_binding(db, existing, source_kind, row, source,
                                                                         legacy_report)
+                        continuation = lambda source, previous: adjacent_hotel_fields(
+                            folder, opened, db, existing, source_kind, source, previous, binding)
                     status, fields, provenance, field_sources = reconcile_row(
                         row, sources, lambda source: screen(kind, source), stop,
-                        fields_to_replay=APP_FIELDS[kind], accept_archive=binding)
+                        fields_to_replay=APP_FIELDS[kind], accept_archive=binding, continuation=continuation)
                     if stop.is_set():
                         break
                     prefix = (source_kind,) if legacy_sight else (source_kind, kind)

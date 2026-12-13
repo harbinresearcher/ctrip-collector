@@ -99,6 +99,50 @@ class AppReviewReplayTests(unittest.TestCase):
             self.assertEqual(rows[0]['shopping_product_score'], '')
             self.assertEqual(rows[0]['field_evidence_sources'], '')
 
+    def test_hotel_reply_recovered_only_from_adjacent_screen_inside_report(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            fixture = HOTEL[0], 'hotel-comments.xml', HOTEL[2]
+            place, source, row = archive_screen(folder, 'hotel', fixture)
+            save_legacy(folder, 'hotel', place, source, row)
+            _, second, _ = archive_screen(folder, 'hotel', HOTEL, '00001.xml')
+            report = folder / f'report-{HOTEL[2]}.json'
+            for screens in (1, 2):
+                report.write_text(json.dumps({'run_id': HOTEL[2], 'kind': 'hotel', 'place': place,
+                                              'screens': screens}), encoding='utf8')
+                result, rows = replay(folder, ('hotel',))
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(result['evidence_screens_read'], screens)
+                if screens == 1:
+                    self.assertEqual(rows[0]['hotel_reply'], '')
+            self.assertTrue(rows[0]['hotel_reply'].startswith('尊敬的宾客'))
+            self.assertEqual(json.loads(rows[0]['field_evidence_sources'])['hotel_reply'], second)
+            self.assertEqual(rows[0]['evidence_sources'], source + ' | ' + second)
+
+    def test_scoped_tail_needs_next_page_link_in_same_run(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            place, _, run_id = HOTEL
+            _, source, row = archive_screen(folder, 'hotel', (place, 'hotel-comments.xml', run_id))
+            _, second, other = archive_screen(folder, 'hotel', HOTEL, '00001.xml')
+            store = MobileScopedStore(folder, 'hotel', '123')
+            try:
+                store.start_run(run_id, place)
+                store.save(place, [row], source, observed_keys={}, run_id=run_id)
+                result, rows = replay(folder, ('hotel',))
+                self.assertEqual(result['evidence_screens_read'], 1)
+                self.assertEqual(rows[0]['hotel_reply'], '')
+                store.save(place, [other], second, observed_keys={}, run_id=run_id)
+                store.finish_run(run_id, 'target_reached')
+            finally:
+                store.close()
+            result, rows = replay(folder, ('hotel',))
+            self.assertEqual(result['matched_reviews'], 2)
+            self.assertEqual(result['replayed_field_counts']['hotel_reply'], 1)
+            by_content = {item['content']: item for item in rows}
+            self.assertTrue(by_content[row['content']]['hotel_reply'].startswith('尊敬的宾客'))
+            self.assertEqual(by_content[other['content']]['hotel_reply'], '')
+
     def test_hotel_legacy_card_requires_matching_archive_report_and_distinguishes_identity(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
