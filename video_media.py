@@ -164,7 +164,11 @@ def download_videos(source, output, limit=20, stop=None, opener=None, delay=1.5)
             # 2.3 状态码足以说明失败，避免报告中出现带临时参数的链接。
             report.update(reason='error', error=f'视频请求失败：HTTP {exc.code}')
         except (ValueError, KeyError, TypeError, OSError, HTTPException) as exc:
-            report.update(reason='error', error=f'视频采集失败：{type(exc).__name__}')
+            # 2.4 带上原始说明：只写异常类型名，使用者看到「视频采集失败：ValueError」
+            #     仍不知道是链接不合规还是文件读不了。
+            detail = str(exc).strip()
+            report.update(reason='error',
+                          error='视频采集失败：' + (detail if detail else type(exc).__name__))
         logger.info('评论视频读取结束：%s', report['reason'])
         # /* ===== 步骤3：输出媒体清单；数据源：本地关联表；操作：1) 列出成功与未完成 2) 原子替换 ===== */
         logger.info('开始保存视频清单')
