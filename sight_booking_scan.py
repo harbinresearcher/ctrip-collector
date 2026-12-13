@@ -32,7 +32,7 @@ MAP_MARKER = 'gs_spotdetail_view_map_button'
 ITEM_KINDS = ('admission_display', 'ticket', 'tour')
 COLUMNS = ('sight_name', 'sight_address', 'source_report', 'screen', 'captured_at', 'ui_sha256',
            'visible_filters', 'confirmed_filters', 'tour_filters', 'catalog_object_ref', 'item_kind', 'title', 'category',
-           'display_price', 'booking_conditions', 'badges', 'sold_label')
+           'display_price', 'booking_conditions', 'badges', 'sold_label', 'struck_price', 'discount_label')
 PRODUCT_COLUMNS = COLUMNS[COLUMNS.index('item_kind'):]
 SCROLL_CLASSES = {'android.widget.HorizontalScrollView', 'android.widget.ScrollView'}
 
@@ -163,7 +163,7 @@ def booking_screen(xml, name):
         {'item_kind': 'admission_display', 'title': '门票概览', 'display_price': label}
         for label in report['price_texts']
     ]
-    items.extend(dict(item, item_kind='ticket') for item in ticket_cards(shelf, parents, modern=True))
+    items.extend(dict(item, item_kind='ticket') for item in ticket_cards(shelf, parents, modern=True, include_offers=True))
     items.extend(dict(item, item_kind='tour') for item in modern_tour_cards(shelf, scroller))
     context = {'address': address, 'visible_filters': visible, 'confirmed_filters': confirmed}
     return context, items, digest, gesture, tours_filters

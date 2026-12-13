@@ -148,6 +148,9 @@ class SightBookingBatchTests(unittest.TestCase):
             before, _ = self.run_batch(folder, [DETAIL, DETAIL, DETAIL, EDITOR, EDITOR,
                                                search(NEXT_NAME, NEXT_ADDRESS), NEXT_DETAIL, NEXT_DETAIL])
             original_rows = self.csv_rows(folder, before)
+            offers = [(row['struck_price'], row['discount_label']) for row in original_rows
+                      if row['struck_price'] or row['discount_label']]
+            self.assertEqual(offers, [('¥180', '已优惠82')])
             batch = load_batch(Path(folder) / 'nested' / '..', before['batch_id'])
             batch['items'][1]['status'] = 'running'
             batch['reason'] = 'running'

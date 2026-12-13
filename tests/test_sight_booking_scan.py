@@ -28,6 +28,16 @@ class SightBookingScanTests(unittest.TestCase):
                 result = job(stop, lambda _: None)
             return result, device.run.call_args_list
 
+    def test_missing_price_evidence_is_not_inferred(self):
+        frame = FIRST.replace('undefined-delete-price', 'unknown').replace('已优惠82', '已优惠')
+        with TemporaryDirectory() as folder:
+            result, _ = self.run_scan(folder, [frame, frame], pages=1)
+            report = json.loads(next(Path(folder).glob('sight-booking-*.json')).read_text('utf-8'))
+            ticket = next(item for item in report['screens'][0]['items'] if item['item_kind'] == 'ticket')
+            self.assertEqual(ticket['display_price'], '¥98')
+            self.assertIsNone(ticket['struck_price'])
+            self.assertIsNone(ticket['discount_label'])
+
     def test_reobserved_ticket_keeps_both_prices_and_their_evidence(self):
         from sight_booking_scan import open_sight_booking_csv
 
@@ -49,6 +59,8 @@ class SightBookingScanTests(unittest.TestCase):
             self.assertEqual(rows[1]['ui_sha256'], hashlib.sha256(second.encode()).hexdigest())
             self.assertIn('随时退', rows[1]['booking_conditions'])
             self.assertEqual(rows[0]['sold_label'], '已售3')
+            self.assertEqual(rows[0]['struck_price'], '¥180')
+            self.assertEqual(rows[0]['discount_label'], '已优惠82')
             coverage = make_job({'mode': 'coverage'}, folder)(Event(), lambda _: None)
             self.assertEqual(coverage['android']['sight_booking_runs'][0]['observation_count'], 4)
 
