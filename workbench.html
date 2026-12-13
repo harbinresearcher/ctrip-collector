@@ -2418,6 +2418,10 @@ function renderMobileSampling(box,result){
   const summary=document.createElement('p');summary.className='hint';
   summary.textContent='检测到的筛选：'+(context.selected_filter||'未确认')+' · 排序：'+(context.sort_order||'未确认')+'。筛选按钮可见不等于已选中。';
   panel.append(summary);
+  if(result.kind==='hotel'){
+    const topics=new Set((context.observations||[]).flatMap(row=>(row.hotel_topics||[]).map(t=>t.label+' '+t.display_count)));
+    if(topics.size)line('可见点评标签：'+[...topics].join(' · ')+'。标签可能重叠，数量不能相加。');
+  }
   const evidence=context.observations?.find(observation=>observation.visible_filters.length);
   if(evidence){
     const counts=document.createElement('p');counts.textContent='页面显示：'+evidence.visible_filters.map(({label,display_count})=>label+' '+display_count).join(' · ');

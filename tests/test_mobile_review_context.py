@@ -86,6 +86,21 @@ class MobileReviewContextTests(unittest.TestCase):
                 self.assertIsNone(check['difference'])
                 self.assertFalse(report['complete'])
 
+    def test_hotel_topics_require_visible_app_tag_and_keep_display_text(self):
+        from mobile_review_context import read_review_context
+        root = ET.fromstring(FIXTURE.read_text('utf-8'))
+        labels = ['适合带娃678', '早餐很棒636', '提供接送355', '温泉舒适265']
+        result = read_review_context(root, 'hotel')
+        self.assertEqual([item['text'] for item in result['hotel_topics']], labels)
+        self.assertEqual(result['hotel_topics'][0]['display_count'], '678')
+        self.assertNotIn('hotel_topics', read_review_context(root, 'sight'))
+        nodes = {n.get('text'): n for n in root.iter('node')}
+        nodes[labels[0]].set('visible-to-user', 'false')
+        nodes[labels[1]].set('package', 'foreign')
+        nodes[labels[2]].set('text', '提供接送1.2万+')
+        self.assertEqual([item['display_count'] for item in read_review_context(root, 'hotel')['hotel_topics']],
+                         ['1.2万+', '265'])
+
     def test_historical_filter_counts_are_not_proof_of_active_filter_or_sort(self):
         from mobile_review_context import read_review_context
         xml = FIXTURE.read_text('utf-8')

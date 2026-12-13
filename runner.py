@@ -668,7 +668,7 @@ def collect(adb, kind, place, folder, limit=500, max_swipes=1500, stop=None, pro
                 rejected_context = context
                 break
             selected_filter = new_filter or selected_filter
-            if context['visible_filters'] or context['latest_control_visible'] or context.get('shopping_review_overview'):
+            if context['visible_filters'] or context['latest_control_visible'] or context.get('shopping_review_overview') or context.get('hotel_topics'):
                 signature_context = json.dumps(context, ensure_ascii=False, sort_keys=True)
                 if signature_context not in seen_contexts and len(contexts) < 30:
                     contexts.append({'screen': screens, **context})

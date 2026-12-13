@@ -77,6 +77,9 @@ class HotelReviewBundleTests(unittest.TestCase):
                 self.assertTrue(manifest['ai_summary']['same_review_run'])
                 self.assertEqual(json.loads(research.read('ai-summary.json')), ai)
                 self.assertEqual(research.read('ai-sections.csv'), table)
+                topics = manifest['sampling_context']['hotel_topics']
+                self.assertEqual([row['label'] for row in topics], ['适合带娃', '早餐很棒', '提供接送', '温泉舒适'])
+                self.assertEqual(topics[1]['display_count'], '636')
                 self.assertEqual(manifest['ai_summary']['table']['rows'], len(rows))
             archive.unlink()
             with self.assertRaises(LookupError):
