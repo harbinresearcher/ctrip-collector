@@ -9,41 +9,41 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;display:grid;grid-template-columns:192px minmax(0,1fr);min-height:100vh;background:var(--paper);color:var(--ink);font:12px/1.45 Inter,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+body{margin:0;display:grid;grid-template-columns:var(--rail,192px) minmax(0,1fr);min-height:100vh;background:var(--paper);color:var(--ink);font:12px/1.45 Inter,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
 .sidebar{position:sticky;top:0;height:100vh;padding:12px 8px;display:flex;flex-direction:column;border-right:1px solid var(--line)}
 .brand,.sidebar button,.topbar,.heading,.actions,.task-intent,.task-choices{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.brand{font-size:14px;font-weight:600;padding:4px 8px;gap:8px}
+.brand{font-size:14px;font-weight:var(--bold);padding:4px 8px;gap:8px}
 .sidebar svg{width:14px;height:14px;flex:none}
 .sidebar nav{display:grid;gap:4px}
 .sidebar button{padding:0 8px;height:26px;font-size:12px;gap:8px;text-align:left;background:transparent;border:0}
-.sidebar button:enabled:hover{background:white;color:var(--ink)}
+.sidebar button:enabled:hover{background:var(--surface);color:var(--ink)}
 .sidebar button[aria-pressed=true]{background:var(--accent);color:white}
-.nav-label,.metrics dt,th,.sidebar footer,.hint,.footer,#draftSummary dt{color:var(--muted);font-size:10px;font-weight:500;line-height:1.3;letter-spacing:.06em;text-transform:uppercase}
+.nav-label,.metrics dt,th,.sidebar footer,.hint,.footer,#draftSummary dt{color:var(--muted);font-size:10px;font-weight:var(--medium);line-height:1.3;letter-spacing:.06em;text-transform:uppercase}
 .nav-label{padding:12px 8px 4px}
 .sidebar footer{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--line)}
 main{min-width:0;width:100%;max-width:1600px;padding:16px}
 .topbar{gap:8px;color:var(--muted);margin-bottom:12px}
-.topbar strong{font-weight:600;color:var(--ink)}
+.topbar strong{font-weight:var(--bold);color:var(--ink)}
 .topbar a{margin-left:auto}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
-.panel,.metrics div,.data-wrap{background:white;border:1px solid var(--line);border-radius:4px;min-width:0}
+.panel,.metrics div,.data-wrap{background:var(--surface);border:1px solid var(--line);border-radius:4px;min-width:0}
 .metrics div{padding:10px 12px}
-.metrics dd{margin:4px 0 0;font:600 18px/1.3 var(--mono);text-align:right}
+.metrics dd{margin:4px 0 0;font:var(--bold) 18px/1.3 var(--mono);text-align:right}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}
 .panel{padding:12px;overflow-wrap:anywhere}
 .heading{justify-content:space-between;margin-bottom:8px}
 h1,h2,h3,p{margin:0}
-h1,h2{font-size:18px;font-weight:600;line-height:1.3}
+h1,h2{font-size:18px;font-weight:var(--bold);line-height:1.3}
 h1{margin-bottom:8px}
-h3{font-size:14px;font-weight:500}
-label,.task-flow-label{display:block;font-weight:500;margin:8px 0 4px;font-size:11px}
-button,input,select,textarea{font:inherit;color:inherit;border-radius:4px;background:white;border:1px solid var(--line)}
+h3{font-size:14px;font-weight:var(--medium)}
+label,.task-flow-label{display:block;font-weight:var(--medium);margin:8px 0 4px;font-size:11px}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:4px;background:var(--surface);border:1px solid var(--line)}
 input,select,textarea{width:100%;min-width:0;padding:4px 8px;height:28px}
 input[type=checkbox]{width:auto;height:auto;accent-color:var(--accent)}
 input[type=number],input[inputmode=numeric],.numeric,time,code{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
 input::placeholder,textarea::placeholder{color:var(--muted)}
 textarea{height:52px;resize:vertical;display:block}
-button{cursor:pointer;font-size:11px;font-weight:500;height:24px;padding:0 10px;transition:background-color 120ms}
+button{cursor:pointer;font-size:11px;font-weight:var(--medium);height:24px;padding:0 10px;transition:background-color 120ms}
 button:disabled{opacity:.45;cursor:default}
 button:enabled:hover,summary:hover{background:var(--hover)}
 button.primary{background:var(--accent);border-color:var(--accent);color:white}
@@ -51,17 +51,17 @@ button.primary:enabled:hover{background:#1d4ed8}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 a{color:var(--accent);text-underline-offset:2px}
 summary{cursor:pointer;border-radius:4px;padding:4px;transition:background-color 120ms}
-button[aria-pressed=true]{background:var(--hover);color:#1d4ed8;border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--hover);color:var(--blue);border-color:var(--accent)}
 .actions{margin-top:8px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .hint,.footer{margin:4px 0}
 .error:not(:empty){color:var(--error);padding:4px 0;white-space:pre-wrap}
 .stream,.result{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:240px;font:11px/1.45 var(--mono);background:var(--paper);padding:8px;border-radius:4px;margin-bottom:8px}
 .stream.idle{color:var(--muted)}
-.badge{display:inline-block;padding:2px 6px;font-size:10px;font-weight:500;border-radius:4px;color:var(--muted);background:var(--paper)}
-[data-status=running],[data-status=stopping]{background:rgb(59 130 246 / 10%);color:#1d4ed8}
-[data-status=finished]{background:rgb(34 197 94 / 10%);color:#15803d}
-[data-status=error],[data-status=interrupted]{background:rgb(239 68 68 / 10%);color:#b91c1c}
+.badge{display:inline-block;padding:2px 6px;font-size:10px;font-weight:var(--medium);border-radius:4px;color:var(--muted);background:var(--paper)}
+[data-status=running],[data-status=stopping]{background:rgb(59 130 246 / 10%);color:var(--blue)}
+[data-status=finished]{background:rgb(34 197 94 / 10%);color:var(--green)}
+[data-status=error],[data-status=interrupted]{background:rgb(239 68 68 / 10%);color:var(--red)}
 #draftSummary{margin:0 0 8px}
 #draftSummary div{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;height:28px;padding:0 12px;border-bottom:1px solid var(--line)}
 #draftSummary dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -106,18 +106,18 @@ tbody tr:last-child td{border:0}
 .sight-queue-list small{color:var(--muted)}.sight-queue-list a{color:var(--accent)}
 .sight-queue-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #sightQueueGallery{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
-#sightQueueGallery summary{cursor:pointer;font-weight:600}
+#sightQueueGallery summary{cursor:pointer;font-weight:var(--bold)}
 #sightQueueGallery .pair>div{min-width:0}
 #sightQueueGalleryStart{margin-top:4px}
 #appReplayKinds fieldset{min-width:0;margin:12px 0 0;padding:0 12px 8px;border:1px solid var(--line);border-radius:4px}
-#appReplayKinds legend{padding:0 4px;font-size:11px;font-weight:600}
+#appReplayKinds legend{padding:0 4px;font-size:11px;font-weight:var(--bold)}
 #appReplayKinds label{display:inline-flex;align-items:center;gap:8px;margin:4px 12px 0 0;min-height:24px}
 #appReplayKinds input{width:auto;accent-color:var(--accent)}
 #previewSource{max-width:480px}#previewNotice{color:var(--muted);font-size:11px}
 #previewItems .preview-detail>p{overflow-wrap:anywhere;white-space:pre-wrap}
 
-#previewItems summary,#details summary{cursor:pointer;font-weight:600;color:var(--muted)}
-#previewItems details>div{padding:0 8px 0 0}
+#previewItems summary,#details summary{cursor:pointer;font-weight:var(--bold);color:var(--muted)}
+
 #previewItems details>div .hint{margin:0;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 #previewItems details button{margin:8px 8px 0 0;white-space:normal}
 .result{overflow-wrap:anywhere}.footer{line-height:1.7}
@@ -152,6 +152,43 @@ tbody tr:last-child td{border:0}
 .ocr-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:16px;border-radius:4px;background:var(--hover);border:1px solid var(--line)}
 .task-flow[data-intent="single"] #appKindWrap{display:none}
 #taskSampleHint{margin-top:8px}
+
+:root{--surface:#fff;--blue:#2456ab;--green:#187744;--red:#b91c1c;--medium:500;--bold:600;--regular:400;--focus:#53719b}
+:root[data-theme=dark]{
+  color-scheme:dark;--paper:#191d24;--surface:#1e2229;--hover:#252e3b;--line:#323943;
+  --ink:#dee4ec;--muted:#a4afbf;--accent:#83b3fa;--blue:#9ac4ff;--green:#82d9a3;
+  --red:#ff9d99;--error:#ff9996;--focus:#98b4d7;--regular:360;--medium:460;--bold:560;
+}
+body,body *{font-variant-numeric:tabular-nums}
+body,.stream,.result,#previewItems article>details>summary{font-weight:var(--regular)}
+strong,b{font-weight:var(--bold)}
+p,.hint,label,.stream,.preview-detail{text-wrap:pretty}
+svg{vertical-align:-.125em}
+.panel,.metrics div{border-color:color-mix(in srgb,var(--line) 55%,transparent)}
+:root[data-theme=dark] :is(button.primary,.sidebar button[aria-pressed=true]){background:#345e97;color:#edf4ff;border-color:transparent}
+:root[data-theme=dark] button.primary:enabled:hover{background:#416da8}
+input,textarea,select{transition:box-shadow 120ms,border-color 120ms}
+:is(input,textarea,select):focus{
+  outline:2px solid transparent;border-color:transparent;
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--focus) 85%,transparent),0 0 0 4px color-mix(in srgb,var(--focus) 16%,transparent)
+}
+#theme{margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+#railGrip{position:absolute;right:-5px;top:0;width:9px;height:100%;touch-action:none;cursor:col-resize;z-index:2}
+#railGrip:is(:hover,:focus-visible,:active)::after{content:"";position:absolute;inset:0 4px;background:var(--focus)}
+@media(max-width:760px){#railGrip{display:none}}
+@media(prefers-reduced-motion:no-preference){
+  .ink-char{display:inline-block;animation:ink 145ms ease-out backwards;animation-delay:var(--delay)}
+  .copy-ok{display:inline-block;animation:pop 320ms ease-out}
+  @supports selector(details::details-content){
+    #reviewOptions::details-content,#previewItems article>details::details-content{
+      display:grid;grid-template-rows:0fr;transition:grid-template-rows 175ms ease,content-visibility 175ms allow-discrete
+    }
+    #reviewOptions[open]::details-content,#previewItems article>details[open]::details-content{grid-template-rows:1fr}
+    .fold{min-height:0;overflow:hidden}
+  }
+}
+@keyframes ink{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:blur(0)}}
+@keyframes pop{0%{transform:scale(.65)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
 </style></head><body>
 <aside class="sidebar">
   <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5 9 3l6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>旅迹工作台</div>
@@ -164,9 +201,9 @@ tbody tr:last-child td{border:0}
     <button type="button" id="previewMode" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M3 14h18M10 9v11"/></svg>数据预览</button>
   </nav>
   <footer>结果保存在本机</footer>
-</aside>
+<div id="railGrip" role="separator" aria-label="侧栏宽度" aria-orientation="vertical" tabindex="0" aria-valuemin="160" aria-valuemax="280" aria-valuenow="192"></div></aside>
 <main>
-<div class="topbar"><span>携程数据采集</span><span aria-hidden="true">/</span><strong id="viewName">简单采集</strong><a id="monitorLink" href="#monitor">查看本次任务 ↓</a></div>
+<div class="topbar"><span>携程数据采集</span><span aria-hidden="true">/</span><strong id="viewName">简单采集</strong><a id="monitorLink" href="#monitor">查看本次任务 ↓</a><button id="theme" type="button"></button></div>
 <dl class="metrics" aria-label="最近运行统计">
   <div><dt>最近运行</dt><dd id="runTotal">—</dd></div>
   <div><dt>运行中</dt><dd id="runActive">—</dd></div>
@@ -332,9 +369,9 @@ tbody tr:last-child td{border:0}
 <p id="restaurantDishesHint" class="hint">勾选后，请让餐厅名称和推荐菜卡片同时可见，并把推荐菜列表滑到最左端。工作台会尝试打开「查看全部」。入口被遮挡时，沿当前列表横向读取。</p>
 </div>
 <div id="shoppingPagesWrap" hidden><label for="shoppingPages">购物列表读取屏数上限</label><input id="shoppingPages" type="number" min="1" max="20" value="1" disabled><p class="hint">设为 1 只读当前屏。读取多屏时，保持城市和筛选条件一致。</p></div>
-<details id="reviewOptions" style="margin-top:12px"><summary>重新采集设置</summary>
+<details id="reviewOptions" style="margin-top:12px"><summary>重新采集设置</summary><div class="fold">
 <label id="refreshWrap" style="display:flex;align-items:center;gap:9px"><input id="refreshExisting" type="checkbox" style="width:auto">重新读取已达到目标的对象</label>
-<p id="refreshHint" class="hint">勾选后按本次读取的不同评论计数；已有记录去重，并保留新的字段观察。</p>
+<p id="refreshHint" class="hint">勾选后按本次读取的不同评论计数；已有记录去重，并保留新的字段观察。</p></div>
 </details>
 <div id="galleryDisplayOnlyWrap" hidden>
   <label for="galleryDisplayOnly"><input id="galleryDisplayOnly" type="checkbox" style="width:auto" aria-describedby="galleryDisplayOnlyHint" checked>直接保存大图画面（ZIP）</label>
@@ -397,6 +434,81 @@ tbody tr:last-child td{border:0}
 </section>
 <section class="panel" id="previewView" hidden><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><p id="previewNotice" role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></section></main>
 <script>
+const motionOff=matchMedia('(prefers-reduced-motion: reduce)');
+function setupAppearance(){
+  const root=document.documentElement,theme=document.getElementById('theme'),grip=document.getElementById('railGrip');
+  const system=matchMedia('(prefers-color-scheme: dark)');
+  // Preferences are optional in restricted browser profiles.
+  function readPreference(key){
+    try{return localStorage.getItem(key)}catch{return null}
+  }
+  function savePreference(key,value){
+    try{localStorage.setItem(key,value)}catch{console.warn('当前浏览器无法保存外观偏好')}
+  }
+  function applyTheme(value){
+    root.dataset.theme=value;
+    theme.textContent=value==='dark'?'切换浅色':'切换深色';
+  }
+  applyTheme(readPreference('workbench.theme')||(system.matches?'dark':'light'));
+  system.onchange=()=>{if(!readPreference('workbench.theme'))applyTheme(system.matches?'dark':'light')};
+  theme.onclick=()=>{
+    applyTheme(root.dataset.theme==='dark'?'light':'dark');
+    savePreference('workbench.theme',root.dataset.theme);
+  };
+  let width=192,frame;
+  function resize(value){
+    width=Math.max(160,Math.min(280,value));
+    root.style.setProperty('--rail',width+'px');
+    grip.setAttribute('aria-valuenow',Math.round(width));
+  }
+  resize(Number(readPreference('workbench.rail'))||192);
+  function snap(target){
+    cancelAnimationFrame(frame);
+    savePreference('workbench.rail',target);
+    if(motionOff.matches||Math.abs(width-target)<.5){resize(target);return}
+    // Unit mass spring, stiffness 1200, damping 80. Exact non-oscillating solution.
+    const start=performance.now(),delta=width-target;
+    function step(now){
+      const t=Math.max(0,now-start)/1000;
+      resize(target+delta*(1.5*Math.exp(-20*t)-.5*Math.exp(-60*t)));
+      if(Math.abs(width-target)>.3)frame=requestAnimationFrame(step);
+      else resize(target);
+    }
+    step(start);
+  }
+  grip.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    cancelAnimationFrame(frame);grip.setPointerCapture(e.pointerId);
+  };
+  grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))resize(e.clientX)};
+  grip.onlostpointercapture=()=>snap(Math.round(width/8)*8);
+  grip.ondblclick=()=>snap(192);
+  grip.onkeydown=e=>{
+    const value={ArrowLeft:width-8,ArrowRight:width+8,Home:160,End:280,Enter:192}[e.key];
+    if(typeof value==='number'){e.preventDefault();snap(Math.max(160,Math.min(280,Math.round(value))))}
+  };
+}
+setupAppearance();
+
+function renderProgress(messages,description,runId){
+  const box=document.getElementById('progress'),text=messages.length?messages.join('\n'):description;
+  if(box.textContent===text&&box.dataset.run===String(runId))return;
+  const animate=messages.length&&box.dataset.run===String(runId)&&!motionOff.matches&&typeof Intl.Segmenter==='function';
+  box.dataset.run=String(runId);
+  if(!animate){box.textContent=text;return}
+  const last=text.slice(text.lastIndexOf('\n')+1);
+  if(last.length>100){box.textContent=text;return}
+  const line=document.createElement('span');
+  let index=0;
+  for(const {segment} of new Intl.Segmenter('zh',{granularity:'grapheme'}).segment(last)){
+    const char=document.createElement('span');
+    char.className='ink-char';char.style.setProperty('--delay',Math.min(index++*20,300)+'ms');
+    char.textContent=segment;line.append(char);
+  }
+  box.replaceChildren(text.slice(0,text.length-last.length),line);
+  setTimeout(()=>{if(line.isConnected)line.textContent=last},470);
+}
+
 const logger=console,$=id=>document.getElementById(id);let lastResult=null,pending=false,taskBusy=false;
 /* ===== 步骤1：绑定表单；数据源：用户选择；操作：1) 显示对应输入 2) 不提交无关字段 ===== */
 logger.info('开始绑定工作台表单');
@@ -1739,7 +1851,7 @@ function renderSightSnapshot(box,result){
   for(const ticket of [...result.ticket_cards,...tours]){
     const row=document.createElement('li'),name=document.createElement('strong'),metadata=document.createElement('small');
     name.textContent=ticket.title+' · '+(ticket.display_price||'卡片未识别出价格');
-    metadata.textContent=[ticket.category,...(ticket.booking_conditions||[]),...(ticket.badges||[]),ticket.sold_label].filter(Boolean).join(' · ');
+    metadata.textContent=[ticket.category,ticket.struck_price&&'划线价 '+ticket.struck_price,ticket.discount_label,...(ticket.booking_conditions||[]),...(ticket.badges||[]),ticket.sold_label].filter(Boolean).join(' · ');
     row.append(name,metadata);list.append(row);
   }
   card.append(list);box.append(card);
@@ -2428,8 +2540,13 @@ function renderScreenshotOcr(box,result){
     const text=document.createElement('pre');text.className='ocr-text';text.textContent=result.text;panel.append(text);
     const copy=document.createElement('button');copy.type='button';copy.textContent='复制识别文字';
     const message=document.createElement('span');message.className='hint';message.setAttribute('role','status');
+    let feedbackTimer;
+    message.hidden=true;
     copy.onclick=async()=>{
-      try{await navigator.clipboard.writeText(result.text);message.textContent='已复制'}
+      clearTimeout(feedbackTimer);message.hidden=false;message.classList.remove('copy-ok');
+      try{await navigator.clipboard.writeText(result.text);message.textContent='✓ 已复制';
+        message.classList.add('copy-ok');
+        feedbackTimer=setTimeout(()=>{message.hidden=true;message.textContent='';message.classList.remove('copy-ok')},2500)}
       catch{message.textContent='请选中文字复制'}
     };
     const actions=document.createElement('div');actions.className='actions';actions.append(copy,message);panel.append(actions);
@@ -2833,7 +2950,7 @@ async function refresh(){
     $('reportActions').hidden=!state.result;
     $('progress').classList.toggle('idle',idle);
     if(idle)updateDraft();
-    $('progress').textContent=state.messages.length?state.messages.join('\n'):description;
+    renderProgress(state.messages,description,state.run_id);
     $('runError').textContent=state.error||state.history_error||'';
     lastResult=state.result;
     const listNavigation=lastResult?.list_navigation;
@@ -2923,7 +3040,9 @@ async function loadPreview(){
         cell.title=value;
         summary.append(cell);
       });
-      details.append(summary,article);
+      const fold=document.createElement('div');
+      fold.className='fold';fold.append(article);
+      details.append(summary,fold);
       line.append(details);
       const body=document.createElement('p');body.style.whiteSpace='pre-wrap';body.textContent=item.content+(item.truncated?'…（预览已截断）':'')+(item.expanded_content_observed?'（正文来自展开后的卡片，完整性未验证）':mobile&&item.has_expand?'（页面有折叠内容，完整性未验证）':'');article.append(body);if(mobile&&item.first_saved_screen){const first=document.createElement('p');first.className='hint';first.textContent='原始正文首次保存：任务 '+item.first_saved_screen.run_id+' · 第 '+item.first_saved_screen.screen+' 屏';article.append(first)}if(mobile&&item.card_fields)article.append(makeCardFields(item));if(source==='scoped'&&item.local_key)article.append(makeObservationView(item));for(const format of (mobile?[]:['csv','jsonl'])){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format='+format;link.textContent='下载此对象 '+format.toUpperCase();link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link)}if(!mobile&&item.observations_available){const link=document.createElement('a');link.href='/api/export?object='+encodeURIComponent(item.object_key)+'&format=observations';link.textContent='下载此对象评论观察记录';link.style.cssText='color:var(--accent);font-size:12px;margin-right:12px';article.append(link);const note=document.createElement('p');note.className='hint';note.textContent='观察记录包含不同来源的评论字段。采集中下载的文件可能是上次导出的版本。';article.append(note)}$('previewItems').append(line)}
     $('previewNotice').textContent=data.items.length?'显示 '+data.items.length+' 条'+(data.has_more?(mobile?'，可继续翻页。':'，可继续翻页或下载完整文件。'):'。'):(mobile?'当前目录还没有手机评论。':'当前目录还没有网页评论。');
