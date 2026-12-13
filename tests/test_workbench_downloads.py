@@ -162,7 +162,15 @@ class DownloadEndpointTests(unittest.TestCase):
             package.writestr('manifest.json', '{}')
         for linked in (report, archive):
             with self.subTest(linked=linked.name):
-                with patch.object(Path, 'is_symlink', lambda path: path == linked or original_is_symlink(path)):
+                # 按解析后的路径比较：CI 的临时目录带 8.3 短名（RUNNER~1），
+                # 端点内部 Path(output).resolve() 得到长名，直接用 Path 相等会让补丁失效，
+                # 断言就会因为别的原因（内容不合法）而假通过。
+                target = linked.resolve()
+
+                def fake_is_symlink(candidate):
+                    return candidate.resolve() == target or original_is_symlink(candidate)
+
+                with patch.object(Path, 'is_symlink', fake_is_symlink):
                     self.assertEqual(self.get(endpoint)[0], 404)
 
         report.write_bytes(report.read_bytes() + b' ' * (1024 * 1024))
