@@ -26,6 +26,22 @@ data/
 *.log
 evidence/
 rejected-*/
+# 采集产物：默认输出目录是 data/，但 --output 指到别处时这些名字会落到仓库里
+report-*.json
+discovery-*.json
+*-object.json
+*-report-*.json
+audit-*.json
+coverage-*.json
+drive-state.json
+sight-booking-*.json
+sight-booking-batch-*.json
+*-replay-*.json
+*-bundle-*.zip
+sight-native-media-*.zip
+app-screenshot-ocr-*.json
+audit-history.jsonl
+media/
 # tempfile 的前缀（OCR 与图集缓存）；本机 %TEMP% 不可写时会落到当前目录
 ctrip-ocr-*/
 ctrip-gallery-*/
