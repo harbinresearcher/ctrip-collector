@@ -55,6 +55,26 @@ class MobileExpansionTests(unittest.TestCase):
             preview = read_scoped_mobile_preview(folder)['items']
             self.assertFalse(next(row for row in preview if row['content'] == rows[0]['content'])['has_expand'])
 
+    def test_refresh_preserves_first_flag_and_exports_latest_body_control(self):
+        from mobile_scoped_store import MobileScopedStore
+        xml = FIXTURE.with_name('hotel-review-media-footer.xml').read_text('utf-8')
+        row = parse_reviews(xml, 'hotel')[0]
+        with tempfile.TemporaryDirectory() as folder:
+            store = MobileScopedStore(folder, 'hotel', '123')
+            try:
+                store.save('酒店', [dict(row, has_expand=True)], 'old.xml')
+                self.assertEqual(store.save('酒店', [row], 'new.xml'), 0)
+                with store.export().open(encoding='utf-8-sig', newline='') as stream:
+                    saved, = csv.DictReader(stream)
+                self.assertEqual(saved['has_expand'], '1')
+                self.assertEqual(saved['latest_has_expand'], '0')
+                item, = read_scoped_mobile_preview(folder)['items']
+                self.assertTrue(item['has_expand'])
+                self.assertEqual(item['card_fields']['latest_has_expand'], 0)
+                self.assertEqual(item['card_fields']['hotel_reply'], '谢谢体验反馈。')
+            finally:
+                store.close()
+
     def test_existing_target_can_refresh_and_expand_without_adding_duplicate(self):
         logger.info('开始验证已达标的手机点评重新读取')
         before, after, content = pages()

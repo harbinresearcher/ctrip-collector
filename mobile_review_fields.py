@@ -160,9 +160,11 @@ def resolve_card_fields(db, kind, key, content, raw_texts, rating, observed, *, 
                 fields['full_text_entry_observed'] = True
         elif kind == 'restaurant':
             expected = {'helpful_count_display', *RESTAURANT_CARD_FIELDS}
-        rows = db.execute('''SELECT raw_texts,rating FROM reviews_scoped_observations
+        rows = db.execute('''SELECT raw_texts,rating,has_expand FROM reviews_scoped_observations
                             WHERE review_key=? ORDER BY observation_id DESC''', (key,))
-        for observed_texts, observed_rating in rows:
+        for index, (observed_texts, observed_rating, has_expand) in enumerate(rows):
+            if kind == 'hotel' and index == 0 and has_expand in (0, 1):
+                fields['latest_has_expand'] = has_expand
             for field, value in decode(observed_texts, observed_rating).items():
                 available.setdefault(field, value)
             if expected.issubset(available):
