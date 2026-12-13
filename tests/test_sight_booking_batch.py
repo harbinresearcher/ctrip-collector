@@ -147,13 +147,14 @@ class SightBookingBatchTests(unittest.TestCase):
             seed(folder)
             before, _ = self.run_batch(folder, [DETAIL, DETAIL, DETAIL, EDITOR, EDITOR,
                                                search(NEXT_NAME, NEXT_ADDRESS), NEXT_DETAIL, NEXT_DETAIL])
-            batch = load_batch(Path(folder), before['batch_id'])
+            original_rows = self.csv_rows(folder, before)
+            batch = load_batch(Path(folder) / 'nested' / '..', before['batch_id'])
             batch['items'][1]['status'] = 'running'
             batch['reason'] = 'running'
             save_batch(Path(folder), batch)
             after, device = self.run_batch(folder, [], batch_id=before['batch_id'])
             self.assertEqual(after['recorded_count'], 2)
-            self.assertEqual(self.csv_rows(folder, before), self.csv_rows(folder, after))
+            self.assertEqual(original_rows, self.csv_rows(folder, after))
             device.connect.assert_not_called()
 
     def test_two_ids_for_the_same_name_and_address_are_rejected(self):

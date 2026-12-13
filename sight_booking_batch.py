@@ -63,6 +63,7 @@ def validate_batch(batch, batch_id):
 
 
 def load_batch(output, batch_id):
+    output = Path(output).resolve()
     try:
         with open_output_file(output, batch_path(output, batch_id)) as stream:
             raw = stream.read(MAX_BATCH_BYTES + 1)
