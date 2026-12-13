@@ -60,10 +60,12 @@ def open_network_observations(folder, object_key):
     return stream
 
 
-def fold_state_sql(observed, has_expanded):
+def fold_state_sql(observed, has_expanded, row_has_expand=True):
     expanded_sql = ('EXISTS (SELECT 1 FROM reviews_scoped_expansions e '
                     'WHERE e.review_key=reviews_scoped.key)' if has_expanded else '0')
-    folded_sql = 'reviews_scoped.has_expand=1'
+    # 旧版本库的主表没有 has_expand 列：直接引用会报
+    # `no such column: reviews_scoped.has_expand`，整份清单导出失败。
+    folded_sql = 'reviews_scoped.has_expand=1' if row_has_expand else '0'
     if observed:
         folded_sql += (' OR EXISTS (SELECT 1 FROM reviews_scoped_observations o '
                        'WHERE o.review_key=reviews_scoped.key AND o.has_expand=1)')
@@ -90,12 +92,15 @@ def write_pending_csv(folder, object_ref, output):
         if 'reviews_scoped' not in tables:
             return
         observed = 'reviews_scoped_observations' in tables
-        state = fold_state_sql(observed, 'reviews_scoped_expansions' in tables)
+        has_expand = any(column[1] == 'has_expand' for column in db.execute('PRAGMA table_info(reviews_scoped)'))
+        state = fold_state_sql(observed, 'reviews_scoped_expansions' in tables, has_expand)
         source = 'source'
         if observed:
-            source = '''COALESCE((SELECT o.source FROM reviews_scoped_observations o
+            # 旧库没有 has_expand 列时，只剩「观察里曾折叠」这一条来源。
+            row_source = 'CASE WHEN has_expand=1 THEN source END' if has_expand else 'NULL'
+            source = f'''COALESCE((SELECT o.source FROM reviews_scoped_observations o
                         WHERE o.review_key=reviews_scoped.key AND o.has_expand=1
-                        ORDER BY observation_id DESC LIMIT 1), CASE WHEN has_expand=1 THEN source END)'''
+                        ORDER BY observation_id DESC LIMIT 1), {row_source})'''
         scope = 'kind=? AND object_id=? AND ' if params else ''
         rows = db.execute(f'''SELECT kind,object_id,place,key,date,date_kind,rating,content,{source}
                               FROM reviews_scoped WHERE {scope}({state})=1 ORDER BY rowid DESC''', params)
@@ -137,9 +142,11 @@ def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, r
         identity_column = 'identity_source' if has_identity_source else 'NULL'
         observed = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_observations'").fetchone()
         has_expanded = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_expansions'").fetchone()
+        has_row_expand = any(column[1] == 'has_expand'
+                             for column in db.execute('PRAGMA table_info(reviews_scoped)'))
         if review_state is not None:
             db.execute('BEGIN')
-            state_sql = fold_state_sql(observed, has_expanded)
+            state_sql = fold_state_sql(observed, has_expanded, has_row_expand)
             if before is None:
                 scope_sql = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
                 counts = audit['fold_counts']
@@ -155,7 +162,9 @@ def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, r
             conditions.append('rowid < ?')
             params.append(before)
         where = 'WHERE ' + ' AND '.join(conditions) if conditions else ''
-        rows = db.execute('SELECT rowid,kind,place,content,rating,captured_at,has_expand,raw_texts,'
+        # 旧库没有 has_expand 列时用 0 顶替，避免 no such column。
+        expand_column = 'has_expand' if has_row_expand else '0'
+        rows = db.execute(f'SELECT rowid,kind,place,content,rating,captured_at,{expand_column},raw_texts,'
                           + ('object_id,key' if scoped else 'NULL,NULL')
                           + f',source,{identity_column} FROM {table} '
                           + where + ' ORDER BY rowid DESC LIMIT 21', params).fetchall()
