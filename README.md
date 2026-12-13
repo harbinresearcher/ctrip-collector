@@ -11,14 +11,14 @@
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py --workbench --output data
+.\.venv\Scripts\python.exe app.py --desktop --output data
 ```
 
-电脑浏览器会打开工作台。网页采集和检查已有数据可以直接使用。需要读取 App 时，在 Android 模拟器里打开携程，再到工作台检查连接。模拟器尚未接通时，可以在设备栏点「诊断模拟器」。Windows 安装包内置安卓连接组件，支持自动识别单台已连接的模拟器。
+默认打开独立的 Qt 桌面窗口。左侧设置采集任务，右侧查看点评、历史和任务报告。F9 启动，F5 刷新。App 点评、酒店 AI 总结和图集需要已连接的 Android 设备。离线重读可直接使用原数据目录。旧版批量、目录和诊断工具仍可通过 `python app.py --workbench --output data` 打开。
 
 ```powershell
 adb devices
-.\.venv\Scripts\python.exe app.py --workbench --output data --adb adb --adb-serial emulator-5554
+.\.venv\Scripts\python.exe app.py --desktop --output data --adb adb --adb-serial emulator-5554
 ```
 
 按 `adb devices` 的结果替换设备编号。酒店的部分网页任务会在独立的浏览器资料目录中打开 Edge 或 Chrome，并提示手动登录。详细操作见 [工作台使用指南](docs/WORKBENCH_USAGE.md)。

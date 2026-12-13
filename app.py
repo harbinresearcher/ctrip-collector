@@ -308,6 +308,7 @@ def main():
     logger.info('开始启动程序')
     parser = argparse.ArgumentParser(description='携程公开点评网络采集与 Android 补采测试版')
     parser.add_argument('--adb', default=default_adb())
+    parser.add_argument('--desktop', action='store_true', help='打开原生桌面工作台（默认）')
     parser.add_argument('--workbench', action='store_true', help='启动本机采集工作台并打开浏览器')
     parser.add_argument('--port', type=int, help='工作台端口，默认 8765，设为 0 时自动选择')
     parser.add_argument('--no-browser', action='store_true', help='运行工作台时只显示本地访问地址')
@@ -663,7 +664,8 @@ def main():
         if result['reason'] == 'error' or result['export_error']:
             raise SystemExit(1)
     else:
-        gui(args.adb, args.gui_smoke)
+        from desktop import launch
+        launch(args.output, args.adb, args.adb_serial, args.gui_smoke)
     logger.info('程序结束')
 
 

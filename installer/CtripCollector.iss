@@ -55,5 +55,5 @@ Source: "{#BuildDir}CtripCollector.exe"; DestDir: "{#RuntimeDir}"; Flags: ignore
 Source: "{#BuildDir}_internal\*"; DestDir: "{#RuntimeDir}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\携程采集工作台"; Filename: "{#RuntimeDir}\CtripCollector.exe"; Parameters: "--workbench --output ""{localappdata}\CtripCollector\data"""; WorkingDir: "{#RuntimeDir}"; Flags: runminimized
-Name: "{autodesktop}\携程采集工作台"; Filename: "{#RuntimeDir}\CtripCollector.exe"; Parameters: "--workbench --output ""{localappdata}\CtripCollector\data"""; WorkingDir: "{#RuntimeDir}"; Flags: runminimized
+Name: "{autoprograms}\携程采集工作台"; Filename: "{#RuntimeDir}\CtripCollector.exe"; Parameters: "--desktop --output ""{localappdata}\CtripCollector\data"""; WorkingDir: "{#RuntimeDir}"
+Name: "{autodesktop}\携程采集工作台"; Filename: "{#RuntimeDir}\CtripCollector.exe"; Parameters: "--desktop --output ""{localappdata}\CtripCollector\data"""; WorkingDir: "{#RuntimeDir}"

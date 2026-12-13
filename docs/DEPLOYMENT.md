@@ -6,7 +6,7 @@
 
 | 形态 | 用途 | 产物 |
 | --- | --- | --- |
-| 源码运行 | 开发与自用 | `.venv` + `python app.py --workbench --output data` |
+| 源码运行 | 开发与自用 | `.venv` + `python app.py --desktop --output data` |
 | 现有便携打包 | 本地验证和维护备用 | `package_release.py` 打出的 ZIP（含 `CtripCollector.exe` 与 SHA256SUMS） |
 | Windows 教师安装包 | 已有构建方法，待正式验收 | 一个 `CtripCollector-Setup-x64.exe`，包含工作台、可随包分发的依赖和桌面启动入口 |
 | 输出目录 | 数据与安装文件分开保存 | 工作台中可查看和选择。数据库、CSV、报告和证据可整体备份 |
