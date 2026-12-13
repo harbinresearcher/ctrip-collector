@@ -9,6 +9,9 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 DATABASES = ('reviews.sqlite3', 'network.sqlite3', 'batch.sqlite3')
+# 数据库的 WAL/SHM/回滚日志是运行期副作用文件：备份时数据库用 VACUUM INTO 另存快照，
+# 把这些文件一起拷过去没有意义，还会让 --verify-backup 的摘要随采集过程漂移。
+DB_SIDECAR_SUFFIXES = ('-wal', '-shm', '-journal')
 
 
 def file_sha256(path):
@@ -52,6 +55,8 @@ def backup_output(source, destination):
     try:
         for path in ordered:
             if not path.is_file():
+                continue
+            if path.name.endswith(DB_SIDECAR_SUFFIXES):
                 continue
             target = destination / path.name
             if path.name in DATABASES:
