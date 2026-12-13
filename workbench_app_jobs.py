@@ -88,6 +88,7 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
     gallery_start_page = request.get('gallery_start_page')
     gallery_resume_run = request.get('gallery_resume_run', '')
     expand_reviews = request.get('expand_reviews', False)
+    reuse_expansions = request.get('reuse_expansions', False)
     refresh = request.get('refresh', False)
     save_visible_ai = request.get('save_visible_ai', False)
     expand_first_ai = request.get('expand_first_ai', False)
@@ -122,6 +123,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
         raise ValueError('图集起始页码须为正整数')
     if mode == 'app_reviews' and (type(expand_reviews) is not bool or (expand_reviews and kind not in EXPANSION_LABELS)):
         raise ValueError('尝试展开正文选项无效')
+    if type(reuse_expansions) is not bool or (reuse_expansions and (mode != 'app_reviews' or not expand_reviews)):
+        raise ValueError('只补缺失长评需要启用 App 点评的展开长评选项')
     if mode == 'app_reviews' and type(refresh) is not bool:
         raise ValueError('重新读取选项无效')
     if type(save_visible_ai) is not bool or (save_visible_ai and (mode != 'app_reviews' or kind != 'hotel')):
@@ -183,6 +186,8 @@ def prepare_app_job(request, output, adb_path, *, adb_serial=None):
                         options['hotel_entry'] = open_hotel_review_entry(device, name, hotel_address, stop)
                     if expand_reviews:
                         options['expand_reviews'] = True
+                        if reuse_expansions:
+                            options.update(reuse_expansions=True, refresh=True)
                     if refresh:
                         options['refresh'] = True
                     if save_visible_ai:

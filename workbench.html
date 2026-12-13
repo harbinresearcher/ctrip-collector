@@ -409,7 +409,10 @@ input,textarea,select{transition:box-shadow 120ms,border-color 120ms}
   <select id="sightGalleryPending" disabled></select>
   <div class="actions"><button id="recoverSightGallery" type="button" disabled>恢复已保存照片</button></div>
 </div>
-<div id="reviewExpandWrap" hidden><label for="reviewExpand"><input id="reviewExpand" type="checkbox" style="width:auto">尝试展开长评</label><p class="hint">逐条核对当前屏可见的长评。展开后会重新定位剩余卡片。景点和餐饮的展开为试用功能。补采已有点评时，请勾选重新读取。</p></div>
+<div id="reviewExpandWrap" hidden><label for="reviewExpand"><input id="reviewExpand" type="checkbox" style="width:auto">尝试展开长评</label><div id="reuseWrap" hidden>
+<label for="reuseExpansions"><input type="checkbox" id="reuseExpansions" checked style="width:auto">只补缺失的长评</label>
+<p class="hint">按目标条数重新读取，即使已达标也会开始。遇到已保存展开正文的点评会跳过点击。仍会保存新看到的点评。</p>
+</div><p class="hint">景点和餐饮的展开为试用功能。要重新核对已有展开正文，请取消只补缺失，并勾选重新读取。</p></div>
 <div id="reviewAiWrap" hidden>
   <label for="reviewAi"><input id="reviewAi" type="checkbox" style="width:auto">同时保存首屏 AI 总结</label>
   <p class="hint">请从酒店点评顶部开始。目标按本次读到的不同点评计数。</p>
@@ -686,9 +689,11 @@ function showHotelAiExpansionOption(){
   if(!available)$('reviewAiExpand').checked=false;
 }
 $('reviewAi').addEventListener('change',showHotelAiExpansionOption);
+$('reviewExpand').onchange=()=>{$('reuseWrap').hidden=!$('reviewExpand').checked};
 function showReviewOptions(){
   const reviews=$('mode').value==='app_reviews',kind=$('appKind').value;
   const verifiedTitle=reviews&&({restaurant:'餐厅',shopping:'购物地点'})[kind];
+  $('reuseWrap').hidden=!$('reviewExpand').checked;
   $('reviewExpandWrap').hidden=$('reviewExpand').disabled=!reviews;
   const hotelReviews=reviews&&kind==='hotel';
   $('reviewAiWrap').hidden=!hotelReviews;
@@ -1307,6 +1312,7 @@ $('task').onsubmit=async event=>{
       save_visible_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked,
       expand_first_ai:mode==='app_reviews'&&kind==='hotel'&&$('reviewAi').checked&&$('reviewAiExpand').checked,
       expand_reviews:mode==='app_reviews'&&$('reviewExpand').checked,
+      reuse_expansions:mode==='app_reviews'&&$('reviewExpand').checked&&$('reuseExpansions').checked,
       gallery_start_page:mode==='app_gallery'&&!$('galleryStart').disabled&&$('galleryStart').value!==''?Number($('galleryStart').value):null,
       gallery_resume_run:mode==='app_gallery'&&!$('hotelGalleryResume').disabled?$('hotelGalleryResume').value:'',
       gallery_display_only:mode==='app_gallery'&&$('galleryDisplayOnly').checked,
@@ -2453,7 +2459,7 @@ function renderMobileSampling(box,result){
   }
   line('显示数量不是本次已采数量。不同点评按本地内容去重。');
   const expansion=result.review_expansion;
-  if(expansion)line('展开核对 '+expansion.accepted+' 条 · 尝试 '+expansion.attempted+' 条');
+  if(expansion)line('展开核对 '+expansion.accepted+' 条 · 尝试 '+expansion.attempted+' 条'+(expansion.reused?' · 复用已保存正文 '+expansion.reused+' 条':''));
   const firstAi=result.first_screen_ai;
   const thumbnails=result.review_thumbnails;
   if(thumbnails){

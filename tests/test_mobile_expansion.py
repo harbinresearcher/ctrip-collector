@@ -4,7 +4,9 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+
+from workbench_app_jobs import prepare_app_job
 
 from core import parse_reviews
 from runner import collect
@@ -28,6 +30,30 @@ def pages():
 
 
 class MobileExpansionTests(unittest.TestCase):
+    def test_workbench_backfill_revisits_target_and_skips_saved_body(self):
+        before, expanded, _ = pages()
+        request = dict(mode='app_reviews', kind='hotel', name='测试酒店', resource_id='123',
+                       limit=1, max_swipes=1, expand_reviews=True, reuse_expansions=True)
+        stop = Mock(is_set=lambda: False, wait=lambda _: False)
+        with tempfile.TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory:
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = before
+            collect(device, 'hotel', '测试酒店', folder, limit=1, max_swipes=0, object_id='123', stop=stop)
+            device.snapshot.side_effect = [before, before, expanded]
+            result = prepare_app_job(request, folder, 'fake-adb')(stop, Mock())
+            self.assertEqual(result['review_expansion']['accepted'], 1)
+            self.assertEqual(result['read_unique'], 1)
+            device.reset_mock()
+            device.snapshot.side_effect = [before]
+            again = prepare_app_job(request, folder, 'fake-adb')(stop, Mock())
+            self.assertEqual(again['review_expansion']['reused'], 1)
+            self.assertEqual(again['review_expansion']['attempted'], 0)
+            device.run.assert_not_called()
+            self.assertEqual(device.snapshot.call_count, 1)
+            for invalid in (dict(reuse_expansions='yes'), dict(expand_reviews=False)):
+                with self.assertRaises(ValueError):
+                    prepare_app_job({**request, **invalid}, folder, 'fake-adb')
+
     def test_unavailable_hotel_control_cannot_be_tapped(self):
         before, _, _ = pages()
         for attr, value in [('enabled', 'false'), ('visible-to-user', 'false'), ('bounds', '[1,1][50,50]')]:
