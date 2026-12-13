@@ -104,6 +104,9 @@ class ShoppingAppReviewsTests(unittest.TestCase):
             from mobile_review_research import open_mobile_review_research
             with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as archive:
                 manifest = json.loads(archive.read('manifest.json'))
+                overview = csv.DictReader(io.StringIO(archive.read('review-overview.csv').decode('utf-8-sig')))
+                self.assertEqual({r['label']: r['display_value'] for r in overview if r['metric'] == 'score'},
+                                 {'总评分': '4.7', '商品': '4.7', '环境': '4.6', '服务': '4.7'})
             self.assertEqual(manifest['sampling_context']['shopping_rating_observations'], [{
                 'screen': 1, 'overall_score': 4.7, 'rating_dimensions': {'商品': 4.7, '环境': 4.6, '服务': 4.7},
             }])

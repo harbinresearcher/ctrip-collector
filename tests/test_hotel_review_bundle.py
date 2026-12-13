@@ -80,6 +80,10 @@ class HotelReviewBundleTests(unittest.TestCase):
                 topics = manifest['sampling_context']['hotel_topics']
                 self.assertEqual([row['label'] for row in topics], ['适合带娃', '早餐很棒', '提供接送', '温泉舒适'])
                 self.assertEqual(topics[1]['display_count'], '636')
+                overview = csv.DictReader(io.StringIO(research.read('review-overview.csv').decode('utf-8-sig')))
+                values = {(row['metric'], row['label']): row['display_value'] for row in overview}
+                self.assertEqual(values['topic', '早餐很棒'], '636')
+                self.assertEqual(values['score', '设施'], '4.6')
                 self.assertEqual(manifest['ai_summary']['table']['rows'], len(rows))
             archive.unlink()
             with self.assertRaises(LookupError):
@@ -87,7 +91,7 @@ class HotelReviewBundleTests(unittest.TestCase):
             with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as research:
                 manifest = json.loads(research.read('manifest.json'))
                 self.assertEqual(manifest['ai_summary']['status'], 'unavailable')
-                self.assertEqual(set(research.namelist()), {'manifest.json', 'reviews.csv'})
+                self.assertEqual(set(research.namelist()), {'manifest.json', 'reviews.csv', 'review-overview.csv'})
 
     def test_missing_summary_keeps_review_sample_but_does_not_substitute_history(self):
         with TemporaryDirectory() as folder, patch('workbench_app_jobs.Adb') as factory:

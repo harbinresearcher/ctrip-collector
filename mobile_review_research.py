@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
 
+from hotel_quote_export import csv_cell
 from mobile_expansion import checked_expansion_counts
 from mobile_review_attachments import add_review_attachments
 from mobile_review_context import COUNT, FILTERS, RATING_DIMENSIONS, RESTAURANT_FILTERS, SHOPPING_FILTERS, hotel_topic
@@ -86,6 +87,7 @@ def _review_archive(output, manifest, sample, report, members, exported):
                 sample.seek(0)
                 manifest['reviews'].update(artifact_info('reviews.csv', sample, archive))
             if report is not None:
+                _add_overview_table(archive, manifest, report)
                 add_review_attachments(output, archive, manifest, report, members, exported)
             with io.BytesIO(json_bytes(manifest)) as metadata:
                 artifact_info('manifest.json', metadata, archive)
@@ -188,6 +190,56 @@ def _add_report_context(output, manifest):
     manifest['coverage'] = display_coverage(report, {**manifest['reviews'], 'stop_reason': manifest['stop_reason']},
                                             manifest['sampling_context'].get('selected_filter'))
     return report
+
+
+def _overview_rows(manifest, observations):
+    kind = manifest['kind']
+    for observation in observations:
+        if not isinstance(observation, dict):
+            continue
+        screen = observation.get('screen')
+        if type(screen) is not int or screen < 1:
+            continue
+        for label, values in _visible_filter_counts([observation], kind).items():
+            for value in values:
+                yield screen, 'filter', label, value
+        topics = observation.get('hotel_topics')
+        if kind == 'hotel' and isinstance(topics, list):
+            for row in topics:
+                if isinstance(row, dict) and (topic := hotel_topic(row.get('text'))):
+                    yield screen, 'topic', topic['label'], topic['display_count']
+    context = manifest['sampling_context']
+    for observation in context.get('hotel_rating_observations', []):
+        for label, score in observation['scores'].items():
+            yield observation['screen'], 'score', label, score
+    for observation in context.get('shopping_rating_observations', []):
+        yield observation['screen'], 'score', '总评分', observation['overall_score']
+        for label, score in observation['rating_dimensions'].items():
+            yield observation['screen'], 'score', label, score
+
+
+def _add_overview_table(archive, manifest, report):
+    context = report.get('sampling_context')
+    observations = context.get('observations') if isinstance(context, dict) else None
+    if not isinstance(observations, list):
+        return
+    identity = (manifest['run_id'], manifest['kind'], manifest['object_id'])
+    with SpooledTemporaryFile(max_size=SPOOL_BYTES) as stream:
+        stream.write(b'\xef\xbb\xbf')
+        writer = csv.writer(ReviewCsvWriter(stream))
+        writer.writerow(('run_id', 'kind', 'object_id', 'screen', 'metric', 'label', 'display_value'))
+        count = 0
+        try:
+            for screen, metric, label, value in _overview_rows(manifest, observations):
+                if screen > manifest.get('screens', 0):
+                    continue
+                writer.writerow((*identity, screen, metric, csv_cell(label), value))
+                count += 1
+        except ReviewCsvTooLarge:
+            manifest['overview_table'] = {'status': 'size_limit'}
+            return
+        if count:
+            manifest['overview_table'] = {'rows': count, **artifact_info('review-overview.csv', stream, archive)}
 
 
 def _shopping_ratings(observations):

@@ -166,6 +166,23 @@ class MobileReviewResearchTests(unittest.TestCase):
             self.assertEqual(manifest['reviews']['status'], 'bundle_size_limit')
             self.assertEqual(manifest['reviews']['rows_in_csv'], 0)
 
+    def test_overview_skips_out_of_range_observations_and_preserves_approximate_counts(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            kind, place, fixture = CASES[1]
+            save_sample(folder, kind, place, fixture)
+            observations = [{'screen': screen, 'visible_filters': [
+                {'label': '全部', 'display_count_text': '4.3w', 'display_count': 43000}]}
+                for screen in [1, 2, True, None]]
+            save_report(folder, kind, place, screens=1, sampling_context={'observations': observations})
+            data, manifest, _, _ = unpack(folder)
+            with ZipFile(io.BytesIO(data)) as archive:
+                table = archive.read('review-overview.csv')
+            row, = csv.DictReader(io.StringIO(table.decode('utf-8-sig')))
+            self.assertEqual((row['screen'], row['display_value']), ('1', '4.3w'))
+            self.assertEqual(row['run_id'], RUN)
+            self.assertEqual(manifest['overview_table']['rows'], 1)
+
     def test_restaurant_filter_counts_keep_changes_without_asserting_selection(self):
         from xml.etree import ElementTree as ET
         from mobile_review_context import read_review_context
@@ -178,8 +195,16 @@ class MobileReviewResearchTests(unittest.TestCase):
                                          {'label': '内部路径', 'display_count': 2},
                                          {'label': [], 'display_count': 12},
                                          {'label': '差评', 'display_count': True}]}
-            save_report(folder, kind, place, sampling_context={'observations': [context, context, extra]})
-            _, manifest, _, _ = unpack(folder)
+            save_report(folder, kind, place, screens=2, sampling_context={'observations': [
+                dict(context, screen=1), dict(extra, screen=2)]})
+            data, manifest, _, _ = unpack(folder)
+            with ZipFile(io.BytesIO(data)) as archive:
+                table = archive.read('review-overview.csv')
+            self.assertEqual(manifest['overview_table']['sha256'], hashlib.sha256(table).hexdigest())
+            rows = list(csv.DictReader(io.StringIO(table.decode('utf-8-sig'))))
+            self.assertEqual(len(rows), 4)
+            self.assertEqual([(r['screen'], r['display_value']) for r in rows if r['label'] == '好评'],
+                             [('1', '98'), ('2', '99')])
             self.assertEqual(manifest['visible_filter_counts'],
                              {'全部': ['99'], '视频/图片': ['74'], '好评': ['98', '99']})
             self.assertIsNone(manifest['coverage']['app_display_total'])

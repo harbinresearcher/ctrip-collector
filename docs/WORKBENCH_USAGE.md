@@ -32,6 +32,7 @@ python app.py --workbench --output data --adb adb --adb-serial emulator-5554
 
 - 四类 App 点评都可以勾选「尝试展开长评」。一屏有多条时，每次展开后重新定位同屏剩余的卡片。景点和餐饮的展开为试用功能。
 - 酒店点评可以试用「从酒店详情打开点评」。将模拟器停在酒店详情顶部，填写完整名称和地址，再开始任务。程序按当前样本中的点评卡片尝试打开列表，并核对两页显示的条数。对象编号仍由操作者核对。遇到不同布局或约数，请手动打开全部点评，用普通方式采集。
+- 单次 App 点评研究包中有可核对屏次的指标时，可用 Excel 打开 review-overview.csv。screen 对应采集屏次，metric 区分筛选计数（filter）、酒店主题计数（topic）和评分（score）。相同采样条件可能只记录首次出现的屏次，不要按行累加点评总量。旧报告缺少屏次时请查看清单。
 - 单次 App 点评研究包的 manifest.json 中，visible_filter_counts 按筛选标签列出先后出现的不同计数原文。按钮可见不表示选中了该项。购物地点的 sampling_context.shopping_rating_observations 记录总评分、商品、环境和服务分数及对应屏次，和单条点评评分分开保存。
 - 酒店点评任务会记录当前读取屏幕上的点评主题标签及其显示数量。即使不勾选 AI 总结，也会读取点评总结标题上方能逐列核对的卫生、环境、服务和设施评分。工作台展示首次识别结果，研究包 manifest.json 的 sampling_context.hotel_rating_observations 保留不同采样上下文里的评分与屏次。下载点评研究包后，在 manifest.json 的 sampling_context.hotel_topics 查看。不同主题可能重叠，不能相加，也不代表已经按该主题筛选。
 - 在酒店的「App 点评」勾选「同时保存首屏 AI 总结」，可再选「尝试展开 AI 总结」。工作台将展开后的段落与本次点评一起保存，核对返回原列表后继续翻页。无法确认返回时可导出已保存的点评和总结。

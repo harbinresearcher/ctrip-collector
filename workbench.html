@@ -2471,6 +2471,9 @@ function renderMobileSampling(box,result){
     if(result.run_id&&result.sample_csv_count>0){
       const research=document.createElement('p');research.className='hint';
       research.append(reviewResearchLink(result.run_id));panel.append(research);
+      if(context.observations?.some(row=>row.visible_filters?.length||row.hotel_topics?.length||row.hotel_ratings||row.shopping_review_overview)){
+        line('研究包内可查看分屏指标表 review-overview.csv，同一指标跨屏出现时请勿累加。');
+      }
     }
     if(['hotel','sight','restaurant','shopping'].includes(result.kind)&&/^[1-9][0-9]{0,19}$/.test(result.object_id)){
       const actions=document.createElement('div'),preview=document.createElement('button');
