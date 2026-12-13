@@ -70,6 +70,37 @@ class VerifyManifestTests(unittest.TestCase):
             self.assertTrue(verify_backup(destination)['ok'])
         logger.info('正常备份回归测试完成')
 
+    def test_tampered_file_is_detected(self):
+        # /* ===== 步骤6：备份后改动文件；数据源：真实备份目录；操作：1) 报摘要不符 ===== */
+        logger.info('开始篡改检出测试')
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'out'
+            source.mkdir()
+            (source / 'a.json').write_text('{}', encoding='utf-8')
+            destination = Path(tmp) / 'bk'
+            backup_output(source, destination)
+            (destination / 'a.json').write_text('{"tampered": 1}', encoding='utf-8')
+            result = verify_backup(destination)
+            # 6.1 核对工具的核心职责就是发现这种改动；漏掉等于谎报备份可用。
+            self.assertFalse(result['ok'])
+            self.assertTrue(any('a.json' in item and '摘要不符' in item for item in result['problems']))
+        logger.info('篡改检出测试完成')
+
+    def test_missing_file_is_detected(self):
+        # /* ===== 步骤7：备份后删掉文件；数据源：同构造；操作：1) 报缺失 ===== */
+        logger.info('开始缺失检出测试')
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'out'
+            source.mkdir()
+            (source / 'a.json').write_text('{}', encoding='utf-8')
+            destination = Path(tmp) / 'bk'
+            backup_output(source, destination)
+            (destination / 'a.json').unlink()
+            result = verify_backup(destination)
+            self.assertFalse(result['ok'])
+            self.assertTrue(any('a.json' in item and '缺失' in item for item in result['problems']))
+        logger.info('缺失检出测试完成')
+
 
 if __name__ == '__main__':
     unittest.main()
