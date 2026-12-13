@@ -86,7 +86,11 @@ class WorkbenchRunHistory:
                 db.row_factory = sqlite3.Row
                 yield db
         except (OSError, sqlite3.Error) as exc:
-            raise RuntimeError('无法读取或写入工作台运行记录，请检查输出目录。') from exc
+            # 把真实原因带出来：文件损坏时用户需要知道是哪个库、能不能删，
+            # 只说「请检查输出目录」会让人无从下手。
+            raise RuntimeError(
+                f'无法读取或写入工作台运行记录（{self.path.name}）：{exc}。'
+                '确认没有任务在运行后，可以删除该文件重建运行历史，采集数据不受影响。') from exc
 
     @staticmethod
     def interrupt_active(db):
