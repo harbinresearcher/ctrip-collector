@@ -8,6 +8,7 @@ import socket
 import sqlite3
 import subprocess
 import webbrowser
+from tempfile import TemporaryFile
 from urllib.parse import urlsplit, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,7 +25,7 @@ from workbench_sight_gap_plan import build_sight_gap_plan
 from app_page_fields import list_raw_page_runs
 from screenshot_ocr import MAX_IMAGE_BYTES, recognize_screenshot
 from workbench_tasks import TaskManager
-from workbench_preview import read_preview, read_mobile_preview, read_scoped_mobile_preview, open_network_observations
+from workbench_preview import write_pending_csv, read_preview, read_mobile_preview, read_scoped_mobile_preview, open_network_observations
 from mobile_observations import read_observations
 from mobile_review_recovery import open_saved_review_sample, saved_review_runs
 from mobile_review_research import open_mobile_review_research
@@ -565,6 +566,32 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.reply(400, {'error': str(exc)})
                 except sqlite3.Error:
                     self.reply(503, {'error': BUSY_REPLY})
+            elif urlsplit(self.path).path == '/api/pending-reviews.csv':
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                refs = query.get('object', [None])
+                if len(refs) != 1 or set(query) - {'object'}:
+                    self.reply(400, {'error': '请只选择一个手机点评对象'})
+                    return
+                with TemporaryFile(mode='w+', encoding='utf-8-sig', newline='') as stream:
+                    try:
+                        write_pending_csv(output, refs[0], stream)
+                        stream.flush()
+                    except ValueError as exc:
+                        self.reply(400, {'error': str(exc)})
+                        return
+                    except (sqlite3.Error, OSError):
+                        self.reply(503, {'error': '无法生成复查清单，请检查本地存储后重试。'})
+                        return
+                    size = stream.buffer.tell()
+                    stream.buffer.seek(0)
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/csv; charset=utf-8')
+                    self.send_header('Content-Disposition', 'attachment; filename="pending-reviews.csv"')
+                    self.send_header('Content-Length', str(size))
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.end_headers()
+                    shutil.copyfileobj(stream.buffer, self.wfile)
             elif urlsplit(self.path).path == '/api/scoped-mobile-preview':
                 try:
                     query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)

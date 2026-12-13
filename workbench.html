@@ -441,6 +441,7 @@ input,textarea,select{transition:box-shadow 120ms,border-color 120ms}
 <button type="button" data-state="all" aria-pressed="true">全部 <span>—</span></button>
 <button type="button" data-state="pending" aria-pressed="false">待复查 <span>—</span></button>
 <button type="button" data-state="expanded" aria-pressed="false">已保存展开正文 <span>—</span></button>
+<a id="pendingCsv" hidden download>下载全部待复查 CSV</a>
 <p class="hint">待复查指曾出现展开入口、尚未保存展开正文的点评。其余点评也可能不完整。</p>
 </div><p id="previewNotice"  role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></section></main>
 <script>
@@ -3105,6 +3106,7 @@ async function loadPreview(){
     if(previewCursor!==null)query.set('before',previewCursor);
     $('foldAudit').hidden=source!=='scoped';
     if(source==='scoped'){
+      if(previewCursor===null)$('pendingCsv').hidden=true;
       query.set('review_state',reviewState);
       for(const button of auditButtons){
         button.setAttribute('aria-pressed',String(button.dataset.state===reviewState));
@@ -3114,6 +3116,10 @@ async function loadPreview(){
     if(source==='scoped'&&previewObject)query.set('object',previewObject);
     const data=await api(endpoint+(query.size?'?'+query:''));
     if(generation!==previewGeneration)return;previewNext=data.next_cursor;$('previewItems').replaceChildren();
+    if(data.fold_counts){
+      $('pendingCsv').hidden=!data.fold_counts.pending;
+      $('pendingCsv').href='/api/pending-reviews.csv'+(previewObject?'?object='+encodeURIComponent(previewObject):'');
+    }
     if(data.fold_counts)for(const button of auditButtons){
       const key=button.dataset.state;
       button.querySelector('span').textContent=data.fold_counts[key==='all'?'total':key].toLocaleString('zh-CN');

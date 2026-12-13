@@ -1,4 +1,5 @@
 """Read a small review preview without exposing arbitrary files or raw fields."""
+import csv
 import json
 import logging
 import os
@@ -8,6 +9,7 @@ import stat
 from contextlib import closing
 from pathlib import Path
 
+from hotel_quote_export import csv_cell
 from mobile_review_fields import resolve_card_fields
 from object_identity import OBJECT_REF
 from mobile_scoped_store import IDENTITY_SOURCES, OPERATOR_DECLARED
@@ -58,6 +60,50 @@ def open_network_observations(folder, object_key):
     return stream
 
 
+def fold_state_sql(observed, has_expanded):
+    expanded_sql = ('EXISTS (SELECT 1 FROM reviews_scoped_expansions e '
+                    'WHERE e.review_key=reviews_scoped.key)' if has_expanded else '0')
+    folded_sql = 'reviews_scoped.has_expand=1'
+    if observed:
+        folded_sql += (' OR EXISTS (SELECT 1 FROM reviews_scoped_observations o '
+                       'WHERE o.review_key=reviews_scoped.key AND o.has_expand=1)')
+    state_sql = f'CASE WHEN {expanded_sql} THEN 2 WHEN {folded_sql} THEN 1 ELSE 0 END'
+    return state_sql
+
+
+def write_pending_csv(folder, object_ref, output):
+    params = ()
+    if object_ref is not None:
+        match = OBJECT_REF.fullmatch(object_ref) if isinstance(object_ref, str) else None
+        if not match:
+            raise ValueError('无效的手机点评对象')
+        params = match.groups()
+    writer = csv.writer(output)
+    writer.writerow(('kind', 'object_id', 'place', 'review_key', 'date', 'date_kind', 'rating', 'content',
+                     'run_id', 'screen'))
+    database = Path(folder).resolve() / 'reviews.sqlite3'
+    if not database.is_file():
+        return
+    with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+        db.execute('BEGIN')
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'reviews_scoped' not in tables:
+            return
+        observed = 'reviews_scoped_observations' in tables
+        state = fold_state_sql(observed, 'reviews_scoped_expansions' in tables)
+        source = 'source'
+        if observed:
+            source = '''COALESCE((SELECT o.source FROM reviews_scoped_observations o
+                        WHERE o.review_key=reviews_scoped.key AND o.has_expand=1
+                        ORDER BY observation_id DESC LIMIT 1), CASE WHEN has_expand=1 THEN source END)'''
+        scope = 'kind=? AND object_id=? AND ' if params else ''
+        rows = db.execute(f'''SELECT kind,object_id,place,key,date,date_kind,rating,content,{source}
+                              FROM reviews_scoped WHERE {scope}({state})=1 ORDER BY rowid DESC''', params)
+        for row in rows:
+            evidence = first_saved_screen(row[-1]) or {}
+            writer.writerow([*(csv_cell(value) for value in row[:-1]), evidence.get('run_id'), evidence.get('screen')])
+
+
 def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, review_state=None):
     # /* ===== 步骤1：读取手机评论；数据源：独立手机库；操作：1) 只读分页 2) 标明身份来源 ===== */
     logger.info('开始读取手机评论预览')
@@ -93,13 +139,7 @@ def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None, r
         has_expanded = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_expansions'").fetchone()
         if review_state is not None:
             db.execute('BEGIN')
-            expanded_sql = ('EXISTS (SELECT 1 FROM reviews_scoped_expansions e '
-                            'WHERE e.review_key=reviews_scoped.key)' if has_expanded else '0')
-            folded_sql = 'reviews_scoped.has_expand=1'
-            if observed:
-                folded_sql += (' OR EXISTS (SELECT 1 FROM reviews_scoped_observations o '
-                               'WHERE o.review_key=reviews_scoped.key AND o.has_expand=1)')
-            state_sql = f'CASE WHEN {expanded_sql} THEN 2 WHEN {folded_sql} THEN 1 ELSE 0 END'
+            state_sql = fold_state_sql(observed, has_expanded)
             if before is None:
                 scope_sql = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
                 counts = audit['fold_counts']
