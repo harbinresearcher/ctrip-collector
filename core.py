@@ -374,6 +374,25 @@ def restaurant_leaf_visible(node, card, parents):
     return card.get('visible-to-user') != 'false'
 
 
+def hotel_body_control(card, body, parents):
+    # Reply and review controls have identical captions but separate containers.
+    container = parents.get(body)
+    if container is None or container is card or container.get('package') != APP:
+        return None
+    if body.get('visible-to-user') == 'false' or container.get('visible-to-user') == 'false':
+        return None
+    controls = []
+    for node in container.iter('node'):
+        if node is body or node.get('package') != APP or node.get('visible-to-user') == 'false':
+            continue
+        text = node.get('text', '').strip()
+        if text in ('展开', '收起'):
+            controls.append((text, bounds(node)))
+        elif text and not re.fullmatch(r'[\ue000-\uf8ff]', text):
+            return None
+    return controls[0] if len(controls) == 1 else None
+
+
 def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, locate_date=False):
     # /* ================================================================
     # 步骤1：定位完整评论卡片
@@ -453,7 +472,11 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
             full_text_entry = body_control is not None and body_control[0] == '全文'
             if full_text_entry:
                 fields['full_text_entry_observed'] = True
-            has_expand = '展开' in texts or full_text_entry
+            if kind == 'hotel':
+                body_control = hotel_body_control(card, body_nodes[0], parents)
+                has_expand = body_control is not None and body_control[0] == '展开'
+            else:
+                has_expand = '展开' in texts or full_text_entry
             rows.append({'author': author, 'date': date_node.get('text'),
                          'date_kind': 'stay_month' if kind == 'hotel' else 'review_date',
                          'rating': rating, 'content': body,
@@ -465,18 +488,6 @@ def parse_reviews(xml, kind, *, locate_expansion=False, locate_media=False, loca
                 rows[-1]['media_tile_bounds'] = tiles
             if locate_expansion and body_control is not None:
                 rows[-1]['body_control'] = body_control
-            if locate_expansion and kind == 'hotel':
-                # The verified layout keeps the body and its control under the same local container.
-                node = body_nodes[0]
-                container = parents[node]
-                if container in tuple(card.iter()) and container is not card and container.get('package') == 'ctrip.android.view':
-                    local_texts = [child for child in container.iter('node')
-                                   if child.get('package') == 'ctrip.android.view' and child.get('text', '').strip()]
-                    controls = [child for child in local_texts if child.get('text') in ('展开', '收起')]
-                    extras = [child for child in local_texts if child is not node and child not in controls
-                              and not re.fullmatch(r'[\ue000-\uf8ff]', child.get('text', ''))]
-                    if len(controls) == 1 and not extras:
-                        rows[-1]['body_control'] = (controls[0].get('text'), bounds(controls[0]))
             break
     logger.info('页面解析完成，识别 %s 张评论卡片', len(rows))
     return rows

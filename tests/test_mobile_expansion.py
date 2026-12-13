@@ -28,6 +28,33 @@ def pages():
 
 
 class MobileExpansionTests(unittest.TestCase):
+    def test_hotel_reply_only_is_not_a_collapsed_review(self):
+        footer = FIXTURE.with_name('hotel-review-media-footer.xml').read_text('utf-8')
+        both = FIXTURE.with_name('hotel-review-media-two-columns.xml').read_text('utf-8')
+        for locate in (False, True):
+            reply_only, body_only = parse_reviews(footer, 'hotel', locate_expansion=locate)
+            self.assertFalse(reply_only['has_expand'])
+            self.assertNotIn('body_control', reply_only)
+            self.assertIn('hotel_reply', reply_only['card_fields'])
+            self.assertTrue(body_only['has_expand'])
+            double, = parse_reviews(both, 'hotel', locate_expansion=locate)
+            self.assertTrue(double['has_expand'])
+            self.assertEqual('body_control' in double, locate)
+
+
+    def test_reply_only_export_preserves_reply_without_marking_user_text_folded(self):
+        xml = FIXTURE.with_name('hotel-review-media-footer.xml').read_text('utf-8')
+        with tempfile.TemporaryDirectory() as folder:
+            device = Mock()
+            device.snapshot.return_value = xml
+            result = collect(device, 'hotel', '酒店', folder, limit=2, max_swipes=0, object_id='123')
+            with Path(result['sample_csv']).open(encoding='utf-8-sig', newline='') as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([row['has_expand'] for row in rows], ['0', '1'])
+            self.assertEqual(rows[0]['hotel_reply'], '谢谢体验反馈。')
+            preview = read_scoped_mobile_preview(folder)['items']
+            self.assertFalse(next(row for row in preview if row['content'] == rows[0]['content'])['has_expand'])
+
     def test_existing_target_can_refresh_and_expand_without_adding_duplicate(self):
         logger.info('开始验证已达标的手机点评重新读取')
         before, after, content = pages()
