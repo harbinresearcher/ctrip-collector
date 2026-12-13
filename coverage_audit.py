@@ -549,7 +549,9 @@ def write_coverage_audit(folder, *, persist=True):
                             'scope_id': data.get('district_id') if type(data.get('district_id')) is int else
                             data.get('city_id') if type(data.get('city_id')) is int else None,
                             'listing_total': listing_total, 'listing_total_source': total_source,
-                            'discovered_objects': len(items),
+                            # 3.6.2 只把对象条目算进「已发现对象」：null/数组/字符串
+                            #       这类坏条目已经计入 invalid_rows，不能再充数。
+                            'discovered_objects': sum(1 for row in items if isinstance(row, dict)),
                             # 3.6.1 目录读了几页、看到多少卡片、总数是否可疑，都随行带下去，
                             #       否则覆盖率总表只能拿到一个数字、判断不了分母可不可信。
                             'pages': count_value(data.get('pages')),
