@@ -33,12 +33,23 @@ def image_links(row):
     # /* ===== 步骤2：提取评论图片；数据源：公开图片数组；操作：1) 选择返回大图 2) 不遍历头像或跳转链接 ===== */
     logger.info('开始提取评论图片链接')
     data = row['data']
-    for item in data.get('imageCuttingsList') or []:
-        if item.get('bigImageUrl'):
-            yield item['bigImageUrl']
-    for item in data.get('images') or []:
-        if item.get('imageSrcUrl'):
-            yield item['imageSrcUrl']
+    for field, url_field in (('imageCuttingsList', 'bigImageUrl'), ('images', 'imageSrcUrl')):
+        items = data.get(field)
+        if items is None:
+            continue
+        # 2.1 字段必须是数组、元素必须是对象：写成字符串或数字时
+        #     原来会抛 AttributeError 并把 "'str' object has no attribute 'get'" 写进报告。
+        if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+            raise ValueError(f'评论图片字段格式不正确（{field}），请确认是本工具导出的评论 JSONL。')
+        for item in items:
+            url = item.get(url_field)
+            if url is None:
+                continue
+            # 2.2 链接必须是字符串：数字会让校验函数抛 'int' object has no attribute 'decode'。
+            if not isinstance(url, str):
+                raise ValueError(f'评论图片链接不是字符串（{field}.{url_field}），请确认是本工具导出的评论 JSONL。')
+            if url:
+                yield url
     logger.info('评论图片链接提取完成')
 
 

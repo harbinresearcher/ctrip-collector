@@ -37,6 +37,23 @@ class DownloadMediaInputTests(unittest.TestCase):
             self.assertEqual(report['reason'], 'source_exhausted')
         logger.info('合法 JSONL 测试完成')
 
+    def test_wrong_image_field_types_are_readable(self):
+        # /* ===== 步骤3：images 写成字符串/数字数组；数据源：单行 JSONL；操作：1) 可读提示 2) 不出现 AttributeError ===== */
+        logger.info('开始图片字段类型测试')
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'reviews.jsonl'
+            for images in ('abc', [1, 2], [{'imageSrcUrl': 5}]):
+                with self.subTest(images=images):
+                    line = json.dumps({'object_key': 'sight-1',
+                                       'data': {'commentId': 'c1', 'images': images}}, ensure_ascii=False)
+                    source.write_text(line + '\n', encoding='utf-8')
+                    report = download_media(str(source), tmp, limit=3, fetch=lambda url: b'')
+                    self.assertEqual(report['reason'], 'error')
+                    # 3.1 关键：不能把 'str'/'int' object has no attribute ... 写进报告。
+                    self.assertNotIn('attribute', report['error'])
+                    self.assertIn('评论', report['error'])
+        logger.info('图片字段类型测试完成')
+
 
 if __name__ == '__main__':
     unittest.main()
