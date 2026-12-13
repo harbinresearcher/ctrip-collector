@@ -96,22 +96,42 @@ def _clear_written(destination, manifest):
 
 
 def verify_backup(destination):
-    # /* ===== 步骤4：按清单核对备份；数据源：备份目录；操作：1) 逐个文件对摘要 2) 逐个表对行数 ===== */
+    # /* ===== 步骤4：按清单核对备份；数据源：备份目录；操作：1) 校验清单结构 2) 逐个文件对摘要 3) 逐个表对行数 ===== */
     destination = Path(destination).resolve()
     manifest_path = destination / 'backup-manifest.json'
     if not manifest_path.is_file():
         raise ValueError(f'备份目录没有清单：{destination}')
-    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    except ValueError as exc:
+        raise ValueError(f'备份清单无法解析（backup-manifest.json）：{exc}') from exc
+    # 4.1 清单结构不对时不能当「没有可核对项」放行：
+    #     那样会得到 ok=true，等于告诉使用者「已核对通过」。
+    if not isinstance(manifest, dict):
+        raise ValueError('备份清单格式不对（backup-manifest.json）：应为 JSON 对象')
+    raw_files = manifest.get('files')
+    raw_databases = manifest.get('databases')
+    files = {} if raw_files is None else raw_files
+    databases = {} if raw_databases is None else raw_databases
+    # 4.1.1 空数组 `[]` 是假值，不能用 `or {}` 兜：那样会把格式错误当成「没有条目」放行。
+    if not isinstance(files, dict) or not isinstance(databases, dict):
+        raise ValueError('备份清单格式不对（backup-manifest.json）：files 与 databases 应为 JSON 对象')
     problems = []
-    for name, expected in (manifest.get('files') or {}).items():
+    for name, expected in files.items():
+        if not isinstance(expected, dict) or not isinstance(expected.get('sha256'), str):
+            problems.append(f'{name}: 清单条目缺少摘要')
+            continue
         path = destination / name
         if not path.is_file():
             problems.append(f'{name}: 缺失')
-        elif file_sha256(path) != expected.get('sha256'):
+        elif file_sha256(path) != expected['sha256']:
             problems.append(f'{name}: 摘要不符')
-        elif path.stat().st_size != expected.get('bytes'):
+        elif expected.get('bytes') != path.stat().st_size:
             problems.append(f'{name}: 大小不符')
-    for name, expected in (manifest.get('databases') or {}).items():
+    for name, expected in databases.items():
+        if not isinstance(expected, dict):
+            problems.append(f'{name}: 清单条目缺少行数')
+            continue
         path = destination / name
         if not path.is_file():
             problems.append(f'{name}: 缺失')
@@ -119,5 +139,4 @@ def verify_backup(destination):
         actual = table_counts(path)
         if actual != expected:
             problems.append(f'{name}: 行数不符 {actual} != {expected}')
-    return {'ok': not problems, 'problems': problems, 'files': len(manifest.get('files') or {}),
-            'databases': len(manifest.get('databases') or {})}
+    return {'ok': not problems, 'problems': problems, 'files': len(files), 'databases': len(databases)}

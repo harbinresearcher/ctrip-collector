@@ -453,7 +453,11 @@ def main():
         if args.backup:
             print(json.dumps(backup_output(args.output, args.backup), ensure_ascii=False, indent=2))
         else:
-            print(json.dumps(verify_backup(args.verify_backup), ensure_ascii=False, indent=2))
+            result = verify_backup(args.verify_backup)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            # 3.0.1.1 核对不通过要能用退出码发现：否则脚本和 CI 只看得到 0。
+            if not result.get('ok'):
+                raise SystemExit(1)
         return
     # 3.0.2 覆盖对账只读取落盘证据；与采集任务、覆盖统计互斥，避免参数混用。
     if args.audit:
