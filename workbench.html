@@ -2419,6 +2419,8 @@ function renderMobileSampling(box,result){
   summary.textContent='检测到的筛选：'+(context.selected_filter||'未确认')+' · 排序：'+(context.sort_order||'未确认')+'。筛选按钮可见不等于已选中。';
   panel.append(summary);
   if(result.kind==='hotel'){
+    const ratings=context.observations?.find(row=>row.hotel_ratings);
+    if(ratings)line('酒店分项评分（第 '+ratings.screen+' 屏）：'+Object.entries(ratings.hotel_ratings).map(([label,score])=>label+' '+score).join(' · '));
     const topics=new Set((context.observations||[]).flatMap(row=>(row.hotel_topics||[]).map(t=>t.label+' '+t.display_count)));
     if(topics.size)line('可见点评标签：'+[...topics].join(' · ')+'。标签可能重叠，数量不能相加。');
   }

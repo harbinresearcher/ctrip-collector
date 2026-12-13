@@ -18,6 +18,30 @@ def mark_filter(xml, label):
 
 
 class MobileReviewContextTests(unittest.TestCase):
+    def test_hotel_ratings_survive_export_without_ai_capture(self):
+        import json
+        import zipfile
+        from mobile_review_research import open_mobile_review_research
+        xml = FIXTURE.read_text('utf-8')
+        with tempfile.TemporaryDirectory() as folder:
+            report = collect(Mock(**{'snapshot.return_value': xml}), 'hotel', '测试酒店', folder,
+                             limit=1, max_swipes=1, object_id='123')
+            self.assertNotIn('first_screen_ai', report)
+            with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+            ratings = manifest['sampling_context']['hotel_rating_observations']
+            self.assertEqual(len(ratings), 1)
+            self.assertEqual(ratings[0]['screen'], 1)
+            self.assertEqual(ratings[0]['scores'], {'卫生': '4.7', '环境': '4.7', '服务': '4.7', '设施': '4.6'})
+
+    def test_hidden_hotel_dimension_is_not_inferred(self):
+        from mobile_review_context import read_review_context
+        root = ET.fromstring(FIXTURE.read_text('utf-8'))
+        next(node for node in root.iter('node') if node.get('text') == '设 施').set('visible-to-user', 'false')
+        result = read_review_context(root, 'hotel')
+        self.assertNotIn('设施', result['hotel_ratings'])
+        self.assertEqual(result['hotel_ratings']['卫生'], '4.7')
+
     def test_run_csv_excludes_previous_unseen_rows_and_follows_replay_order(self):
         from core import parse_reviews
         from workbench_result_files import open_task_csv
