@@ -415,6 +415,12 @@ def main():
             modes.append('目录发现（--city-list / --region-seeds / --resume-regions / --shopping-district）')
     if len(modes) > 1:
         parser.error('一次只能运行一种模式，当前同时给了：' + '、'.join(modes))
+    # 3.0.0 模式互斥判定优先于文件存在性：同时给了两种模式时，
+    #       使用者要看到的是「模式冲突」，不是「某个文件不存在」。
+    for flag, path in (('--url-file', args.url_file), ('--import-capture', args.import_capture),
+                       ('--download-media', args.download_media)):
+        if path and not Path(path).is_file():
+            raise ValueError(f'输入文件不存在：{path}（来自 {flag}）')
     # 3.0.1 对象身份只取一个来源：证据引用与手填名称/编号同时给出时明确拒绝，不悄悄选一个。
     if args.object_ref:
         if not (args.collect or args.phone_target):

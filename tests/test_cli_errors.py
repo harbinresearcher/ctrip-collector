@@ -40,6 +40,21 @@ class CliErrorTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertNotIn('Traceback', (result.stdout or '') + (result.stderr or ''))
 
+    def test_missing_input_files_name_the_flag(self):
+        # 1.2.1 --url-file / --import-capture / --download-media 指向不存在的文件时，
+        #       要说清是哪个参数、哪个路径，而不是抛 [Errno 2] 原始文本。
+        with tempfile.TemporaryDirectory() as folder:
+            for flag in ('--url-file', '--import-capture', '--download-media'):
+                missing = Path(folder) / 'nope.input'
+                with self.subTest(flag=flag):
+                    result = run_cli(flag, str(missing), '--output', folder)
+                    output = (result.stdout or '') + (result.stderr or '')
+                    self.assertEqual(result.returncode, 1, output)
+                    self.assertNotIn('Traceback', output)
+                    self.assertIn('输入文件不存在', output)
+                    self.assertIn(str(missing), output)
+                    self.assertIn(flag, output)
+
     def test_rejected_link_is_explained(self):
         # 1.3 既不是携程详情页也不是合法 URL 时，给出入口要求。
         # 1.3.1 只给 --url；与 --collect 同时给属于模式冲突，由 test_cli_modes 覆盖。
