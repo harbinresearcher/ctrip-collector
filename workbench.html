@@ -3049,8 +3049,8 @@ function makeCardFields(item){
       if(Number.isFinite(score)||(typeof score==='string'&&score.trim()))values.push(label+' '+score);
     }
     if(Number.isInteger(fields.shopping_reaction_count_display))values.push('互动 '+fields.shopping_reaction_count_display+'（App 显示）');
-    if(fields.full_text_entry_observed&&!item.has_expand)values.push('后续读取时看到了全文入口');
   }
+  if(fields.full_text_entry_observed&&!item.has_expand)values.push('后续读取时看到了全文入口');
   if(values.length){meta.className='hint';meta.textContent=values.join(' · ');box.append(meta)}
   if(fields.latest_has_expand!=null&&Boolean(fields.latest_has_expand)!==item.has_expand){
     const change=document.createElement('p');change.className='hint';

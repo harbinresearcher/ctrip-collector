@@ -15,6 +15,49 @@ HOTEL_MEDIA_FOOTER = FIXTURES / 'hotel-review-media-footer.xml'
 
 
 class MobileReviewFieldsTests(unittest.TestCase):
+    def test_restaurant_thread_counts_require_one_visible_footer(self):
+        for label, expected in [('评论0', 0), ('评论12', 12), ('评论', None), ('评论-1', None)]:
+            texts = ['正文', '..', '有用', chr(0xe951), label]
+            fields = extract_card_fields('restaurant', texts, '正文', '5.0')
+            self.assertEqual(fields.get('thread_comment_count_display'), expected)
+            self.assertNotIn('helpful_count_display', fields)
+            self.assertEqual(extract_card_fields('restaurant', texts + texts[1:], '正文', '5.0'), {})
+
+    def test_expand_label_is_not_proof_of_full_text_control(self):
+        xml = (FIXTURES / 'restaurant-review-live-lingshui.xml').read_text('utf8')
+        row = parse_reviews(xml, 'restaurant')[0]
+        body = '正文提及全文'
+        with TemporaryDirectory() as folder:
+            store = MobileScopedStore(folder, 'restaurant', '42')
+            try:
+                store.save('样例', [dict(row, content=body, raw_texts=[body, '展开'], has_expand=True)], '0.xml')
+                with store.export().open(encoding='utf-8-sig', newline='') as stream:
+                    self.assertEqual(next(csv.DictReader(stream))['full_text_entry_observed'], '')
+            finally:
+                store.close()
+
+    def test_later_full_text_and_thread_survive_clipped_observation(self):
+        for kind, filename in [('restaurant', 'restaurant-review-live-lingshui.xml'),
+                               ('sight', 'sight-review-live-yungang.xml')]:
+            with self.subTest(kind=kind), TemporaryDirectory() as folder:
+                xml = (FIXTURES / filename).read_text('utf8')
+                original = parse_reviews(xml, kind)[0]
+                clipped = dict(original, has_expand=False, raw_texts=[original['content']], card_fields={})
+                updated = dict(original, raw_texts=['评论7' if t == '评论' else t for t in original['raw_texts']])
+                store = MobileScopedStore(folder, kind, '42')
+                try:
+                    for index, row in enumerate([clipped, updated, clipped]):
+                        store.save('样例', [row], f'{index}.xml')
+                    with store.export().open(encoding='utf-8-sig', newline='') as stream:
+                        item, = csv.DictReader(stream)
+                    self.assertEqual(item['thread_comment_count_display'], '7')
+                    self.assertEqual(item['full_text_entry_observed'], 'True')
+                finally:
+                    store.close()
+                preview = read_scoped_mobile_preview(folder)['items'][0]
+                self.assertTrue(preview['card_fields']['full_text_entry_observed'])
+                self.assertFalse(preview['has_expand'])
+
     def test_archived_restaurant_spend_and_helpful_count_reach_csv_and_preview(self):
         xml = (FIXTURES / 'restaurant-review-metadata.xml').read_text('utf-8')
         original, = parse_reviews(xml, 'restaurant')

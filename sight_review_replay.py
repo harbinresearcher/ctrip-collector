@@ -25,7 +25,7 @@ FIELDS = ('travel_type', 'visit_duration', 'verified_purchase_visible', *SIGHT_C
 APP_FIELDS = {
     'hotel': ('room_type', 'travel_type', 'hotel_reply', 'helpful_count_display', 'media_tiles_visible'),
     'sight': (*FIELDS, 'media_tiles_visible', 'full_text_entry_observed'),
-    'restaurant': (*RESTAURANT_CARD_FIELDS, 'helpful_count_display', 'photo_count_display',
+    'restaurant': (*RESTAURANT_CARD_FIELDS, 'helpful_count_display', 'thread_comment_count_display', 'photo_count_display',
                    'media_tiles_visible', 'full_text_entry_observed'),
     'shopping': ('verified_purchase_visible', *SHOPPING_CARD_FIELDS, 'media_tiles_visible'),
 }
@@ -78,7 +78,7 @@ def read_screen(folder, source, opened, kind='sight', *, previous=None):
             return 'matched', title, {}, hotel_review_tail(root, previous, rows)
         for row in rows:
             fields = row['card_fields']
-            if kind in CARD_READERS and row['has_expand']:
+            if kind == 'shopping' and row['has_expand']:
                 fields['full_text_entry_observed'] = True
             matches[row['author'], row['date'], row['content']].append(fields)
         unique = {key: items[0] for key, items in matches.items() if len(items) == 1}

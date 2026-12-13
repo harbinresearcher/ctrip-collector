@@ -80,11 +80,15 @@ def extract_restaurant_fields(texts, body_index, rating):
         if len(amounts) == 1:
             fields['review_spend_per_person_display'] = amounts[0]
     footer = [label.strip() for label in texts[body_index + 1:]]
-    counts = [count for icon, label, reply, comment in zip(footer, footer[1:], footer[2:], footer[3:])
-              if icon in REVIEW_HELPFUL_ICONS and reply == '\ue951'
-              and re.fullmatch(r'评论[0-9]{0,10}', comment) and (count := HELPFUL_COUNT.fullmatch(label))]
-    if len(counts) == 1:
-        fields['helpful_count_display'] = int(counts[0][1])
+    controls = [(label, comment) for icon, label, reply, comment in zip(footer, footer[1:], footer[2:], footer[3:])
+                if icon in REVIEW_HELPFUL_ICONS and reply == '\ue951'
+                and re.fullmatch(r'有用\s*[0-9]{0,10}', label) and re.fullmatch(r'评论\s*[0-9]{0,10}', comment)]
+    if len(controls) == 1:
+        helpful, thread = controls[0]
+        if match := HELPFUL_COUNT.fullmatch(helpful):
+            fields['helpful_count_display'] = int(match[1])
+        if match := re.fullmatch(r'评论\s*([0-9]{1,10})', thread):
+            fields['thread_comment_count_display'] = int(match[1])
     return fields
 
 
@@ -151,9 +155,14 @@ def extract_card_fields(kind, texts, content, rating):
 
 def resolve_card_fields(db, kind, key, content, raw_texts, rating, observed, *, media_available=False,
                         sight_counts_available=False):
-    def decode(texts, score):
+    def decode(texts, score, has_expand=False):
         try:
-            return extract_card_fields(kind, json.loads(texts), content, score)
+            labels = json.loads(texts)
+            result = extract_card_fields(kind, labels, content, score)
+            if (kind in ('restaurant', 'sight') and has_expand and isinstance(labels, list)
+                    and labels.count(content) == 1 and labels[labels.index(content) + 1:][:1] == ['全文']):
+                result['full_text_entry_observed'] = True
+            return result
         except (TypeError, ValueError):
             return {}
 
@@ -170,13 +179,15 @@ def resolve_card_fields(db, kind, key, content, raw_texts, rating, observed, *, 
                           (key,)).fetchone():
                 fields['full_text_entry_observed'] = True
         elif kind == 'restaurant':
-            expected = {'helpful_count_display', *RESTAURANT_CARD_FIELDS}
+            expected = {'helpful_count_display', 'thread_comment_count_display', *RESTAURANT_CARD_FIELDS}
+        if kind in ('restaurant', 'sight'):
+            expected.add('full_text_entry_observed')
         rows = db.execute('''SELECT raw_texts,rating,has_expand FROM reviews_scoped_observations
                             WHERE review_key=? ORDER BY observation_id DESC''', (key,))
         for index, (observed_texts, observed_rating, has_expand) in enumerate(rows):
             if kind == 'hotel' and index == 0 and has_expand in (0, 1):
                 fields['latest_has_expand'] = has_expand
-            for field, value in decode(observed_texts, observed_rating).items():
+            for field, value in decode(observed_texts, observed_rating, has_expand).items():
                 available.setdefault(field, value)
             if expected.issubset(available):
                 break
