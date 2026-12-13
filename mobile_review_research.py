@@ -208,7 +208,11 @@ def _overview_rows(manifest, observations):
             for row in topics:
                 if isinstance(row, dict) and (topic := hotel_topic(row.get('text'))):
                     yield screen, 'topic', topic['label'], topic['display_count']
-    context = manifest['sampling_context']
+    context = manifest.get('sampling_context')
+    # 评分观察块不是对象时（老报告或手改过）不能直接 .get：
+    # 那样会抛 AttributeError，整份研究包都导不出来。
+    if not isinstance(context, dict):
+        return
     # 屏次必须是正整数：老报告里写成字符串 "2" 时，后面的 screen > screens
     # 会抛 TypeError，整份研究包都导不出来。
     for observation in context.get('hotel_rating_observations', []):
@@ -237,8 +241,14 @@ def _add_overview_table(archive, manifest, report):
         writer = csv.writer(ReviewCsvWriter(stream))
         count = 0
         try:
+            # 屏次上限同样要收口：`screens` 写成字符串 "3" 时，
+            # `screen > screens` 会抛 TypeError，整包导出失败。
+            declared = manifest.get('screens')
+            if type(declared) is str and declared.isdigit():
+                declared = int(declared)
+            limit = declared if type(declared) is int else 0
             for screen, metric, label, value in _overview_rows(manifest, observations):
-                if screen > manifest.get('screens', 0):
+                if screen > limit:
                     continue
                 if not count:
                     writer.writerow(('run_id', 'kind', 'object_id', 'screen', 'metric', 'label', 'display_value'))
