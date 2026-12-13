@@ -386,6 +386,12 @@ with patch.object(ThreadingHTTPServer, 'serve_forever', interrupted):
                 response = conn.getresponse()
                 self.assertEqual(response.status, 400)
                 response.read()
+                # 1.6 请求体不是 JSON 时给一句可读提示，不要泄露解码器原文。
+                conn.request('POST', '/api/start', 'not json', {'Content-Type':'application/json'})
+                response = conn.getresponse()
+                self.assertEqual(response.status, 400)
+                body = json.loads(response.read())
+                self.assertEqual(body['error'], '请求体不是合法的 JSON')
                 conn.close()
             finally:
                 server.shutdown()

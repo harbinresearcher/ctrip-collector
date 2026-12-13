@@ -656,7 +656,12 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     return
                 if not 0 < length <= 65536 or self.headers.get_content_type() != 'application/json':
                     raise ValueError('需要不超过64KB的JSON请求')
-                request = json.loads(self.rfile.read(length))
+                try:
+                    request = json.loads(self.rfile.read(length))
+                except json.JSONDecodeError as exc:
+                    # 1.0.1 请求体不是 JSON 时应说清楚，不要把解码器的原文
+                    #       （Expecting value: line 1 column 1 (char 0)）显示给使用者。
+                    raise ValueError('请求体不是合法的 JSON') from exc
                 if not isinstance(request, dict):
                     raise ValueError('请求必须是JSON对象')
                 # 1.1 输出路径和ADB由启动参数提供，不允许网页传入任意命令。
