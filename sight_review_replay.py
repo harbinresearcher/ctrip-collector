@@ -39,7 +39,7 @@ CARD_READERS = {'restaurant': restaurant_review_screen, 'shopping': shopping_rev
 RECORD_COLUMNS = ('object_id', 'place', 'review_key', 'date', 'rating', 'content')
 COLUMNS = ('record_source', *RECORD_COLUMNS, *FIELDS, 'evidence_status', 'evidence_sources')
 APP_COLUMNS = ('record_source', 'kind', *RECORD_COLUMNS, *ALL_APP_FIELDS, 'evidence_status', 'evidence_sources',
-               'field_evidence_sources')
+               'field_evidence_sources', 'archive_fold')
 HOTEL_CARD_ANCHOR = 'htl_x_htlcmtlist_list_card_exposure'
 
 
@@ -81,7 +81,7 @@ def read_screen(folder, source, opened, kind='sight', *, previous=None):
         if previous is not None:
             return 'matched', title, {}, hotel_review_tail(root, previous, rows)
         for row in rows:
-            fields = row['card_fields']
+            fields = dict(row['card_fields'], _fold=bool(row['has_expand']))
             if kind == 'shopping' and row['has_expand']:
                 fields['full_text_entry_observed'] = True
             matches[row['author'], row['date'], row['content']].append(fields)
@@ -146,7 +146,7 @@ def adjacent_hotel_fields(folder, opened, db, existing, source_kind, source, pre
     return None
 
 
-def reconcile_row(row, sources, screen, stop, *, fields_to_replay=FIELDS, accept_archive=None, continuation=None):
+def reconcile_row(row, sources, screen, stop, *, fields_to_replay=FIELDS, accept_archive=None, continuation=None, fold_checks=None):
     _, place, _, author, date, _, content, *_ = row
     fields, field_sources, matched_sources = {}, {}, []
     errors = set()
@@ -167,6 +167,8 @@ def reconcile_row(row, sources, screen, stop, *, fields_to_replay=FIELDS, accept
         if matched is None:
             errors.add('review_not_matched')
             continue
+        if fold_checks is not None:
+            fold_checks[source] = matched['_fold']
         matched_sources.append(source)
         for field in fields_to_replay:
             if field in matched and field not in fields:
@@ -183,7 +185,7 @@ def reconcile_row(row, sources, screen, stop, *, fields_to_replay=FIELDS, accept
                     if field in values and field not in fields:
                         fields[field] = values[field]
                         field_sources[field] = adjacent
-        if len(fields) == len(fields_to_replay):
+        if len(fields) == len(fields_to_replay) and fold_checks is None:
             break
     if matched_sources:
         status = 'matched_archive_run' if accept_archive is not None else 'matched'
@@ -223,6 +225,7 @@ def replay_reviews(output, stop, emit, kinds, *, legacy_sight):
     report_path = csv_path.with_suffix('.json')
     staged_csv, staged_report = csv_path.with_suffix('.csv.part'), report_path.with_suffix('.json.part')
     statuses, counts, tables_written, rows_by_kind, local_by_kind = (Counter() for _ in range(5))
+    fold_counts = Counter()
     opened = set()
     screen = lru_cache(maxsize=16)(lambda kind, source: read_screen(folder, source, opened, kind))
     legacy_report = lru_cache(maxsize=16)(lambda run_id: read_legacy_hotel_report(folder, run_id))
@@ -262,16 +265,23 @@ def replay_reviews(output, stop, emit, kinds, *, legacy_sight):
                                                                         legacy_report)
                         continuation = lambda source, previous: adjacent_hotel_fields(
                             folder, opened, db, existing, source_kind, source, previous, binding)
+                    fold_checks = None if legacy_sight else {}
                     status, fields, provenance, field_sources = reconcile_row(
                         row, sources, lambda source: screen(kind, source), stop,
-                        fields_to_replay=APP_FIELDS[kind], accept_archive=binding, continuation=continuation)
+                        fields_to_replay=APP_FIELDS[kind], accept_archive=binding, continuation=continuation,
+                        fold_checks=fold_checks)
                     if stop.is_set():
                         break
                     prefix = (source_kind,) if legacy_sight else (source_kind, kind)
                     values = (*prefix, object_id, place, key, date, rating, content,
                               *(fields.get(field) for field in export_fields), status, ' | '.join(provenance))
                     if not legacy_sight:
-                        values += (json.dumps(field_sources) if field_sources else '',)
+                        # Never call an incomplete set of original screens a negative.
+                        verified = all(isinstance(path, str) and path.replace('\\', '/') in fold_checks
+                                       for path in sources)
+                        fold = 'observed' if any(fold_checks.values()) else 'not_seen' if verified else 'unknown'
+                        fold_counts[fold] += 1
+                        values += (json.dumps(field_sources) if field_sources else '', fold)
                     writer.writerow([csv_cell(value) for value in values])
                     statuses[status] += 1
                     tables_written[source_kind] += 1
@@ -294,7 +304,7 @@ def replay_reviews(output, stop, emit, kinds, *, legacy_sight):
                   'limitations': ['只重新读取已保存点评关联的本地页面。对象编号仍沿用原任务声明。',
                                   '旧版未绑定编号的记录和按编号保存的记录可能重叠。']}
         if not legacy_sight:
-            result.update(kinds=list(kinds), rows_by_kind={kind: rows_by_kind[kind] for kind in kinds},
+            result.update(archive_fold_counts=dict(fold_counts), kinds=list(kinds), rows_by_kind={kind: rows_by_kind[kind] for kind in kinds},
                           local_reviews_by_kind={kind: local_by_kind[kind] for kind in kinds})
             if 'hotel' in kinds:
                 result['limitations'].append('酒店点评通过原归档任务声明和点评卡片核对归属，无法核验 App 页标题。')

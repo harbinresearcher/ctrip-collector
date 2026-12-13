@@ -43,6 +43,25 @@ def replay(folder, kinds):
 
 
 class AppReviewReplayTests(unittest.TestCase):
+    def test_recheck_old_fold_flags_without_changing_database(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            place, source, row = archive_screen(folder, 'sight', SIGHT)
+            self.assertFalse(row['has_expand'])
+            store = MobileScopedStore(folder, 'sight', '42')
+            try:
+                store.save(place, [dict(row, has_expand=True)], source)
+                store.save(place, [dict(row, content='unmatched', has_expand=True)], source)
+            finally:
+                store.close()
+            db = folder / 'reviews.sqlite3'
+            before = db.read_bytes()
+            result, rows = replay(folder, ('sight',))
+            self.assertEqual([r['archive_fold'] for r in rows], ['not_seen', 'unknown'])
+            self.assertEqual(result['archive_fold_counts'], {'not_seen': 1, 'unknown': 1})
+            self.assertEqual(before, db.read_bytes())
+
+
     def test_selected_real_archives_use_separate_card_readers_and_leave_inputs_read_only(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -65,6 +84,7 @@ class AppReviewReplayTests(unittest.TestCase):
             self.assertEqual(by_kind['restaurant']['full_text_entry_observed'], 'True')
             self.assertEqual(by_kind['shopping']['shopping_product_score'], '5')
             self.assertEqual(by_kind['shopping']['full_text_entry_observed'], 'True')
+            self.assertEqual(by_kind['shopping']['archive_fold'], 'observed')
             shopping_fields = json.loads(by_kind['shopping']['field_evidence_sources'])
             self.assertEqual(shopping_fields['shopping_product_score'],
                              f'raw/{SHOPPING[2]}/00000.xml')
