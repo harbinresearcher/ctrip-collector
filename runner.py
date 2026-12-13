@@ -109,7 +109,10 @@ class Adb:
         devices = {}
         listing = self.run('devices').splitlines()
         if 'List of devices attached' not in listing:
-            raise AndroidReadinessError('check_failed', '未读到 Android 设备列表，请重试。')
+            # 指出用的是什么可执行文件：--adb 指错文件时，「请重试」永远重试不出来。
+            raise AndroidReadinessError(
+                'check_failed',
+                f'未读到 Android 设备列表（{self.executable}），请确认 --adb 指向 adb.exe 后重试。')
         for line in listing:
             if '\t' in line and len(parts := line.split()) >= 2:
                 devices[parts[0]] = parts[1]
