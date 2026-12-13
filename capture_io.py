@@ -202,7 +202,14 @@ def import_capture(source, output, limit=500, stop=None, emit=None, on_result=No
                 return []
             if len(line) > 5_000_000:
                 raise ValueError('响应记录过大，拒绝导入')
-            record = json.loads(line)
+            try:
+                record = json.loads(line)
+            except ValueError as exc:
+                # 2.1.1 逐行读 JSONL：坏行要给行内容指向，不能把解码器原文甩出来。
+                raise ValueError('导入文件里的 JSON 无法解析，请确认是本工具导出的 JSONL。') from exc
+            # 2.1.2 顶层必须是对象：数组或标量直接拒绝，否则会在下面 record.get 处抛 AttributeError。
+            if not isinstance(record, dict):
+                raise ValueError('不是受限响应格式，不能直接导入原始抓包文件')
             if record.get('schema') != 1 or record.get('kind') not in ('endpoint_metadata', 'hotel_reviews'):
                 raise ValueError('不是受限响应格式，不能直接导入原始抓包文件')
             if record['kind'] == 'endpoint_metadata':
