@@ -234,7 +234,10 @@ def _add_overview_table(archive, manifest, report):
                     continue
                 if not count:
                     writer.writerow(('run_id', 'kind', 'object_id', 'screen', 'metric', 'label', 'display_value'))
-                writer.writerow((*identity, screen, metric, csv_cell(label), value))
+                # 指标值也要过公式前缀转义：label 一直在转，value 原来直接写，
+                # 页面上的 `=...` 文本会变成 Excel 公式。数字保持数字，不能变成空串。
+                cell = csv_cell(value) if isinstance(value, str) else value
+                writer.writerow((*identity, screen, metric, csv_cell(label), cell))
                 count += 1
         except ReviewCsvTooLarge:
             manifest['overview_table'] = {'status': 'size_limit'}
