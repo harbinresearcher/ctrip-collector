@@ -8,11 +8,12 @@ from PySide6.QtCore import Qt, QSize, QTimer, QUrl, QSettings
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout,
-    QLineEdit, QComboBox, QCheckBox, QSpinBox, QPushButton, QLabel, QPlainTextEdit,
+    QLineEdit, QPushButton, QLabel, QPlainTextEdit,
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
     QStackedWidget, QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
-from desktop_theme import FocusRing, Lift, Series, STYLE, card, install_font, nav_icon, overview
+from desktop_effects import Check, Choice, Number, PrettyLabel, CopyButton, FocusRing, InkLine, Reveal, SlideGrip
+from desktop_theme import Lift, Series, theme, card, install_font, nav_icon, overview
 from workbench_jobs import make_job
 from workbench_tasks import TaskManager
 from workbench_preview import read_scoped_mobile_preview, read_preview, write_pending_csv
@@ -33,14 +34,15 @@ FIELD_NAMES = {
     'latest_has_expand': '最近可见展开入口', 'media_layout_unrecognized': '图片布局未识别',
 }
 def combo(mapping):
-    box = QComboBox()
+    box = Choice()
     for value, title in mapping.items():
         box.addItem(title, value)
     return box
 
 
 def label(text, name='hint'):
-    item = QLabel(text)
+    item = PrettyLabel()
+    item.setText(text)
     item.setObjectName(name)
     item.setWordWrap(True)
     return item
@@ -99,13 +101,15 @@ def logo():
 class Desktop(QMainWindow):
     def __init__(self, output, adb=None, serial=None):
         super().__init__()
-        QApplication.styleHints().setColorScheme(Qt.ColorScheme.Light)
         self.setWindowTitle('携程采集工作台')
         self.setWindowIcon(logo())
-        self.setStyleSheet(STYLE)
         self.resize(1300, 848)
         self.setMinimumSize(540, 540)
         self.settings = QSettings('CtripCollector', 'Desktop')
+        self.dark = Check('暗色模式')
+        self.dark.setChecked(self.settings.value('dark', False, type=bool))
+        self.dark.toggled.connect(self.apply_theme)
+        self.apply_theme(self.dark.isChecked())
         self.output = Path(output).resolve()
         self.output.mkdir(parents=True, exist_ok=True)
         self.manager = TaskManager(self.output)
@@ -164,16 +168,17 @@ class Desktop(QMainWindow):
         rail.addWidget(self.folder_action)
         self.open_folder = button('打开输出目录', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.output))))
         rail.addWidget(self.open_folder)
-        self.motion = QCheckBox('减少动态效果')
+        self.motion = Check('减少动态效果')
         self.motion.setChecked(self.settings.value('reduceMotion', False, type=bool))
         self.motion.toggled.connect(self.motion_changed)
         self.motion_changed(self.motion.isChecked())
+        rail.addWidget(self.dark)
         rail.addWidget(self.motion)
         self.rail = rail
         self.sidebar = sidebar
         self.shell = shell
         self.rail_extras = [self.brand, self.group_label, self.status, self.path_label, self.folder_action,
-                            self.open_folder, self.motion]
+                            self.open_folder, self.dark, self.motion]
         self.frost = QLabel(canvas)
         self.frost.hide()
         blur = QGraphicsBlurEffect(self.frost)
@@ -302,7 +307,7 @@ class Desktop(QMainWindow):
         scroll.setWidget(self.config)
         layout.addWidget(scroll)
         form = self.form = QFormLayout(self.config)
-        form.setContentsMargins(0, 4, 6, 4)
+        form.setContentsMargins(4, 4, 6, 4)
         form.setSpacing(8)
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.mode = combo(MODES)
@@ -312,11 +317,11 @@ class Desktop(QMainWindow):
         self.code.setPlaceholderText('详情链接中的数字 ID')
         self.url = QLineEdit()
         self.url.setPlaceholderText('粘贴携程详情链接')
-        self.limit = QSpinBox()
+        self.limit = Number()
         self.limit.setRange(1, 100000)
         self.limit.setValue(500)
         self.limit.setSuffix(' 条')
-        self.gallery = QSpinBox()
+        self.gallery = Number()
         self.gallery.setRange(1, 500)
         self.gallery.setValue(10)
         self.gallery.setSuffix(' 页')
@@ -324,18 +329,26 @@ class Desktop(QMainWindow):
                               ('对象编号', self.code), ('详情链接', self.url), ('目标数量', self.limit),
                               ('图集上限', self.gallery)]:
             form.addRow(title, widget)
-        self.ai = QCheckBox('同时保存酒店首屏 AI 总结')
-        self.expand = QCheckBox('展开长评并核对正文')
-        self.advanced = QCheckBox('高级设置')
-        self.reuse = QCheckBox('跳过已保存的展开正文')
+        self.ai = Check('同时保存酒店首屏 AI 总结')
+        self.expand = Check('展开长评并核对正文')
+        self.advanced = Check('高级设置')
+        self.reuse = Check('跳过已保存的展开正文')
         self.reuse.setChecked(True)
-        self.reread = QCheckBox('重新读取已达到目标的对象')
-        self.images = QCheckBox('保存点评图片裁图')
-        self.more_ai = QCheckBox('尝试展开酒店 AI 总结')
+        self.reread = Check('重新读取已达到目标的对象')
+        self.images = Check('保存点评图片裁图')
+        self.more_ai = Check('尝试展开酒店 AI 总结')
         self.tip = label('')
-        for field in (self.ai, self.expand, self.tip, self.advanced, self.reuse, self.reread, self.images, self.more_ai):
+        for field in (self.ai, self.expand, self.tip, self.advanced):
             form.addRow(field)
-        self.swipes = QSpinBox()
+        self.extra = Reveal()
+        form.addRow(self.extra)
+        form = self.details = QFormLayout(self.extra)
+        form.setContentsMargins(4,4,4,4)
+        form.setSpacing(8)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        for field in (self.reuse, self.reread, self.images, self.more_ai):
+            form.addRow(field)
+        self.swipes = Number()
         self.swipes.setRange(0, 800000)
         self.swipes.setSpecialValueText('自动')
         self.adb = QLineEdit(str(adb or ''))
@@ -383,6 +396,8 @@ class Desktop(QMainWindow):
         body_split.addWidget(self.body)
         body_split.setSizes([380, 130])
         data.addWidget(body_split)
+        self.copy = CopyButton(self.copy_content)
+        data.addWidget(self.copy,0,Qt.AlignRight)
         self.history = table(['任务号', '采集方式', '状态', '开始时间'], 1)
         self.history.setColumnWidth(3, 245)
         history_panel, history_layout = card()
@@ -399,8 +414,11 @@ class Desktop(QMainWindow):
         bottom.addWidget(label('运行日志', 'heading'))
         self.log = QPlainTextEdit(readOnly=True)
         self.log.setPlaceholderText('等待任务启动。采集进度、停止原因与错误会显示在这里。')
+        self.ink = InkLine()
+        bottom.addWidget(self.ink)
         bottom.addWidget(self.log)
         split.addWidget(logs, 6)
+        self.grip = SlideGrip(self)
         self.row_layouts = [metrics, charts, split]
         self.controls = controls
         self.navigate(0)
@@ -444,9 +462,28 @@ class Desktop(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, 'row_layouts'):
+            self.grip.snap.stop()
             if event.oldSize().width() != event.size().width():
                 self.forced_rail = None
             self.reflow()
+
+    def set_rail(self, width):
+        self.sidebar.setFixedWidth(width)
+        self.grip.setGeometry(width-4,0,8,self.height())
+        self.grip.raise_()
+        compact = width < 192
+        self.rail.setContentsMargins(8 if compact else 16,24,8 if compact else 16,24)
+        for widget in self.rail_extras:
+            widget.setVisible(not compact)
+        for item in self.nav:
+            item.setText('' if compact else item.toolTip())
+            item.setStyleSheet('padding:0;text-align:center' if compact else '')
+
+    def apply_theme(self, dark):
+        QApplication.styleHints().setColorScheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
+        self.setProperty('dark', dark)
+        self.setStyleSheet(theme(dark))
+        self.settings.setValue('dark', dark)
 
     def reflow(self):
         drawer = self.width() < 768
@@ -464,7 +501,8 @@ class Desktop(QMainWindow):
             self.scrim.raise_()
         else:
             self.frost.hide()
-        self.sidebar.setFixedWidth(64 if compact else 240)
+        self.grip.setVisible(not drawer)
+        self.set_rail(64 if compact else 240)
         if drawer:
             self.shell.removeWidget(self.sidebar)
             self.sidebar.setGeometry(0,0,240,self.height())
@@ -474,12 +512,6 @@ class Desktop(QMainWindow):
             if self.shell.indexOf(self.sidebar) < 0:
                 self.shell.insertWidget(0,self.sidebar)
             self.sidebar.show()
-        self.rail.setContentsMargins(8 if compact else 16,24,8 if compact else 16,24)
-        for widget in self.rail_extras:
-            widget.setVisible(not compact)
-        for item in self.nav:
-            item.setText('' if compact else item.toolTip())
-            item.setStyleSheet('padding:0;text-align:center' if compact else '')
         self.account.setVisible(not drawer)
         self.crumb.setVisible(self.width() >= 660)
         width = self.width() - (0 if drawer else self.sidebar.width())
@@ -494,6 +526,14 @@ class Desktop(QMainWindow):
 
     def motion_changed(self, checked):
         QApplication.instance().setProperty('reduceMotion', checked)
+        if checked and hasattr(self,'ink'):
+            self.ink.animation.stop()
+            self.ink.frame(100000)
+            self.extra.animation.stop()
+            self.extra.finish()
+            for widget in self.findChildren(Lift):
+                widget.animation.stop()
+                widget.draw(0)
         self.settings.setValue('reduceMotion', checked)
 
     def navigate(self, index):
@@ -534,13 +574,17 @@ class Desktop(QMainWindow):
             (self.kind, reviews), (self.name, device), (self.code, device), (self.url, mode == 'reviews'),
             (self.limit, reviews or mode == 'reviews'), (self.gallery, mode == 'app_gallery'),
             (self.ai, hotel), (self.expand, reviews), (self.advanced, mode != 'app_review_replay'),
-            (self.reuse, advanced and reviews and self.expand.isChecked()),
-            (self.reread, advanced and (reviews or mode == 'reviews')),
-            (self.images, advanced and reviews), (self.swipes, advanced and reviews),
-            (self.more_ai, advanced and hotel and self.ai.isChecked()),
-            (self.adb, advanced and device), (self.serial, advanced and device)
         ):
             self.form.setRowVisible(widget, visible)
+        for widget, visible in (
+            (self.reuse, reviews and self.expand.isChecked()),
+            (self.reread, (reviews or mode == 'reviews')),
+            (self.images, reviews), (self.swipes, reviews),
+            (self.more_ai, hotel and self.ai.isChecked()),
+            (self.adb, device), (self.serial, device)
+        ):
+            self.details.setRowVisible(widget, visible)
+        self.extra.display(advanced and mode != 'app_review_replay')
         self.start.setText('开始重读    F9' if mode == 'app_review_replay' else '开始采集    F9')
         self.tip.setText({
             'app_reviews': '请在携程 App 打开对应点评列表。展开长评默认跳过已有展开正文，仍需逐屏查找。',
@@ -668,6 +712,7 @@ class Desktop(QMainWindow):
             messages.append(state['history_error'])
         text = '\n'.join(messages)
         if text != self.log.toPlainText():
+            self.ink.show_message(messages[-1] if messages and not state.get('error') else '')
             self.log.setPlainText(text)
             self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
         if running:
@@ -745,6 +790,8 @@ class Desktop(QMainWindow):
                                 if counts else f'本页 {len(self.items)} 条')
         elif source == 'network':
             self.counts.setText(f'本页 {len(self.items)} 条')
+        self.copy.clear_tick()
+        self.copy.setEnabled(False)
         self.body.clear()
         if not self.items:
             self.body.setPlaceholderText('没有匹配的点评。' if self.query else '当前范围暂无点评。')
@@ -752,7 +799,15 @@ class Desktop(QMainWindow):
                               r.get('score'), r.get('content'), r.get('fetched_at', '')[:19].replace('T', ' '))
                              for r in self.items], (2, 4))
 
+    def copy_content(self):
+        i = self.grid.currentRow()
+        if 0 <= i < len(self.items):
+            return self.items[i].get('content') or ''
+        return ''
+
     def describe(self):
+        self.copy.clear_tick()
+        self.copy.setEnabled(bool(self.copy_content()))
         i = self.grid.currentRow()
         if not 0 <= i < len(self.items):
             return

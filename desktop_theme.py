@@ -2,15 +2,16 @@
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from PySide6.QtCore import Qt, QRectF, QEasingCurve, QVariantAnimation, QEvent, QObject
+from PySide6.QtCore import Qt, QRectF, QEasingCurve, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter, QPixmap, QIcon, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QGraphicsDropShadowEffect, QFrame,
-                               QApplication, QLineEdit, QComboBox, QSpinBox)
+                               QApplication)
 from workbench_preview import fold_state_sql
 
 PALETTE = ('#4a9d9a', '#e8b86d', '#c17767', '#6b8e8e')
 STYLE = """
-QWidget {color:#3a3330; font-size:13px; selection-background-color:#4a9d9a; selection-color:white}
+QLabel#ink {color:#3d8380}
+QWidget {color:#3a3330; font-size:13px;font-weight:400; selection-background-color:#4a9d9a; selection-color:white}
 QMainWindow, QWidget#canvas {background:#d4a088}
 QFrame#toolbar {background:#faf8f5;border-bottom:1px solid rgba(212,160,136,51)}
 QPushButton#toggle {padding:0;background:transparent}
@@ -24,7 +25,7 @@ QLabel#metric {font-size:32px;font-weight:700;letter-spacing:-0.32px}
 QLabel#hint {color:#6b8e8e;font-size:12px;font-weight:500;letter-spacing:0.48px}
 QPushButton,QToolButton {background:rgba(255,255,255,204);border:none;border-radius:12px;padding:10px 16px;font-weight:500}
 QPushButton:hover {background:rgba(74,157,154,30);color:#3d8380}
-QPushButton:focus,QCheckBox:focus {border:1px solid #4a9d9a}
+QPushButton:focus,QCheckBox:focus {border:1px solid rgba(74,157,154,100)}
 QPushButton#nav {text-align:left;background:transparent;padding:0 16px;height:40px}
 QPushButton#nav:hover {background:rgba(255,255,255,153)}
 QPushButton#nav:checked {color:#3d8380;background:rgba(74,157,154,31);font-weight:600}
@@ -32,20 +33,42 @@ QPushButton#primary {background:#4a9d9a;color:white;font-size:15px;font-weight:5
 QPushButton#primary:hover {background:#3d8380}
 QPushButton:disabled,QPushButton#primary:disabled {color:#938681;background:#eee8e2}
 QLineEdit,QComboBox,QSpinBox {background:rgba(255,255,255,204);border:1px solid rgba(212,160,136,64);border-radius:12px;padding:10px 16px}
-QLineEdit:focus,QComboBox:focus,QSpinBox:focus {border-color:#4a9d9a}
+QLineEdit:focus,QComboBox:focus,QSpinBox:focus {border-color:rgba(74,157,154,88)}
 QComboBox::drop-down {width:26px;border:0;background:transparent}
 QSpinBox::up-button,QSpinBox::down-button {border:0;background:transparent;width:22px}
 QComboBox QAbstractItemView {background:#faf8f5;selection-background-color:#4a9d9a}
 QCheckBox {padding:4px 0;spacing:8px}
+QCheckBox::indicator {width:14px;height:14px;border-radius:5px;border:1px solid rgba(107,142,142,110);background:rgba(107,142,142,12)}
+QCheckBox::indicator:checked {background:#4a9d9a;border-color:#4a9d9a}
 QTableWidget,QPlainTextEdit,QScrollArea,QScrollArea>QWidget>QWidget,QSplitter {border:none;background:transparent}
-QHeaderView::section {background:#f2ebe4;color:#6b8e8e;padding:8px;border:none;text-align:left}
+QHeaderView::section {background:#f4f0eb;color:#6b8e8e;padding:8px;border:none;text-align:left}
 QTableWidget {alternate-background-color:#f6f1eb;selection-background-color:#dcebe6;selection-color:#3a3330}
-QTableWidget::item {padding:0 8px;border-bottom:1px solid rgba(212,160,136,38)}
+QTableWidget::item {padding:0 8px;border-bottom:none}
 QSplitter::handle {background:rgba(212,160,136,38)}
 QScrollBar:vertical {width:10px;background:transparent}
 QScrollBar::handle:vertical {background:#d9c6bb;min-height:24px;border-radius:5px}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0}
 """
+
+
+def theme(dark):
+    if not dark:
+        return STYLE
+    result = STYLE
+    for key, value in {
+        '#d4a088':'#282423', '#faf8f5':'#302c2a', '#3a3330':'#ebe4dd',
+        '#6b8e8e':'#a8c2bf', '#3d8380':'#89c9c3', '#938681':'#aa9e97',
+        '#eee8e2':'#393332', '#dcebe6':'#354743', '#f6f1eb':'#342f2e',
+        '#f4f0eb':'#373231', '#d9c6bb':'#6a5e58',
+        'rgba(255,255,255,204)':'#36312f', 'rgba(255,255,255,153)':'#393532',
+        'weight:400':'weight:360', 'weight:500':'weight:460',
+        'weight:600':'weight:550', 'weight:700':'weight:640',
+    }.items():
+        result = result.replace(key,value)
+    return result + '''
+    QPushButton#primary:hover {background:#3d8380}
+    QComboBox QAbstractItemView {background:#36312f;color:#ebe4dd}
+    '''
 
 
 def install_font():
@@ -76,8 +99,8 @@ class Lift(QWidget):
         self.animation.valueChanged.connect(self.draw)
         if primary:
             self.setFixedHeight(52)
-            child.pressed.connect(lambda: self.draw(-1))
-            child.released.connect(lambda: self.draw(int(self.underMouse())))
+            child.pressed.connect(lambda: self.draw(0 if QApplication.instance().property('reduceMotion') else -1))
+            child.released.connect(lambda: self.draw(0 if QApplication.instance().property('reduceMotion') else int(self.underMouse())))
         self.draw(0)
 
     def sizeHint(self):
@@ -121,20 +144,6 @@ def card():
     return shell, layout
 
 
-class FocusRing(QObject):
-    def eventFilter(self, obj, event):
-        if isinstance(obj, (QLineEdit, QSpinBox, QComboBox)) and not isinstance(obj.parent(), QSpinBox):
-            if event.type() == QEvent.FocusIn:
-                effect = QGraphicsDropShadowEffect(obj)
-                effect.setOffset(0,0)
-                effect.setBlurRadius(6)
-                effect.setColor(QColor(74,157,154,100))
-                obj.setGraphicsEffect(effect)
-            elif event.type() == QEvent.FocusOut:
-                obj.setGraphicsEffect(None)
-        return False
-
-
 def overview(folder):
     path = Path(folder) / 'reviews.sqlite3'
     if not path.is_file():
@@ -161,6 +170,7 @@ class Series(QWidget):
         with QPainter(self) as p:
             p.setRenderHint(QPainter.Antialiasing)
             width, height = self.width(), self.height()
+            dark = self.window().property('dark')
             total = sum(n for _, n in self.values)
             if self.ring:
                 d = min(height-24, width*.44)
@@ -173,14 +183,14 @@ class Series(QWidget):
                     p.setPen(QPen(QColor(PALETTE[i]),16))
                     p.drawArc(rect,angle,-span)
                     angle -= span
-                p.setPen(QColor('#3a3330'))
+                p.setPen(QColor('#ebe4dd' if dark else '#3a3330'))
                 p.drawText(rect, Qt.AlignCenter, f'{total:,} 条' if total else '暂无数据')
             for i,(name,n) in enumerate(self.values):
                 y = int((i+.5)*height/len(self.values))
                 left = int(d)+40 if self.ring else 0
-                p.setPen(QColor('#6b8e8e'))
+                p.setPen(QColor('#a8c2bf' if dark else '#6b8e8e'))
                 p.drawText(left+16,y+5,name)
-                p.setPen(QColor('#3a3330'))
+                p.setPen(QColor('#ebe4dd' if dark else '#3a3330'))
                 p.drawText(QRectF(width-80,y-12,80,24),Qt.AlignRight|Qt.AlignVCenter,f'{n:,}')
                 p.setPen(Qt.NoPen)
                 p.setBrush(QColor(PALETTE[i]))

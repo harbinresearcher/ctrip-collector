@@ -6,6 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QPoint, Qt, QSettings
+from PySide6.QtTest import QTest
 from core import parse_reviews
 from desktop import Desktop
 from mobile_scoped_store import MobileScopedStore
@@ -16,6 +18,55 @@ class NativeDesktopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(['desktop-test', '-platform', 'offscreen'])
+
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.settings = QSettings(str(Path(temporary.name) / 'ui.ini'), QSettings.IniFormat)
+        replacement = patch('desktop.QSettings', return_value=self.settings)
+        replacement.start()
+        self.addCleanup(replacement.stop)
+
+    def test_dark_mode_grip_and_motion_preference(self):
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp)
+            try:
+                window.resize(1280, 840)
+                window.show()
+                self.app.processEvents()
+                light = window.title.font().weight()
+                window.dark.click()
+                self.app.processEvents()
+                self.assertLess(window.title.font().weight(), light)
+                for dx, expected in ((-154,64),(155,240)):
+                    QTest.mousePress(window.grip, Qt.LeftButton, pos=QPoint(4,320))
+                    QTest.mouseMove(window.grip, QPoint(dx+4,320))
+                    QTest.mouseRelease(window.grip, Qt.LeftButton, pos=QPoint(4,320))
+                    window.grip.snap.setCurrentTime(240)
+                    self.app.processEvents()
+                    self.assertEqual(window.sidebar.width(), expected)
+                window.navigate(1)
+                window.motion.click()
+                window.advanced.click()
+                self.app.processEvents()
+                self.assertGreater(window.extra.height(),0)
+                window.advanced.click()
+                self.app.processEvents()
+                self.assertEqual(window.extra.height(),0)
+                window.ink.show_message('读取中 123')
+                self.assertGreater(window.ink.time,115)
+                self.assertEqual(window.ink.animation.currentTime(),0)
+                window.copy.source = lambda: '复制测试'
+                with patch('desktop_effects.QApplication.clipboard') as clipboard:
+                    window.copy.copy_text()
+                    clipboard.return_value.setText.assert_called_once_with('复制测试')
+                self.assertEqual(window.copy.reset.interval(),2500)
+                window.copy.clear_tick()
+                self.assertEqual(window.copy.text(),'复制正文')
+            finally:
+                window.dark.setChecked(False)
+                window.motion.setChecked(False)
+                window.close()
 
     def test_no_arguments_launches_native_window(self):
         with patch.object(sys, 'argv', ['app.py']), patch('desktop.launch') as launch:
