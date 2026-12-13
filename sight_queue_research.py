@@ -192,16 +192,26 @@ def archive_review_coverage(archive, items):
     writer = csv.writer(output)
     writer.writerow(('object_ref', 'name', 'run_id', 'started_at', 'filter', 'sort_order', 'review_target',
                      'stop_reason', 'rows_observed', 'rows_in_storage', 'rows_in_export', 'review_status',
-                     'coverage_state', 'coverage_reason', 'app_display_total', 'display_count_gap'))
+                     'coverage_state', 'coverage_reason', 'app_display_total', 'display_count_gap',
+                     'attempt_run_id', 'attempt_status', 'attempt_stop_reason',
+                     'attempt_rows_observed', 'attempt_rows_in_storage'))
     for item in items:
         review = item['review']
         context = review.get('sampling_context', {})
         coverage = review['coverage']
+        # A retry can have its own evidence while the queue retains a previous sample.
+        attempt = item.get('latest_attempt', {})
+        attempt_status = attempt.get('status')
+        if item.get('attempt_run_id') and item['attempt_run_id'] == review.get('run_id'):
+            attempt = review
+            attempt_status = 'same_run' if review['status'] != 'run_unavailable' else 'run_unavailable'
         row = (item['object_ref'], item['name'], review.get('run_id'), review.get('started_at'),
                context.get('selected_filter'), context.get('sort_order'), item['review_target'],
                review.get('stop_reason'), review.get('rows_observed'), review.get('rows_in_storage'),
                review.get('rows', 0), review['status'], coverage['state'], coverage.get('reason'),
-               coverage['app_display_total'], coverage['display_count_gap'])
+               coverage['app_display_total'], coverage['display_count_gap'],
+               item.get('attempt_run_id'), attempt_status, attempt.get('stop_reason'),
+               attempt.get('rows_observed'), attempt.get('rows_in_storage'))
         writer.writerow(["'" + value if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@'))
                          else value for value in row])
     with io.BytesIO(output.getvalue().encode('utf-8-sig', 'backslashreplace')) as stream:
@@ -305,6 +315,8 @@ def open_sight_queue_research(output, queue_id):
                 media_sources.append(media)
                 remaining -= review.get('bytes', 0)
                 attempt_id = item.get('attempt_run_id')
+                if attempt_id:
+                    entry['attempt_run_id'] = attempt_id
                 if attempt_id and attempt_id != review.get('run_id'):
                     entry['latest_attempt'] = latest_attempt(output, item, attempt_id)
                 summary = archive_summary(output, archive, queue_id, item, enabled, remaining)

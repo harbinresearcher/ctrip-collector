@@ -126,6 +126,9 @@ class SightQueueResearchTests(unittest.TestCase):
                 first = manifest['items'][0]['review']
                 self.assertEqual(first['rows_in_storage'], 1)
                 self.assertEqual(coverage_rows[0]['sort_order'], '最新')
+                self.assertEqual(coverage_rows[0]['attempt_run_id'], coverage_rows[0]['run_id'])
+                self.assertEqual(coverage_rows[0]['attempt_status'], 'same_run')
+                self.assertEqual(coverage_rows[0]['attempt_rows_observed'], '1')
                 self.assertEqual(coverage_rows[0]['stop_reason'], 'target_reached')
                 missing = manifest['items'][-2]['review']
                 self.assertEqual((missing['rows_in_storage'], missing['rows']), (0, 1))
@@ -251,6 +254,39 @@ class SightQueueResearchTests(unittest.TestCase):
                 self.assertEqual(newer['run_id'], next_id)
                 self.assertEqual(newer['rows_in_storage'], 1)
                 self.assertEqual(newer['status'], 'awaiting_queue_checkpoint')
+                row = next(csv.DictReader(io.StringIO(archive.read('review-coverage.csv').decode('utf-8-sig'))))
+                self.assertEqual(row['run_id'], previous_id)
+                self.assertEqual(row['attempt_run_id'], next_id)
+                self.assertEqual(row['attempt_status'], 'awaiting_queue_checkpoint')
+                self.assertEqual(row['attempt_stop_reason'], 'target_reached')
+                self.assertEqual(row['attempt_rows_observed'], '1')
+                self.assertEqual(row['attempt_rows_in_storage'], '1')
+                self.assertEqual(row['rows_in_export'], '1')
+
+    def test_empty_retry_does_not_replace_sample_counts_or_fill_legacy_attempt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            queue = ai_queue(folder, 4, 9)
+            current, legacy = queue['items']
+            old_id, retry_id = '20261201T011000-abcdef', '20261201T012000-abcdef'
+            save_review(folder, current, old_id, '上一轮样本')
+            save_review(folder, current, retry_id, None)
+            current['result'].update(sample_run_id=old_id, sample_csv_count=1)
+            save_review(folder, legacy, '20261201T013000-abcdef', '旧队列')
+            legacy.pop('attempt_run_id')
+            save_sight_queue(folder, queue)
+            with local_http(folder) as connection:
+                response, raw = get_bundle(connection, queue)
+                self.assertEqual(response.status, 200)
+            with ZipFile(io.BytesIO(raw)) as archive:
+                data = archive.read('review-coverage.csv').decode('utf-8-sig')
+                retry, old = csv.DictReader(io.StringIO(data))
+                self.assertEqual(retry['attempt_status'], 'not_selected_as_sample')
+                self.assertEqual(retry['attempt_rows_observed'], '0')
+                self.assertEqual(retry['attempt_rows_in_storage'], '0')
+                self.assertEqual(retry['rows_in_export'], '1')
+                self.assertEqual(retry['rows_observed'], '1')
+                self.assertTrue(old['run_id'])
+                self.assertTrue(all(not value for key, value in old.items() if key.startswith('attempt_')))
 
     def test_budget_skips_oversized_artifacts_and_keeps_all_objects(self):
         with tempfile.TemporaryDirectory() as folder:
