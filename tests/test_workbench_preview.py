@@ -10,6 +10,27 @@ logger = logging.getLogger(__name__)
 
 
 class PreviewTests(unittest.TestCase):
+    def test_object_preview_filters_before_pagination(self):
+        from workbench_preview import read_scoped_mobile_preview
+        with TemporaryDirectory() as folder:
+            from mobile_scoped_store import MobileScopedStore
+            row = {'author':'a','date':'2026','date_kind':'published','rating':'5','has_expand':False,'raw_texts':[]}
+            for kind, oid, size in [('hotel','123',21),('hotel','456',1),('sight','123',1)]:
+                store=MobileScopedStore(folder,kind,oid)
+                try:
+                    store.save('示例', [dict(row,content=f'{kind}-{oid}-{i}') for i in range(size)],'first.xml')
+                finally:
+                    store.close()
+            first = read_scoped_mobile_preview(folder, object_ref='hotel-123')
+            second = read_scoped_mobile_preview(folder, first['next_cursor'], object_ref='hotel-123')
+            self.assertEqual([len(page['items']) for page in (first, second)], [20, 1])
+            self.assertEqual({item['content'] for item in first['items'] + second['items']},
+                             {f'hotel-123-{i}' for i in range(21)})
+            self.assertIsNone(second['next_cursor'])
+            for ref in ('', 'hotel-0', 'sight-1 OR 1', 'other-123'):
+                with self.assertRaises(ValueError):
+                    read_scoped_mobile_preview(folder, object_ref=ref)
+
     def test_scoped_preview_uses_the_original_review_identity_source(self):
         from mobile_scoped_store import EVIDENCE_MANIFEST, MobileScopedStore, OPERATOR_DECLARED
         from workbench_preview import read_scoped_mobile_preview

@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 from mobile_review_fields import resolve_card_fields
+from object_identity import OBJECT_REF
 from mobile_scoped_store import IDENTITY_SOURCES, OPERATOR_DECLARED
 
 logger = logging.getLogger(__name__)
@@ -57,11 +58,22 @@ def open_network_observations(folder, object_key):
     return stream
 
 
-def read_mobile_preview(folder, before=None, *, scoped=False):
+def read_mobile_preview(folder, before=None, *, scoped=False, object_ref=None):
     # /* ===== 步骤1：读取手机评论；数据源：独立手机库；操作：1) 只读分页 2) 标明身份来源 ===== */
     logger.info('开始读取手机评论预览')
     if before is not None and (type(before) is not int or not 0 < before <= 9223372036854775807):
         raise ValueError('无效的评论分页游标')
+    conditions, params = [], []
+    if object_ref is not None:
+        match = OBJECT_REF.fullmatch(object_ref) if isinstance(object_ref, str) else None
+        if not scoped or not match:
+            raise ValueError('无效的手机点评对象')
+        conditions.append('kind = ? AND object_id = ?')
+        params.extend(match.groups())
+    if before is not None:
+        conditions.append('rowid < ?')
+        params.append(before)
+    where = 'WHERE ' + ' AND '.join(conditions) if conditions else ''
     database = Path(folder).resolve() / 'reviews.sqlite3'
     if not database.is_file():
         logger.info('手机评论预览结束：尚无评论库')
@@ -78,8 +90,7 @@ def read_mobile_preview(folder, before=None, *, scoped=False):
         rows = db.execute('SELECT rowid,kind,place,content,rating,captured_at,has_expand,raw_texts,'
                           + ('object_id,key' if scoped else 'NULL,NULL')
                           + f',source,{identity_column} FROM {table} '
-                          + ('WHERE rowid < ? ' if before is not None else '')
-                          + 'ORDER BY rowid DESC LIMIT 21', (before,) if before is not None else ()).fetchall()
+                          + where + ' ORDER BY rowid DESC LIMIT 21', params).fetchall()
         observed = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_observations'").fetchone()
         media_available = scoped and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_media'").fetchone()
         sight_counts_available = scoped and db.execute(
@@ -123,10 +134,10 @@ def read_mobile_preview(folder, before=None, *, scoped=False):
             'scope': 'mobile_scoped_database' if scoped else 'mobile_ui_database'}
 
 
-def read_scoped_mobile_preview(folder, before=None):
+def read_scoped_mobile_preview(folder, before=None, *, object_ref=None):
     # 从作用域表读取点评及其首次保存时的编号来源。
     logger.info('开始读取作用域评论预览')
-    result = read_mobile_preview(folder, before=before, scoped=True)
+    result = read_mobile_preview(folder, before=before, scoped=True, object_ref=object_ref)
     logger.info('作用域评论预览读取完成')
     return result
 

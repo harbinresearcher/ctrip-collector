@@ -432,7 +432,7 @@ input,textarea,select{transition:box-shadow 120ms,border-color 120ms}
     <tbody id="runHistoryItems"></tbody>
   </table></div>
 </section>
-<section class="panel" id="previewView" hidden><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><p id="previewNotice" role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></section></main>
+<section class="panel" id="previewView" hidden><div class="heading"><h2>本地评论预览</h2><button id="previewButton">刷新预览</button></div><label for="previewSource">评论来源</label><select id="previewSource"><option value="network">网页评论</option><option value="mobile">手机评论（旧版未绑定 ID）</option><option value="scoped">手机评论（按声明 ID 分组）</option></select><p class="hint" id="previewHint">当前输出目录的网页评论，每页20条，包含历史任务。</p><button id="clearPreviewObject" hidden type="button">查看所有对象</button><p id="previewNotice" role="status">点击刷新，读取本地数据。</p><div id="previewItems"></div><div class="actions"><button id="previewPrev" disabled>上一页</button><button id="previewNext" disabled>下一页</button></div><p class="footer">数据默认保存到服务启动时指定的目录。公开样本、屏幕内容与完整点评的覆盖范围不同，请以报告为准。</p></section></main>
 <script>
 const motionOff=matchMedia('(prefers-reduced-motion: reduce)');
 function setupAppearance(){
@@ -2463,10 +2463,10 @@ function renderMobileSampling(box,result){
       const research=document.createElement('p');research.className='hint';
       research.append(reviewResearchLink(result.run_id));panel.append(research);
     }
-    if(['restaurant','shopping'].includes(result.kind)){
+    if(['hotel','sight','restaurant','shopping'].includes(result.kind)&&/^[1-9][0-9]{0,19}$/.test(result.object_id)){
       const actions=document.createElement('div'),preview=document.createElement('button');
       actions.className='graph-actions';preview.type='button';preview.textContent='查看本地 App 点评';
-      preview.onclick=()=>{$('previewSource').value='scoped';$('previewSource').dispatchEvent(new Event('change'));$('previewSource').focus()};
+      preview.onclick=()=>openObjectPreview(result.kind+'-'+result.object_id,result.place);
       actions.append(preview);panel.append(actions);
     }
     if(result.kind==='hotel'&&(!firstAi||firstAi.status==='saved')){
@@ -2754,6 +2754,12 @@ function renderSightQueue(box,result){
       const unique=check.current_run_unique;
       comparison.textContent=(Number.isSafeInteger(unique)&&unique>=0?label+unique+' 条 · ':'')+reviewComparisonText(check);
       row.append(comparison);
+    }
+    if(run?.sample_csv_count>0&&item.object_ref){
+      const preview=document.createElement('button');
+      preview.type='button';preview.textContent='查看该景点点评';
+      preview.onclick=()=>openObjectPreview(item.object_ref,item.name);
+      row.append(preview);
     }
     if(item.gap_evidence){
       const evidence=document.createElement('small');
@@ -3043,12 +3049,28 @@ function mobilePreviewLabel(item){
   })[item.identity_source]||'来源未知';
   return kind+' · '+item.place+' · 对象编号 '+item.object_id+'（'+source+'） · 本次预览未核验 App 页面编号';
 }
+let previewObject=null;
+function openObjectPreview(ref,name){
+  showWorkspace('preview');
+  $('previewSource').value='scoped';
+  previewObject=ref;
+  $('clearPreviewObject').hidden=false;
+  $('previewHint').textContent='当前对象：'+name+'（'+ref+'） · 包含该编号的历史点评，每页 20 条。';
+  $('previewSource').focus();
+  return resetPreview();
+}
+$('clearPreviewObject').onclick=()=>$('previewSource').onchange();
 async function loadPreview(){
   const generation=++previewGeneration,button=$('previewButton');button.disabled=true;
   // 3.0 来源变化后立即清空旧数据，避免等待期间显示错误来源。
   $('previewItems').replaceChildren();$('previewNotice').textContent='正在读取评论…';$('previewPrev').disabled=true;$('previewNext').disabled=true;
   try{
-    const source=$('previewSource').value,mobile=source!=='network',endpoint=source==='scoped'?'/api/scoped-mobile-preview':mobile?'/api/mobile-preview':'/api/preview';const data=await api(endpoint+(previewCursor===null?'':'?before='+previewCursor));if(generation!==previewGeneration)return;previewNext=data.next_cursor;$('previewItems').replaceChildren();
+    const source=$('previewSource').value,mobile=source!=='network',endpoint=source==='scoped'?'/api/scoped-mobile-preview':mobile?'/api/mobile-preview':'/api/preview';
+    const query=new URLSearchParams();
+    if(previewCursor!==null)query.set('before',previewCursor);
+    if(source==='scoped'&&previewObject)query.set('object',previewObject);
+    const data=await api(endpoint+(query.size?'?'+query:''));
+    if(generation!==previewGeneration)return;previewNext=data.next_cursor;$('previewItems').replaceChildren();
     // 3.1 不将评论正文插入HTML，避免外部内容变成页面代码。
     if(data.items.length){
       const head=document.createElement('div');
@@ -3092,8 +3114,12 @@ function makeObservationView(item){
   download.onclick=async()=>{download.disabled=true;try{let cursor=null,items=[],data;do{data=await api(url(cursor));items.push(...data.items);cursor=data.next_cursor;if(items.length>20000)throw Error('记录超过 20000 条，请分批查看');}while(cursor!==null);const payload={local_key:key,object:{kind:item.kind,object_id:item.object_id,place:item.place},review_identity:'content_fingerprint_not_platform_id',object_identity:data.object_identity,identity_id_verified:data.identity_id_verified,limitations:data.limitations,items};const objectUrl=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=objectUrl;a.download='手机评论观察摘要.json';a.click();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000)}catch(error){note.textContent='导出失败：'+error.message}finally{download.disabled=false}};
   details.append(summary,note,list,more,download);logger.info('观察记录入口创建完成');return details;
 }
-$('previewSource').onchange=()=>{$('previewHint').textContent=$('previewSource').value!=='network'?'手机界面采集结果。每条记录显示首次保存时的对象编号来源，核验范围见对应采集报告。':'当前输出目录的网页评论，每页20条，包含历史任务。';previewCursor=null;previewHistory=[];previewNext=null;return loadPreview()};
-$('previewButton').onclick=()=>{previewCursor=null;previewHistory=[];return loadPreview()};
+$('previewSource').onchange=()=>{previewObject=null;$('clearPreviewObject').hidden=true;$('previewHint').textContent=$('previewSource').value!=='network'?'手机界面采集结果。每条记录显示首次保存时的对象编号来源，核验范围见对应采集报告。':'当前输出目录的网页评论，每页20条，包含历史任务。';return resetPreview()};
+function resetPreview(){
+  previewCursor=null;previewHistory=[];previewNext=null;
+  return loadPreview();
+}
+$('previewButton').onclick=resetPreview;
 $('previewNext').onclick=()=>{if($('previewButton').disabled||previewNext===null)return;previewHistory.push(previewCursor);previewCursor=previewNext;return loadPreview()};
 $('previewPrev').onclick=()=>{if($('previewButton').disabled||!previewHistory.length)return;previewCursor=previewHistory.pop();return loadPreview()};
 logger.info('数据预览绑定完成');

@@ -560,8 +560,13 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                     self.reply(503, {'error': BUSY_REPLY})
             elif urlsplit(self.path).path == '/api/scoped-mobile-preview':
                 try:
-                    cursor = parse_qs(urlsplit(self.path).query).get('before', [None])[0]
-                    self.reply(200, read_scoped_mobile_preview(output, before=int(cursor) if cursor is not None else None))
+                    query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                    refs = query.get('object', [None])
+                    if len(refs) != 1:
+                        raise ValueError('请只选择一个手机点评对象')
+                    cursor = query.get('before', [None])[0]
+                    self.reply(200, read_scoped_mobile_preview(
+                        output, before=int(cursor) if cursor is not None else None, object_ref=refs[0]))
                 except ValueError as exc:
                     self.reply(400, {'error': str(exc)})
                 except sqlite3.Error:
