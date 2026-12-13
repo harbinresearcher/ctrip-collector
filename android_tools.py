@@ -34,6 +34,19 @@ def query_emulator(binary, option):
         return None
 
 
+def windows_restart_pending():
+    # Component servicing may be waiting for an unrelated update.
+    if sys.platform != 'win32':
+        return False
+    import winreg
+    key = r'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY):
+            return True
+    except OSError:
+        return False
+
+
 def emulator_readiness():
     profiles = None
     if sys.platform != 'win32':
@@ -51,7 +64,7 @@ def emulator_readiness():
     if acceleration is not None:
         match = re.search(r'^accel:[ \t]*\r?\n([0-9]+)[ \t]*\r?\n', acceleration.stdout, re.MULTILINE)
         if match and match[1] != '0':
-            state = 'acceleration_unavailable'
+            state = 'acceleration_restart_pending' if windows_restart_pending() else 'acceleration_unavailable'
         elif match and acceleration.returncode == 0 and profiles is not None:
             state = 'ready' if profiles else 'no_profile'
     return {'state': state, 'profiles': profiles}

@@ -28,7 +28,7 @@
 
 选择任一 App 采集方式，点击设备栏的「诊断模拟器」。工作台读取本机 Android Emulator 的硬件加速结果和虚拟设备数量，再显示对应步骤。若已有设备启动并进入携程，点击「检查连接」确认设备及 App 前台状态。
 
-模拟器可从 Android SDK 环境变量、Windows 默认 SDK 目录或 PATH 找到。自定义安装可在启动工作台前设置用户环境变量 `CTRIP_EMULATOR_PATH`，填写 `emulator.exe` 的完整路径。诊断结果不会返回本机路径、虚拟设备名称或工具日志。 [Android Emulator 硬件加速](https://developer.android.com/studio/run/emulator-acceleration?hl=zh-cn#vm-windows)
+模拟器可从 Android SDK 环境变量、Windows 默认 SDK 目录或 PATH 找到。自定义安装可在启动工作台前设置用户环境变量 `CTRIP_EMULATOR_PATH`，填写 `emulator.exe` 的完整路径。虚拟设备保存在自定义目录时，可设置 `ANDROID_AVD_HOME` 指向包含设备 .ini 文件的目录。加速不可用且 Windows 组件有待重启的更改时，工作台提示手动重启后复查，不会自动重启。此提示不代表已确定加速失败原因。诊断结果不会返回本机路径、虚拟设备名称或工具日志。 [Android Emulator 硬件加速](https://developer.android.com/studio/run/emulator-acceleration?hl=zh-cn#vm-windows)
 
 ### 从源码构建 Windows 安装包
 

@@ -11,47 +11,12 @@ from subprocess import TimeoutExpired
 from threading import Event
 
 from core import bounds
-from mobile_review_context import exact_count, read_review_context
+from mobile_review_context import exact_count, rating_dimensions, read_review_context
 
 logger = logging.getLogger(__name__)
 APP_PACKAGE = 'ctrip.android.view'
 DISPLAY_COUNT = re.compile(r'(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)')
-RATING_DIMENSIONS = ('卫生', '环境', '服务', '设施')
 SUMMARY_MANUAL_PROMPTS = {'安全验证', '请完成验证', '拖动滑块完成拼图', '请先登录'}
-
-
-def rating_dimensions(title_node, parents):
-    logger.info('开始配对酒店点评评分维度')
-    header = parents.get(title_node)
-    if header is None or header.get('package') != APP_PACKAGE:
-        return []
-    title_top = bounds(title_node)[1]
-    labels, scores = {}, []
-    for node in header:
-        if node.get('package') != APP_PACKAGE or node.get('class') != 'android.widget.TextView':
-            continue
-        left, top, right, bottom = bounds(node)
-        if not (left < right and top < bottom <= title_top):
-            continue
-        raw = node.get('text', '').strip()
-        text = ''.join(raw.split())
-        if text in RATING_DIMENSIONS:
-            labels.setdefault(text, []).append((left, top, right, bottom))
-        elif re.fullmatch(r'(?:[0-4]\.[0-9]|5\.0)', raw):
-            scores.append((raw, left, top, right, bottom))
-    ratings = []
-    for dimension in RATING_DIMENSIONS:
-        if len(labels.get(dimension, [])) != 1:
-            continue
-        left, top, right, bottom = labels[dimension][0]
-        # Score and label must share a column and be directly above one another.
-        matches = [value for value, x1, y1, x2, y2 in scores
-                   if left < (x1 + x2) / 2 < right and x1 < (left + right) / 2 < x2
-                   and 0 <= top - y2 <= bottom - top and y2 - y1 <= 2 * (bottom - top)]
-        if len(matches) == 1:
-            ratings.append({'label': dimension, 'score_text': matches[0]})
-    logger.info('酒店点评评分维度配对完成：%s 项', len(ratings))
-    return ratings
 
 
 def save_ai_summary(path, result):

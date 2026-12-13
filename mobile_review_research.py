@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from mobile_expansion import checked_expansion_counts
 from mobile_review_attachments import add_review_attachments
-from mobile_review_context import COUNT
+from mobile_review_context import COUNT, RATING_DIMENSIONS, hotel_topic
 from mobile_review_recovery import has_run_tables, review_database
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID, write_review_csv
 from object_identity import OBJECT_KINDS, positive_identity
@@ -139,7 +139,27 @@ def _add_report_context(output, manifest):
     if isinstance(context, dict):
         manifest['sampling_context'] = {key: context[key] for key in ('selected_filter', 'sort_order')
                                         if isinstance(context.get(key), str)}
-        manifest['visible_all_count_labels'] = _visible_all_count_labels(context.get('observations'))
+        observations = context.get('observations')
+        manifest['visible_all_count_labels'] = _visible_all_count_labels(observations)
+        if manifest['kind'] == 'hotel' and isinstance(observations, list):
+            topics = {}
+            for observation in observations:
+                if not isinstance(observation, dict):
+                    continue
+                screen, ratings = observation.get('screen'), observation.get('hotel_ratings')
+                if type(screen) is int and screen > 0 and isinstance(ratings, dict):
+                    scores = {key: value for key in RATING_DIMENSIONS
+                              if isinstance(value := ratings.get(key), str) and re.fullmatch(r'[0-4]\.\d|5\.0', value)}
+                    if scores:
+                        manifest['sampling_context'].setdefault('hotel_rating_observations', []).append(
+                            {'screen': screen, 'scores': scores})
+                labels = observation.get('hotel_topics')
+                if isinstance(labels, list):
+                    for row in labels:
+                        if isinstance(row, dict) and (topic := hotel_topic(row.get('text'))):
+                            topics[topic['text']] = topic
+            if topics:
+                manifest['sampling_context']['hotel_topics'] = list(topics.values())
     for key in ('target', 'screens'):
         if type(report.get(key)) is int and report[key] >= 0:
             manifest[key] = report[key]

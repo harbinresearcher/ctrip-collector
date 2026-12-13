@@ -18,6 +18,30 @@ def mark_filter(xml, label):
 
 
 class MobileReviewContextTests(unittest.TestCase):
+    def test_hotel_ratings_survive_export_without_ai_capture(self):
+        import json
+        import zipfile
+        from mobile_review_research import open_mobile_review_research
+        xml = FIXTURE.read_text('utf-8')
+        with tempfile.TemporaryDirectory() as folder:
+            report = collect(Mock(**{'snapshot.return_value': xml}), 'hotel', '测试酒店', folder,
+                             limit=1, max_swipes=1, object_id='123')
+            self.assertNotIn('first_screen_ai', report)
+            with open_mobile_review_research(folder, report['run_id']) as stream, zipfile.ZipFile(stream) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+            ratings = manifest['sampling_context']['hotel_rating_observations']
+            self.assertEqual(len(ratings), 1)
+            self.assertEqual(ratings[0]['screen'], 1)
+            self.assertEqual(ratings[0]['scores'], {'卫生': '4.7', '环境': '4.7', '服务': '4.7', '设施': '4.6'})
+
+    def test_hidden_hotel_dimension_is_not_inferred(self):
+        from mobile_review_context import read_review_context
+        root = ET.fromstring(FIXTURE.read_text('utf-8'))
+        next(node for node in root.iter('node') if node.get('text') == '设 施').set('visible-to-user', 'false')
+        result = read_review_context(root, 'hotel')
+        self.assertNotIn('设施', result['hotel_ratings'])
+        self.assertEqual(result['hotel_ratings']['卫生'], '4.7')
+
     def test_run_csv_excludes_previous_unseen_rows_and_follows_replay_order(self):
         from core import parse_reviews
         from workbench_result_files import open_task_csv
@@ -85,6 +109,21 @@ class MobileReviewContextTests(unittest.TestCase):
                 self.assertIsNone(check['display_total'])
                 self.assertIsNone(check['difference'])
                 self.assertFalse(report['complete'])
+
+    def test_hotel_topics_require_visible_app_tag_and_keep_display_text(self):
+        from mobile_review_context import read_review_context
+        root = ET.fromstring(FIXTURE.read_text('utf-8'))
+        labels = ['适合带娃678', '早餐很棒636', '提供接送355', '温泉舒适265']
+        result = read_review_context(root, 'hotel')
+        self.assertEqual([item['text'] for item in result['hotel_topics']], labels)
+        self.assertEqual(result['hotel_topics'][0]['display_count'], '678')
+        self.assertNotIn('hotel_topics', read_review_context(root, 'sight'))
+        nodes = {n.get('text'): n for n in root.iter('node')}
+        nodes[labels[0]].set('visible-to-user', 'false')
+        nodes[labels[1]].set('package', 'foreign')
+        nodes[labels[2]].set('text', '提供接送1.2万+')
+        self.assertEqual([item['display_count'] for item in read_review_context(root, 'hotel')['hotel_topics']],
+                         ['1.2万+', '265'])
 
     def test_historical_filter_counts_are_not_proof_of_active_filter_or_sort(self):
         from mobile_review_context import read_review_context

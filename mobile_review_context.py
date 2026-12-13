@@ -2,6 +2,7 @@
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
+from core import bounds
 from mobile_review_fields import SHOPPING_DIMENSION, SHOPPING_RATING_FIELDS, SHOPPING_SCORE_VALUE
 
 APP = 'ctrip.android.view'
@@ -69,6 +70,64 @@ def shopping_review_overview(nodes, parents):
     return {'overall_score': float(values[0]), 'rating_dimensions': dimensions}
 
 
+RATING_DIMENSIONS = ('卫生', '环境', '服务', '设施')
+
+
+def rating_dimensions(title_node, parents):
+    header = parents.get(title_node)
+    if header is None or header.get('package') != APP:
+        return []
+    title_top = bounds(title_node)[1]
+    labels, scores = {}, []
+    for node in header:
+        if node.get('visible-to-user') == 'false' or node.get('package') != APP or node.get('class') != 'android.widget.TextView':
+            continue
+        left, top, right, bottom = bounds(node)
+        if not (left < right and top < bottom <= title_top):
+            continue
+        raw = node.get('text', '').strip()
+        text = ''.join(raw.split())
+        if text in RATING_DIMENSIONS:
+            labels.setdefault(text, []).append((left, top, right, bottom))
+        elif re.fullmatch(r'(?:[0-4]\.[0-9]|5\.0)', raw):
+            scores.append((raw, left, top, right, bottom))
+    ratings = []
+    for dimension in RATING_DIMENSIONS:
+        if len(labels.get(dimension, [])) != 1:
+            continue
+        left, top, right, bottom = labels[dimension][0]
+        # Score and label must share a column and be directly above one another.
+        matches = [value for value, x1, y1, x2, y2 in scores
+                   if left < (x1 + x2) / 2 < right and x1 < (left + right) / 2 < x2
+                   and 0 <= top - y2 <= bottom - top and y2 - y1 <= 2 * (bottom - top)]
+        if len(matches) == 1:
+            ratings.append({'label': dimension, 'score_text': matches[0]})
+    return ratings
+
+
+HOTEL_TAG = 'htl_x_htlcmtlist_tab_tag_exposure'
+HOTEL_TOPIC = re.compile(r'([^\r\n]{0,39}?[^\d\s.,])\s*(' + COUNT.pattern + r')')
+
+
+def hotel_topic(text):
+    match = HOTEL_TOPIC.fullmatch(text) if isinstance(text, str) and len(text) <= 80 and text.isprintable() else None
+    if match and match[1] not in FILTERS | {'最新'}:
+        return {'text': text, 'label': match[1], 'display_count': match[2]}
+
+
+def hotel_topics(nodes):
+    topics = {}
+    for group in nodes:
+        if group.get('resource-id') != HOTEL_TAG or group.get('visible-to-user') == 'false':
+            continue
+        labels = [child.get('text', '').strip() for child in group
+                  if child.get('package') == APP and child.get('visible-to-user') != 'false'
+                  and child.get('class') == 'android.widget.TextView' and child.get('text', '').strip()]
+        if len(labels) == 1 and (topic := hotel_topic(labels[0])):
+            topics[labels[0]] = topic
+    return list(topics.values())
+
+
 def read_review_context(root, kind):
     parents = {child: parent for parent in root.iter() for child in parent}
     nodes = [node for node in root.iter('node') if node.get('package') == APP]
@@ -126,7 +185,7 @@ def read_review_context(root, kind):
         if active(group) or active(children[0]):
             if label not in selected:
                 selected.append(label)
-    latest_id = {'hotel': 'htl_x_htlcmtlist_tab_tag_exposure',
+    latest_id = {'hotel': HOTEL_TAG,
                  'restaurant': 'o_gs_comments_newlist_filter2'}.get(kind)
     latest = [node for node in nodes if latest_id
               and node.get('resource-id') == latest_id
@@ -134,8 +193,16 @@ def read_review_context(root, kind):
     explicit_latest = len(latest) == 1 and (active(latest[0]) or any(
         child.get('package') == APP and child.get('text', '').strip() == '最新' and active(child)
         for child in latest[0]))
-    return {'visible_filters': list(filters.values()), 'selected_filter': selected[0] if len(selected) == 1 else None,
-            'latest_control_visible': bool(latest), 'sort_order': '最新' if explicit_latest else None}
+    result = {'visible_filters': list(filters.values()), 'selected_filter': selected[0] if len(selected) == 1 else None,
+              'latest_control_visible': bool(latest), 'sort_order': '最新' if explicit_latest else None}
+    if kind == 'hotel':
+        if topics := hotel_topics(nodes):
+            result['hotel_topics'] = topics
+        titles = [node for node in nodes if node.get('text', '').strip() == '点评总结'
+                  and node.get('visible-to-user') != 'false']
+        if len(titles) == 1 and (ratings := rating_dimensions(titles[0], parents)):
+            result['hotel_ratings'] = {row['label']: row['score_text'] for row in ratings}
+    return result
 
 
 def exact_count(count):
