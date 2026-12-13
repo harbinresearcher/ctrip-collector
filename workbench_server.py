@@ -69,6 +69,15 @@ def cursor_before(raw):
         return int(raw)
     except ValueError as exc:
         raise ValueError('无效的评论分页游标') from exc
+
+
+def content_length(header):
+    # Content-Length 不是数字时返回 -1：交给调用方按「长度非法」给出可读提示，
+    # 而不是把 int() 的原文回给页面。
+    try:
+        return int(header or '0')
+    except ValueError:
+        return -1
 SIGHT_GALLERY_REPORT = re.compile(r'sight-photo-gallery-([a-f0-9]{32})\.json')
 
 
@@ -685,7 +694,9 @@ def create_server(output, adb_path=None, port=8765, *, adb_serial=None):
                 self.reply(403, {'error': '拒绝外部来源控制采集'})
                 return
             try:
-                length = int(self.headers.get('Content-Length', '0'))
+                # 1.0 Content-Length 不是数字时不能把 int() 原文回给页面；
+                #     非法长度交给下面的区间校验给出可读提示。
+                length = content_length(self.headers.get('Content-Length'))
                 if self.path == '/api/screenshot-ocr':
                     if not 0 < length <= MAX_IMAGE_BYTES or self.headers.get_content_type() not in {'image/png', 'image/jpeg'}:
                         raise ValueError('请选择不超过 8 MB 的 PNG 或 JPEG 图片')
