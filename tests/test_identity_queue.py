@@ -42,6 +42,10 @@ class IdentityQueueTests(unittest.TestCase):
         report = build_identity_queue('.', audit, max_objects=1)
         self.assertEqual(len(report['queue']), 1)
         self.assertEqual(report['max_objects'], 1)
+        # 3.1 上限只截队列，不能把「一共要重扫几个」也截小：
+        #     sight-1 与 sight-2 都需要重扫，返回 1 条但总数必须是 2。
+        self.assertEqual(report['summary']['needs_reverify'], 2)
+        self.assertEqual(report['summary']['returned'], 1)
         logger.info('队列过滤与上限测试完成')
 
 
