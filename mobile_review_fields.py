@@ -15,7 +15,7 @@ SHOPPING_RATING_FIELDS = {'商品': 'shopping_product_score', '环境': 'shoppin
 SHOPPING_CARD_FIELDS = (*SHOPPING_RATING_FIELDS.values(), 'shopping_reaction_count_display', 'full_text_entry_observed')
 RESTAURANT_CARD_FIELDS = ('review_spend_per_person_display',)
 RESTAURANT_SPEND = re.compile(r'[¥￥][0-9]{1,7}(?:\.[0-9]{1,2})?元/人')
-RESTAURANT_HELPFUL_ICONS = {'..', '\U000f12c6'}
+REVIEW_HELPFUL_ICONS = {'..', '\U000f12c6'}
 SHOPPING_SCORE_VALUE = r'(?:[0-4](?:\.[0-9])?|5(?:\.0)?)'
 SHOPPING_SCORE = re.compile(rf'({SHOPPING_SCORE_VALUE})分')
 SHOPPING_DIMENSION = re.compile(rf'(商品|环境|服务)\s*({SHOPPING_SCORE_VALUE})')
@@ -34,7 +34,7 @@ SIGHT_FOOTER = re.compile(
 
 
 def sight_footer_counts(tail):
-    match = SIGHT_FOOTER.fullmatch(tail)
+    match = SIGHT_FOOTER.fullmatch(tail.removeprefix('全文, '))
     return {key: int(value) for key, value in match.groupdict().items() if value is not None} if match else {}
 
 
@@ -81,7 +81,7 @@ def extract_restaurant_fields(texts, body_index, rating):
             fields['review_spend_per_person_display'] = amounts[0]
     footer = [label.strip() for label in texts[body_index + 1:]]
     counts = [count for icon, label, reply, comment in zip(footer, footer[1:], footer[2:], footer[3:])
-              if icon in RESTAURANT_HELPFUL_ICONS and reply == '\ue951'
+              if icon in REVIEW_HELPFUL_ICONS and reply == '\ue951'
               and re.fullmatch(r'评论[0-9]{0,10}', comment) and (count := HELPFUL_COUNT.fullmatch(label))]
     if len(counts) == 1:
         fields['helpful_count_display'] = int(counts[0][1])
@@ -113,7 +113,7 @@ def extract_card_fields(kind, texts, content, rating):
                 if trip in TRAVEL_TYPES:
                     fields['travel_type'] = trip
         if kind == 'sight':
-            trips = set(metadata) & TRAVEL_TYPES
+            trips = set(metadata) & (TRAVEL_TYPES | {'其他出游'})
             if len(trips) == 1:
                 fields['travel_type'] = next(iter(trips))
             durations = {match[1].strip() for text in metadata
@@ -123,7 +123,18 @@ def extract_card_fields(kind, texts, content, rating):
             if '消费后评价' in metadata:
                 fields['verified_purchase_visible'] = True
     if kind == 'sight':
-        fields.update(sight_footer_counts(', '.join(texts[body_index + 1:])))
+        footer = texts[body_index + 1:]
+        fields.update(sight_footer_counts(', '.join(footer)))
+        # 游玩项目是独立节点，只接受位于图片数和操作栏之间的标签。
+        if footer[:1] == ['全文']:
+            footer = footer[1:]
+        if (len(footer) == 6 and re.fullmatch(r'[0-9]{1,9}图', footer[0])
+                and footer[2] in REVIEW_HELPFUL_ICONS):
+            activities = re.fullmatch(r'游玩项目[:：]([^\r\n]{1,256})', footer[1])
+            counts = sight_footer_counts(', '.join([footer[0], '\U000f12c6', *footer[3:]]))
+            if activities and activities[1].strip() and counts:
+                fields['visit_activities_display'] = activities[1].strip()
+                fields.update(counts)
     if kind == 'hotel':
         replies = {match[1].strip() for text in texts[body_index + 1:]
                    if (match := re.fullmatch(r'(?:酒店|商家)回复\s*[:：]\s*(.+)', text.strip(), re.S))}
@@ -150,7 +161,7 @@ def resolve_card_fields(db, kind, key, content, raw_texts, rating, observed, *, 
     if observed and key:
         # Newer nonempty observations win; a reply scrolling out of view does not erase it.
         available = {}
-        expected = {'travel_type', 'visit_duration', 'verified_purchase_visible', *SIGHT_COUNT_FIELDS}
+        expected = {'travel_type', 'visit_duration', 'verified_purchase_visible', 'visit_activities_display', *SIGHT_COUNT_FIELDS}
         if kind == 'hotel':
             expected = {'room_type', 'travel_type', 'hotel_reply', 'helpful_count_display'}
         elif kind == 'shopping':

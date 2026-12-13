@@ -85,6 +85,9 @@ class AppReviewReplayTests(unittest.TestCase):
             save_legacy(folder, 'sight', place, source, row)
             result, rows = replay(folder, ('sight',))
             self.assertEqual(result['matched_reviews'], 1)
+            self.assertEqual(rows[0]['travel_type'], '其他出游')
+            self.assertEqual(rows[0]['helpful_count_display'], '1')
+            self.assertEqual(rows[0]['photo_count_display'], '')
             self.assertEqual(rows[0]['full_text_entry_observed'], 'True')
             self.assertEqual(json.loads(rows[0]['field_evidence_sources'])['full_text_entry_observed'], source)
 

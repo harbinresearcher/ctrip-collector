@@ -15,6 +15,35 @@ NAME = '长白山西景区'
 
 
 class SightReviewFooterTests(unittest.TestCase):
+    def test_folded_sight_counts_and_trip_type(self):
+        xml = (FIXTURES / 'sight-review-live-yungang.xml').read_text('utf8')
+        fields = parse_reviews(xml, 'sight')[0]['card_fields']
+        self.assertEqual(fields['helpful_count_display'], 1)
+        # 9图属于下一张正文不同的卡，当前卡片没有显示总图数。
+        self.assertNotIn('photo_count_display', fields)
+        self.assertEqual(fields['travel_type'], '其他出游')
+        self.assertNotIn('thread_comment_count_display', fields)
+
+    def test_sight_activities_stay_on_their_card_in_csv_and_preview(self):
+        xml = (FIXTURES / 'sight-review-two-full-text-controls.xml').read_text('utf8')
+        rows = parse_reviews(xml, 'sight')
+        label = '锦江大峡谷、西坡天池'
+        self.assertEqual(rows[0]['card_fields']['visit_activities_display'], label)
+        self.assertNotIn('visit_activities_display', rows[1]['card_fields'])
+        with TemporaryDirectory() as folder:
+            store = MobileScopedStore(folder, 'sight', '42')
+            try:
+                store.save(NAME, rows, 'first.xml')
+                with store.export().open(encoding='utf-8-sig', newline='') as stream:
+                    exported = list(csv.DictReader(stream))
+                self.assertEqual(exported[0]['visit_activities_display'], label)
+                self.assertEqual(exported[0]['photo_count_display'], '8')
+                self.assertEqual(exported[1]['visit_activities_display'], '')
+            finally:
+                store.close()
+            items = read_scoped_mobile_preview(folder)['items']
+            self.assertIn(label, [item['card_fields'].get('visit_activities_display') for item in items])
+
     def test_match_accessibility_footer_to_its_own_clipped_card(self):
         first = parse_reviews((FIXTURES / 'ctrip-comments.xml').read_text('utf-8'), 'sight')[0]
         self.assertNotIn('4图', first['raw_texts'])
@@ -25,6 +54,12 @@ class SightReviewFooterTests(unittest.TestCase):
         self.assertNotIn('helpful_count_display', reviews[0]['card_fields'])
         self.assertEqual(reviews[1]['card_fields']['helpful_count_display'], 2)
         self.assertNotIn('thread_comment_count_display', reviews[1]['card_fields'])
+
+    def test_sight_activities_require_footer_controls(self):
+        xml = (FIXTURES / 'sight-review-two-full-text-controls.xml').read_text('utf8')
+        for malformed in (xml.replace('8图', '8人'), xml.replace('游玩项目：', '正文中提到游玩项目：')):
+            card = parse_reviews(malformed, 'sight')[0]
+            self.assertNotIn('visit_activities_display', card['card_fields'])
 
     def test_reject_footer_with_different_body_or_appending_unanchored_numbers(self):
         xml = (FIXTURES / 'ctrip-comments.xml').read_text('utf-8')

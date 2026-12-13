@@ -255,7 +255,7 @@ def write_review_csv(db, kind, scope, output, observed_keys):
     sight_counts_available = kind in SCOPED_COUNT_FIELDS and db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews_scoped_sight_counts'").fetchone()
     kind_columns = {'shopping': SHOPPING_CARD_FIELDS, 'restaurant': RESTAURANT_CARD_FIELDS,
-                    'hotel': ('latest_has_expand',)}
+                    'hotel': ('latest_has_expand',), 'sight': ('visit_activities_display',)}
     card_columns = (*CARD_FIELDS, *kind_columns.get(kind, ()))
     writer = csv.writer(output)
     writer.writerow([*columns, *card_columns, 'expanded_content', *extra_cols])

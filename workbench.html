@@ -2682,6 +2682,7 @@ function renderReviewReplay(box,result){
   panel.append(status);
   const counts=result.replayed_field_counts,fields=document.createElement('p');fields.className='hint';
   const fieldLabels={
+    visit_activities_display:'游玩项目',travel_type:'出游类型',visit_duration:'游玩时长',
     photo_count_display:'有图数',helpful_count_display:'有用票数',thread_comment_count_display:'下方评论数',
     room_type:'房型',hotel_reply:'商家回复',media_tiles_visible:'可见媒体项',
     review_spend_per_person_display:'消费金额',shopping_product_score:'商品评分',
@@ -3033,7 +3034,7 @@ logger.info('开始绑定数据预览');
 let previewCursor=null,previewHistory=[],previewNext=null,previewGeneration=0;
 function makeCardFields(item){
   const fields=item.card_fields,box=document.createElement('div'),meta=document.createElement('p');
-  const labels=[['room_type','房型'],['travel_type','出游类型'],['visit_duration','游玩时长']];
+  const labels=[['room_type','房型'],['travel_type','出游类型'],['visit_duration','游玩时长'],['visit_activities_display','游玩项目']];
   const values=labels.filter(([key])=>fields[key]).map(([key,label])=>label+'：'+fields[key]);
   if(fields.verified_purchase_visible)values.push('消费后评价（页面标记）');
   if(fields.review_spend_per_person_display)values.push('点评显示消费 '+fields.review_spend_per_person_display);

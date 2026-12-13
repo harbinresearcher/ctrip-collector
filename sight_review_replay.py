@@ -21,7 +21,7 @@ APP_REPLAY_SOURCE = 'android_review_evidence_replay'
 EVIDENCE = re.compile(r'raw/(' + MOBILE_REVIEW_RUN_ID.pattern + r')/([0-9]{5,6}\.xml)')
 MAX_BYTES = 8 * 1024 * 1024
 MAX_REPORT_BYTES = 128 * 1024
-FIELDS = ('travel_type', 'visit_duration', 'verified_purchase_visible', *SIGHT_COUNT_FIELDS)
+FIELDS = ('travel_type', 'visit_duration', 'verified_purchase_visible', *SIGHT_COUNT_FIELDS, 'visit_activities_display')
 APP_FIELDS = {
     'hotel': ('room_type', 'travel_type', 'hotel_reply', 'helpful_count_display', 'media_tiles_visible'),
     'sight': (*FIELDS, 'media_tiles_visible', 'full_text_entry_observed'),
