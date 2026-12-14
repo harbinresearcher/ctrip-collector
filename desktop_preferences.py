@@ -1,8 +1,54 @@
 """Local desktop preferences and the workbench mark."""
-from PySide6.QtCore import Qt, QRectF, QPointF
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap, QIcon, QPen
-from PySide6.QtWidgets import QCheckBox, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit
+from PySide6.QtCore import Qt, QRectF, QPointF, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPixmap, QIcon, QPen
+from PySide6.QtWidgets import QCheckBox, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QWidget
 from desktop_effects import Number, Choice, MotionButton, tween, move_to, keyboard
+
+REPO_URL = 'https://github.com/harbinresearcher/ctrip-collector'
+
+# GitHub 官方 16x16 标记：圆底镂空八爪猫，转成绝对坐标的三次贝塞尔。
+GITHUB_MARK = (
+    ((8.0, 0.0), (3.58, 0.0), (0.0, 3.58), (0.0, 8.0)),
+    ((0.0, 8.0), (0.0, 11.54), (2.29, 14.53), (5.47, 15.59)),
+    ((5.47, 15.59), (5.87, 15.66), (6.02, 15.42), (6.02, 15.21)),
+    ((6.02, 15.21), (6.02, 15.02), (6.01, 14.39), (6.01, 13.72)),
+    ((6.01, 13.72), (4.0, 14.09), (3.48, 13.23), (3.32, 12.78)),
+    ((3.32, 12.78), (3.23, 12.55), (2.84, 11.84), (2.5, 11.65)),
+    ((2.5, 11.65), (2.22, 11.5), (1.82, 11.13), (2.49, 11.12)),
+    ((2.49, 11.12), (3.12, 11.11), (3.57, 11.7), (3.72, 11.94)),
+    ((3.72, 11.94), (4.44, 13.15), (5.59, 12.81), (6.05, 12.6)),
+    ((6.05, 12.6), (6.12, 12.08), (6.33, 11.73), (6.56, 11.53)),
+    ((6.56, 11.53), (4.78, 11.33), (2.92, 10.64), (2.92, 7.58)),
+    ((2.92, 7.58), (2.92, 6.71), (3.23, 5.99), (3.74, 5.43)),
+    ((3.74, 5.43), (3.66, 5.23), (3.38, 4.41), (3.82, 3.31)),
+    ((3.82, 3.31), (3.82, 3.31), (4.49, 3.1), (6.02, 4.13)),
+    ((6.02, 4.13), (6.66, 3.95), (7.34, 3.86), (8.02, 3.86)),
+    ((8.02, 3.86), (8.7, 3.86), (9.38, 3.95), (10.02, 4.13)),
+    ((10.02, 4.13), (11.55, 3.09), (12.22, 3.31), (12.22, 3.31)),
+    ((12.22, 3.31), (12.66, 4.41), (12.38, 5.23), (12.3, 5.43)),
+    ((12.3, 5.43), (12.81, 5.99), (13.12, 6.7), (13.12, 7.58)),
+    ((13.12, 7.58), (13.12, 10.65), (11.25, 11.33), (9.47, 11.53)),
+    ((9.47, 11.53), (9.76, 11.78), (10.01, 12.26), (10.01, 13.01)),
+    ((10.01, 13.01), (10.01, 14.08), (10.0, 14.94), (10.0, 15.21)),
+    ((10.0, 15.21), (10.0, 15.42), (10.15, 15.67), (10.55, 15.59)),
+    ((10.55, 15.59), (13.8124, 14.4939), (16.0, 11.4416), (16.0, 8.0)),
+    ((16.0, 8.0), (16.0, 3.58), (12.42, 0.0), (8.0, 0.0)),
+)
+
+
+def github_path():
+    path = QPainterPath()
+    path.setFillRule(Qt.OddEvenFill)
+    for index, (start, control1, control2, end) in enumerate(GITHUB_MARK):
+        if index == 0:
+            path.moveTo(*start)
+        path.cubicTo(*control1, *control2, *end)
+    path.closeSubpath()
+    return path
+
+
+MARK = 32
+PAD = 4
 
 
 def logo(paper=True):
@@ -90,6 +136,83 @@ def section(column, title):
     return layout
 
 
+class RepoLink(QWidget):
+    """页脚的仓库入口：只有一个图标，点它打开仓库。"""
+    LABEL = 'GitHub 仓库'
+
+    def __init__(self, host):
+        super().__init__()
+        self.host = host
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName(self.LABEL)
+        self.setAccessibleDescription('在浏览器打开 GitHub 仓库')
+        self.setFixedSize(MARK + 2 * PAD, MARK + 2 * PAD)
+        self.ink = 0.
+        self.flow = tween(self, 160, self.drip)
+        self.mark = github_path()
+
+    def drip(self, level):
+        self.ink = level
+        self.update()
+
+    def tone(self):
+        paper = self.window().property('paper')
+        dark = self.window().property('dark')
+        if paper:
+            return QColor('#afaea5' if dark else '#b0aea5'), QColor('#e9e7df' if dark else '#141413')
+        return QColor('#a8c2bf' if dark else '#6b8e8e'), QColor('#89c9c3' if dark else '#3d8380')
+
+    def blend(self, quiet, loud):
+        level = self.ink
+        return QColor.fromRgbF(*(a + (b - a) * level for a, b in zip(quiet.getRgbF()[:3], loud.getRgbF()[:3])))
+
+    def open(self):
+        QDesktopServices.openUrl(QUrl(REPO_URL))
+
+    def paintEvent(self, event):
+        quiet, loud = self.tone()
+        color = self.blend(quiet, loud)
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.Antialiasing)
+            if self.hasFocus() and keyboard():
+                p.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 110), 1))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 8, 8)
+            p.save()
+            p.translate(PAD, PAD)
+            p.scale(MARK / 16, MARK / 16)
+            p.fillPath(self.mark, color)
+            p.restore()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        move_to(self.flow, self.ink, 1)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        move_to(self.flow, self.ink, 0)
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.update()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.open()
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.open()
+            return
+        super().keyPressEvent(event)
+
+
 def row(layout, text, field):
     line = QHBoxLayout()
     title = QLabel(text)
@@ -175,6 +298,10 @@ class Preferences:
         reset = MotionButton('恢复采集默认值')
         reset.clicked.connect(self.reset)
         left.addWidget(reset, 0, Qt.AlignLeft)
+        # 仓库入口紧贴默认值按钮，落在首屏可见的留白里，不用滚动才看得到。
+        left.addSpacing(10)
+        self.repo = RepoLink(host)
+        left.addWidget(self.repo, 0, Qt.AlignLeft)
         left.addStretch()
         right.addStretch()
 
