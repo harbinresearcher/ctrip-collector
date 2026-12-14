@@ -9,10 +9,12 @@ from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QS
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLineEdit, QPushButton, QLabel, QPlainTextEdit,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
+    QListWidget, QListWidgetItem, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
     QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
 from desktop_paper import Specimen, paper_style
+from app_hotel_batch import load_batch, read_batch_source, selection_digest
+from app_hotel_list_navigation import hotel_list_target
 from app_page_fields import MAX_FIELD_SCREENS, list_raw_page_runs
 from desktop_effects import Activity, MotionButton, Pages, Check, Choice, Number, PrettyLabel, CopyButton, FocusRing, InkLine, Reveal, SlideGrip
 from desktop_theme import Lift, Series, theme, card, install_font, nav_icon, overview
@@ -21,8 +23,19 @@ from workbench_tasks import TaskManager
 from workbench_preview import read_scoped_mobile_preview, read_preview, write_pending_csv
 
 KINDS = {'hotel': '酒店', 'sight': '景点', 'restaurant': '餐饮', 'shopping': '购物'}
+CATALOG = {
+    'app_hotel_list': ('酒店列表', 'hotel_max_pages', '填写酒店列表中的地区，保留日期和人数条件。'),
+    'app_hotel': ('酒店详情与房型', 'hotel_max_pages', '填写酒店全名，停在酒店标题和首个房型可见的位置。'),
+    'app_restaurant_list': ('餐厅列表', 'restaurant_max_pages', '打开美食列表，填写页面显示的城市。'),
+    'app_restaurant_detail': ('餐厅详情', None, '打开餐厅详情，填写餐厅全名。'),
+    'app_shopping_list': ('购物列表', 'shopping_max_pages', '打开购物列表，填写页面显示的城市。'),
+    'app_shopping_detail': ('购物详情', None, '打开购物详情，填写购物地点全名。'),
+    'app_city': ('城市必看推荐', None, '打开城市必看推荐，填写地区名称。'),
+    'app_search_products': ('带价搜索建议', 'search_max_pages', '保持搜索建议展开，填写与搜索框一致的关键词。'),
+}
 MODES = {'app_reviews': 'App 点评', 'app_ai': '酒店 AI 总结', 'app_gallery': '酒店 AI 图集',
-         'app_review_replay': '离线重读点评', 'reviews': '网页点评', 'app_page_fields': 'App 页面文字和字段'}
+         'app_review_replay': '离线重读点评', 'reviews': '网页点评', 'app_page_fields': 'App 页面文字和字段',
+         'catalog': 'App 列表与详情', 'app_hotel_batch': '批量读取酒店详情'}
 STATUS = {'idle': '就绪', 'running': '采集中', 'stopping': '正在停止', 'error': '出错',
           'finished': '已结束', 'cancelled': '已停止', 'interrupted': '已中断'}
 FIELD_NAMES = {
@@ -345,6 +358,16 @@ class Desktop(QMainWindow):
         self.gallery.setRange(1, 500)
         self.gallery.setValue(10)
         self.gallery.setSuffix(' 页')
+        self.catalog = combo({key: info[0] for key, info in CATALOG.items()})
+        self.catalog_count = Number()
+        self.catalog_count.setRange(1, 20)
+        self.catalog_count.setSuffix(' 屏')
+        self.dishes = Check('继续读取推荐菜')
+        self.batch_file = button('选择酒店列表或已有批次', self.choose_batch_file)
+        self.hotels = QListWidget()
+        self.hotels.setFixedHeight(158)
+        self.hotels.itemChanged.connect(self.update_batch_count)
+        self.source_report = self.batch_id = None
         self.page_run = combo({'': '当前 Android 页面'})
         self.page_format = combo({'text': '可见文字', 'fields': '指定标签'})
         self.page_start = Number()
@@ -357,7 +380,9 @@ class Desktop(QMainWindow):
         self.labels.setTabChangesFocus(True)
         self.labels.setPlaceholderText('每行一个标签，例如营业时间')
         self.labels.setFixedHeight(86)
-        for title, widget in [('采集方式', self.mode), ('对象类型', self.kind), ('对象名称', self.name),
+        for title, widget in [('采集方式', self.mode), ('页面类型', self.catalog),
+                              ('报告', self.batch_file), ('酒店', self.hotels), ('最多读取', self.catalog_count),
+                              ('对象类型', self.kind), ('对象名称', self.name),
                               ('对象编号', self.code), ('详情链接', self.url), ('目标数量', self.limit),
                               ('图集上限', self.gallery), ('页面来源', self.page_run),
                               ('读取内容', self.page_format), ('标签', self.labels),
@@ -380,7 +405,7 @@ class Desktop(QMainWindow):
         form.setContentsMargins(4,4,4,4)
         form.setSpacing(8)
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-        for field in (self.reuse, self.reread, self.images, self.more_ai):
+        for field in (self.reuse, self.reread, self.images, self.more_ai, self.dishes):
             form.addRow(field)
         self.swipes = Number()
         self.swipes.setRange(0, 800000)
@@ -392,7 +417,7 @@ class Desktop(QMainWindow):
         form.addRow('ADB 路径', self.adb)
         form.addRow('设备编号', self.serial)
         self.mode.currentIndexChanged.connect(self.load_archives)
-        for field in (self.mode, self.kind, self.page_run, self.page_format):
+        for field in (self.mode, self.kind, self.page_run, self.page_format, self.catalog):
             field.currentIndexChanged.connect(self.options)
         for field in (self.advanced, self.ai, self.expand):
             field.toggled.connect(self.options)
@@ -586,8 +611,14 @@ class Desktop(QMainWindow):
         self.crumb.setVisible(self.width() >= 660)
         width = self.width() - (0 if drawer else self.sidebar.width())
         narrow = width < 844
-        for layout in self.row_layouts:
-            layout.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
+        direction = QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight
+        if self.row_layouts[0].direction() != direction:
+            # Hidden stacked pages otherwise keep their previous minimum width.
+            for layout in self.row_layouts:
+                layout.setDirection(direction)
+                layout.parentWidget().layout().invalidate()
+            self.tabs.layout().invalidate()
+            self.tabs.updateGeometry()
         self.tabs.setMinimumHeight(([1140, 970, 620, 500, 500, 410] if narrow else
                                     [616, 592, 500, 500, 500, 410])[self.tabs.currentIndex()])
         self.controls.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
@@ -645,6 +676,59 @@ class Desktop(QMainWindow):
         self.bars.update()
         self.ring.update()
 
+    def update_batch_count(self):
+        count = sum(self.hotels.item(i).checkState() == Qt.Checked for i in range(self.hotels.count()))
+        self.batch_file.setText(f'已选 {count} / {self.hotels.count()} 家 · 更换报告')
+
+    def reset_batch(self):
+        self.source_report = self.batch_id = None
+        self.hotels.clear()
+        self.batch_file.setText('选择酒店列表或已有批次')
+        self.batch_file.setToolTip('')
+
+    def choose_batch_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, '选择当前输出目录中的报告', str(self.output),
+                                               '酒店报告 (app-hotel-list-*.json hotel-detail-batch-*.json)')
+        if path:
+            try:
+                self.set_batch_file(Path(path))
+            except (OSError, ValueError) as error:
+                self.reset_batch()
+                self.options()
+                QMessageBox.warning(self, '无法读取酒店报告', str(error))
+
+    def set_batch_file(self, path):
+        if path.parent.resolve() != self.output or path.suffix != '.json':
+            raise ValueError('请选择当前输出目录中的酒店列表或详情批次')
+        self.reset_batch()
+        if path.name.startswith('hotel-detail-batch-'):
+            batch_id = path.stem.removeprefix('hotel-detail-batch-')
+            batch = load_batch(self.output, batch_id)
+            self.batch_id = batch_id
+            self.batch_file.setText(f"继续原批次 · {len(batch['items'])} 家")
+            for row in batch['items']:
+                self.hotels.addItem(row['name'])
+        else:
+            report = read_batch_source(self.output, path.name)
+            if not isinstance(report.get('hotels'), list) or not report['hotels']:
+                raise ValueError('该列表没有酒店卡片')
+            for i in range(len(report['hotels'])):
+                try:
+                    target = hotel_list_target(report, path.name, i)
+                except ValueError:
+                    continue
+                item = QListWidgetItem(target['name'])
+                item.setData(Qt.UserRole, target)
+                item.setCheckState(Qt.Unchecked)
+                item.setToolTip(target['name'] + ' · ' + ' / '.join(target['location_labels'].values()))
+                self.hotels.addItem(item)
+            if not self.hotels.count():
+                raise ValueError('没有位置和查询条件可核对的酒店，请重新采集列表')
+            self.source_report = path.name
+            self.update_batch_count()
+        self.batch_file.setToolTip(path.name)
+        self.options()
+
     def load_archives(self):
         if self.mode.currentData() != 'app_page_fields':
             return
@@ -668,12 +752,17 @@ class Desktop(QMainWindow):
         reviews = mode == 'app_reviews'
         hotel = reviews and self.kind.currentData() == 'hotel'
         advanced = self.advanced.isChecked()
+        catalog = mode == 'catalog'
+        batch = mode == 'app_hotel_batch'
+        entry = self.catalog.currentData()
         page = mode == 'app_page_fields'
         archived = page and bool(self.page_run.currentData())
         text = self.page_format.currentData() == 'text'
-        device = mode in ('app_reviews', 'app_ai', 'app_gallery') or (page and not archived)
+        device = catalog or batch or mode in ('app_reviews', 'app_ai', 'app_gallery') or (page and not archived)
         for widget, visible in (
-            (self.kind, reviews), (self.name, device or page), (self.code, device and not page), (self.url, mode == 'reviews'),
+            (self.catalog, catalog), (self.batch_file, batch), (self.hotels, batch and bool(self.hotels.count())),
+            (self.catalog_count, (catalog and bool(CATALOG[entry][1])) or (batch and not self.batch_id)),
+            (self.kind, reviews), (self.name, (device or page) and not batch), (self.code, device and not (page or catalog or batch)), (self.url, mode == 'reviews'),
             (self.limit, reviews or mode == 'reviews'), (self.gallery, mode == 'app_gallery'),
             (self.page_run, page), (self.page_format, page), (self.labels, page and not text),
             (self.page_start, archived and text), (self.page_count, page and (text or not archived)),
@@ -681,6 +770,7 @@ class Desktop(QMainWindow):
         ):
             self.form.setRowVisible(widget, visible)
         for widget, visible in (
+            (self.dishes, catalog and entry == 'app_restaurant_detail'),
             (self.reuse, reviews and self.expand.isChecked()),
             (self.reread, (reviews or mode == 'reviews')),
             (self.images, reviews), (self.swipes, reviews),
@@ -690,7 +780,10 @@ class Desktop(QMainWindow):
             self.details.setRowVisible(widget, visible)
         self.extra.display(advanced and not archived and mode != 'app_review_replay')
         self.start.setText('开始重读    F9' if archived or mode == 'app_review_replay' else '开始采集    F9')
+        self.form.labelForField(self.catalog_count).setText('每家上限' if batch else '最多读取')
         self.tip.setText({
+            'catalog': CATALOG[entry][2],
+            'app_hotel_batch': '保持原酒店列表的地区、日期和人数不变。新批次勾选 1 至 20 家，续跑沿用原设置。',
             'app_page_fields': ('从选定存档按屏号读取可见文字。' if text else '核对所选存档的全部页面，每行填写一个标签。')
                                if archived else '打开携程公开页面，填写与页面一致的标题。默认只读当前屏。',
             'app_reviews': '请在携程 App 打开对应点评列表。展开长评默认跳过已有展开正文，仍需逐屏查找。',
@@ -703,6 +796,22 @@ class Desktop(QMainWindow):
     def request(self):
         mode = self.mode.currentData()
         advanced = self.advanced.isChecked()
+        if mode == 'catalog':
+            entry = self.catalog.currentData()
+            req = dict(mode=entry, name=self.name.text().strip())
+            if setting := CATALOG[entry][1]:
+                req[setting] = self.catalog_count.value()
+            if entry == 'app_restaurant_detail':
+                req['scan_recommended_dishes'] = advanced and self.dishes.isChecked()
+            return req
+        if mode == 'app_hotel_batch':
+            if self.batch_id:
+                return dict(mode=mode, batch_id=self.batch_id)
+            selected = [item.data(Qt.UserRole) for i in range(self.hotels.count())
+                    if (item := self.hotels.item(i)).checkState() == Qt.Checked]
+            return dict(mode=mode, source_report=self.source_report,
+                        rows=[target['row'] for target in selected], selection_digest=selection_digest(selected),
+                        hotel_max_pages=self.catalog_count.value())
         if mode == 'app_page_fields':
             text = self.page_format.currentData() == 'text'
             run = self.page_run.currentData()
@@ -735,6 +844,10 @@ class Desktop(QMainWindow):
         if self.active:
             return
         self.mode.setCurrentIndex(0)
+        self.reset_batch()
+        self.catalog.setCurrentIndex(0)
+        self.catalog_count.setValue(1)
+        self.dishes.setChecked(False)
         self.page_run.setCurrentIndex(0)
         self.page_format.setCurrentIndex(0)
         self.page_start.setValue(1)
@@ -781,7 +894,9 @@ class Desktop(QMainWindow):
         path = QFileDialog.getExistingDirectory(self, '选择采集数据目录', str(self.output))
         if path and not self.active:
             self.manager.close()
-            self.output = Path(path)
+            self.output = Path(path).resolve()
+            self.reset_batch()
+            self.options()
             self.path_label.setText(self.output.name or path)
             self.path_label.setToolTip(path)
             self.manager = TaskManager(self.output)
@@ -873,7 +988,7 @@ class Desktop(QMainWindow):
         self.load_page()
         try:
             runs = self.manager.recent()
-            rows = [(r['run_id'], MODES.get(r['mode'], r['mode']),
+            rows = [(r['run_id'], MODES.get(r['mode'], CATALOG.get(r['mode'], (r['mode'],))[0]),
                      STATUS.get(r['status'], r['status']), r['started_at']) for r in runs]
             populate(self.history, rows, (0,))
             populate(self.recent_table, rows[:5], (0,))

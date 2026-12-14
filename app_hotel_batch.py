@@ -249,6 +249,11 @@ def read_batch_source(output, filename):
         raise ValueError('找不到这份酒店搜索报告，请重新读取列表') from exc
 
 
+def selection_digest(targets):
+    encoded = json.dumps(targets, sort_keys=True, ensure_ascii=True).encode('ascii')
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def prepare_hotel_batch_job(request, output, adb_path, *, adb_serial=None):
     if not adb_path:
         raise ValueError('酒店详情批次需要配置 Android 模拟器')
@@ -260,7 +265,7 @@ def prepare_hotel_batch_job(request, output, adb_path, *, adb_serial=None):
         batch_id = request['batch_id']
         load_batch(output, batch_id)
     else:
-        if not request.keys() <= {'mode', 'source_report', 'rows', 'hotel_max_pages'}:
+        if not request.keys() <= {'mode', 'source_report', 'rows', 'hotel_max_pages', 'selection_digest'}:
             raise ValueError('酒店详情批次设置无效')
         batch_id = uuid.uuid4().hex
         rows, filename = request.get('rows'), request.get('source_report')
@@ -274,6 +279,8 @@ def prepare_hotel_batch_job(request, output, adb_path, *, adb_serial=None):
             raise ValueError('批次内每家酒店只可选择一次')
         report = read_batch_source(output, filename)
         targets = [hotel_list_target(report, filename, row) for row in rows]
+        if 'selection_digest' in request and request['selection_digest'] != selection_digest(targets):
+            raise ValueError('所选酒店或查询条件已变化，请重新选择列表')
         initial = {'source_method': SOURCE, 'batch_id': batch_id, 'source_report': filename, 'max_pages': pages,
                    'query': targets[0]['query'], 'complete': False, 'reason': 'pending',
                    'items': [{key: target[key] for key in ('row', 'name', 'location_labels')} | {'status': 'pending'}

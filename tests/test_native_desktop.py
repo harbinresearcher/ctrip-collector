@@ -27,6 +27,92 @@ class NativeDesktopTests(unittest.TestCase):
         replacement.start()
         self.addCleanup(replacement.stop)
 
+    def test_native_catalog_and_hotel_batch(self):
+        from threading import Event
+        from workbench_jobs import make_job
+        fixtures = Path(__file__).parent / 'fixtures'
+        listing = (fixtures / 'hotel-search.xml').read_text('utf8')
+        detail = (fixtures / 'hotel-detail.xml').read_text('utf8')
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp, 'adb')
+            try:
+                window.show()
+                window.navigate(1)
+                window.mode.setCurrentIndex(window.mode.findData('catalog'))
+                window.catalog.setCurrentIndex(window.catalog.findData('app_hotel_list'))
+                window.name.setText('抚松(白山)')
+                with patch('workbench_jobs.Adb') as factory:
+                    factory.return_value.__enter__.return_value.snapshot.return_value = listing
+                    result = make_job(window.request(), tmp, 'adb')(Event(), lambda _: None)
+                window.mode.setCurrentIndex(window.mode.findData('app_hotel_batch'))
+                window.set_batch_file(Path(result['report_file']))
+                window.resize(1320, 900)
+                self.app.processEvents()
+                window.resize(720, 900)
+                self.app.processEvents()
+                self.assertEqual(window.viewport.horizontalScrollBar().maximum(), 0)
+                self.assertEqual(window.request()['rows'], [])
+                window.hotels.item(0).setCheckState(Qt.Checked)
+                req = window.request()
+                self.assertEqual(req['rows'], [0])
+                with patch('app_hotel_batch.Adb') as factory:
+                    factory.return_value.__enter__.return_value.snapshot.side_effect = [listing, detail, detail]
+                    stop = Event()
+                    with patch.object(stop, 'wait', return_value=False):
+                        batch = make_job(req, tmp, 'adb')(stop, lambda _: None)
+                self.assertEqual(batch['recorded_count'], 1)
+                import json
+                report = Path(result['report_file'])
+                data = json.loads(report.read_text('utf8'))
+                data['hotels'].reverse()
+                report.write_text(json.dumps(data), encoding='utf8')
+                with self.assertRaisesRegex(ValueError, '已变化'):
+                    make_job(req, tmp, 'adb')
+                with self.assertRaises(ValueError):
+                    window.set_batch_file(report.parent.parent / report.name)
+                window.set_batch_file(Path(tmp) / f"hotel-detail-batch-{batch['batch_id']}.json")
+                self.assertEqual(window.request(), dict(mode='app_hotel_batch', batch_id=batch['batch_id']))
+                window.new_task()
+                self.assertEqual(window.hotels.count(), 0)
+                window.mode.setCurrentIndex(window.mode.findData('catalog'))
+                window.catalog.setCurrentIndex(window.catalog.findData('app_restaurant_list'))
+                window.name.setText('上海')
+                with patch('workbench_jobs.Adb') as factory:
+                    factory.return_value.__enter__.return_value.snapshot.return_value = (
+                        fixtures / 'restaurant-list.xml').read_text('utf8')
+                    result = make_job(window.request(), tmp, 'adb')(Event(), lambda _: None)
+                self.assertEqual(result['query']['city'], '上海')
+            finally:
+                window.close()
+                window.deleteLater()
+
+    def test_catalog_detail_and_discovery_routes(self):
+        from threading import Event
+        from workbench_jobs import make_job
+        samples = [
+            ('app_city', '抚松', 'app-city-recommendations', 'city_mustsee'),
+            ('app_search_products', '云冈石窟', 'app-search-products-yungang', 'search_product'),
+            ('app_hotel', '长白山万达锦华度假酒店', 'hotel-detail', 'hotel_detail'),
+            ('app_restaurant_detail', 'Mercato by Jean-Georges意大利餐厅', 'app-restaurant-detail', 'restaurant_detail'),
+            ('app_shopping_list', '上海', 'app-shopping-list', 'shopping_list'),
+            ('app_shopping_detail', '比斯特上海购物村', 'app-shopping-detail', 'shopping_detail'),
+        ]
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp, 'adb')
+            try:
+                window.mode.setCurrentIndex(window.mode.findData('catalog'))
+                for mode, name, fixture, method in samples:
+                    with self.subTest(mode=mode), patch('workbench_jobs.Adb') as factory:
+                        window.catalog.setCurrentIndex(window.catalog.findData(mode))
+                        window.name.setText(name)
+                        factory.return_value.__enter__.return_value.snapshot.return_value = (
+                            Path(__file__).parent / 'fixtures' / (fixture + '.xml')).read_text('utf8')
+                        result = make_job(window.request(), tmp, 'adb')(Event(), lambda _: None)
+                        self.assertEqual(result['source_method'], 'android_' + method + '_snapshot')
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_native_page_archive_and_live_defaults(self):
         with TemporaryDirectory() as tmp:
             run = '20261122T214455-012abc'

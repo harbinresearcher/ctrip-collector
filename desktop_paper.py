@@ -64,6 +64,9 @@ def paper_style(dark):
     QHeaderView::section {background:@ivory-medium;color:@slate-medium;padding:8px;border:none}
     QTableWidget {alternate-background-color:@ivory-medium;selection-background-color:@oat-warm;selection-color:@slate-dark}
     QTableWidget::item {padding:0 8px}
+    QListWidget {background:@ivory-medium;border:none;border-radius:10px;padding:4px}
+    QListWidget::item {padding:7px 5px;border-radius:6px}
+    QListWidget::item:selected {background:@oat-warm;color:@slate-dark}
     QSplitter::handle {background:@stone}
     QScrollBar:vertical {width:10px;background:transparent}
     QScrollBar::handle:vertical {background:@stone;min-height:24px;border-radius:5px}
