@@ -301,6 +301,15 @@ def collect_url(url, output, limit, stop=None, emit=None):
     return result
 
 
+def guard_environment_cli(parser, args):
+    """--check-env 是独立只读命令：和其它运行模式混用就直接报错，避免被静默忽略。"""
+    conflicts = ('url', 'url_file', 'city_list', 'region_seeds', 'resume_regions', 'hotel_public',
+                 'collect', 'capture_ai', 'import_capture', 'download_media', 'coverage', 'audit',
+                 'collect_gaps', 'drive', 'workbench', 'desktop', 'gui_smoke', 'check')
+    if any(getattr(args, name, None) for name in conflicts) or getattr(args, 'shopping_district', None) is not None:
+        parser.error('--check-env 不能与采集任务、桌面或工作台同时使用')
+
+
 def main():
     # /* ================================================================
     # 步骤3：选择运行入口
@@ -379,6 +388,20 @@ def main():
     # 3.0.0 --max-objects 的默认值也跟模式走：--phone-queue 默认 10，其他模式保持 50。
     if args.max_objects is None:
         args.max_objects = 10 if args.phone_queue else 50
+    # 3.0.1.2 首次使用自检必须在 --workbench / --desktop 之前处理，
+    #     否则合并参数会被服务端或桌面入口吃掉，检查根本不跑。
+    if args.check_env or args.install_env:
+        guard_environment_cli(parser, args)
+        report = check_environment(args.output, adapter=args.adb)
+        installed = []
+        if args.install_env and report['missing']:
+            installed = install_missing(report, args.output,
+                                        frozen=bool(getattr(sys, 'frozen', False)))
+            report = check_environment(args.output, adapter=args.adb)
+        report['installed'] = installed
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        # 3.0.1.3 缺必需项时用退出码反映，脚本才能判断要不要继续。
+        raise SystemExit(0 if report['ready'] else 1)
     if args.workbench:
         if any((args.check, args.gui_smoke, args.coverage, args.audit, args.phone_queue, args.collect_gaps,
                 args.drive, args.hotel_public, args.collect,
@@ -465,23 +488,6 @@ def main():
             if not result.get('ok'):
                 raise SystemExit(1)
         return
-    # 3.0.1.2 首次使用自检：默认只读探测；加 --install-env 才补齐能自动装的项。
-    if args.check_env or args.install_env:
-        if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions,
-                args.hotel_public, args.shopping_district is not None, args.collect, args.capture_ai,
-                args.import_capture, args.download_media, args.coverage, args.audit, args.collect_gaps,
-                args.drive, args.workbench)):
-            parser.error('--check-env 不能与采集任务或其它统计命令同时使用')
-        report = check_environment(args.output, adapter=args.adb)
-        installed = []
-        if args.install_env and report['missing']:
-            installed = install_missing(report, args.output,
-                                        frozen=bool(getattr(sys, 'frozen', False)))
-            report = check_environment(args.output, adapter=args.adb)
-        report['installed'] = installed
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-        # 3.0.1.3 缺必需项时用退出码反映，脚本才能判断要不要继续。
-        raise SystemExit(0 if report['ready'] else 1)
     # 3.0.2 覆盖对账只读取落盘证据；与采集任务、覆盖统计互斥，避免参数混用。
     if args.audit:
         if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions, args.hotel_public,
