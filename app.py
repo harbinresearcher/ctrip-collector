@@ -492,16 +492,17 @@ def main():
     if args.audit:
         if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions, args.hotel_public,
                 args.shopping_district is not None, args.collect, args.capture_ai, args.import_capture,
-                args.download_media, args.coverage, args.collect_gaps, args.drive)):
-            parser.error('--audit 不能与采集任务或覆盖统计同时使用')
+                args.download_media, args.coverage, args.collect_gaps, args.drive, args.check,
+                args.phone_queue)):
+            parser.error('--audit 不能与采集任务、覆盖统计或设备自检同时使用')
         print(json.dumps(write_coverage_audit(args.output), ensure_ascii=False, indent=2))
         return
     # 3.0.3 缺口续采先读对账再采；与对账、统计和其他采集入口互斥，避免参数混用。
     if args.collect_gaps:
         if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions, args.hotel_public,
                 args.shopping_district is not None, args.collect, args.capture_ai, args.import_capture,
-                args.download_media, args.coverage, args.audit, args.drive)):
-            parser.error('--collect-gaps 不能与采集任务、覆盖统计或对账同时使用')
+                args.download_media, args.coverage, args.audit, args.drive, args.check)):
+            parser.error('--collect-gaps 不能与采集任务、覆盖统计、对账或设备自检同时使用')
         if args.limit < 1 or args.gap_limit < 1:
             parser.error('limit 和 gap-limit 必须大于零')
         result = collect_gaps(args.output, args.limit, args.gap_limit, collector=collect_url)
@@ -514,8 +515,8 @@ def main():
     if args.drive:
         if any((args.url, args.url_file, args.hotel_public, args.collect, args.capture_ai, args.import_capture,
                 args.download_media, args.coverage, args.audit, args.collect_gaps, args.resume_regions,
-                args.collect_discovered, args.shopping_district is not None)):
-            parser.error('--drive 不能与对象采集、统计、对账、导入或其他续采入口同时使用')
+                args.collect_discovered, args.shopping_district is not None, args.check)):
+            parser.error('--drive 不能与对象采集、统计、对账、设备自检、导入或其他续采入口同时使用')
         if args.rounds < 1 or args.discovery_pages < 1 or args.max_objects < 1 or args.limit < 1 or args.gap_limit < 1:
             parser.error('rounds、discovery-pages、max-objects、limit 和 gap-limit 必须大于零')
         if args.daily_quota < 0 or args.breaker_failures < 0 or args.min_per_minute < 0:
@@ -547,8 +548,11 @@ def main():
             raise BlockedError((drive_report.get('blocked') or {}).get('status'))
         return
     if args.coverage:
-        if args.url or args.url_file or args.city_list or args.region_seeds or args.resume_regions or args.hotel_public or args.shopping_district is not None or args.collect or args.capture_ai or args.import_capture or args.download_media:
-            parser.error('--coverage 不能与采集任务同时使用')
+        if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions,
+                args.hotel_public, args.shopping_district is not None, args.collect, args.capture_ai,
+                args.import_capture, args.download_media, args.check, args.audit, args.phone_queue,
+                args.collect_gaps, args.drive, args.backup, args.verify_backup)):
+            parser.error('--coverage 不能与采集任务、对账、队列或设备自检同时使用')
         # 命令行与工作台口径一致：手机侧已采数据也要计入，
         # 否则只有 App 采集结果的目录会被判成「什么都没有」。
         print(json.dumps(write_coverage_report(args.output, include_android=True),
