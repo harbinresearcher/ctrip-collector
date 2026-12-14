@@ -1,8 +1,13 @@
 """Local desktop preferences and the workbench mark."""
+import sys
+
 from PySide6.QtCore import Qt, QRectF, QPointF, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPixmap, QIcon, QPen
 from PySide6.QtWidgets import QCheckBox, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QWidget
 from desktop_effects import Number, Choice, MotionButton, tween, move_to, keyboard
+from PySide6.QtCore import QThread, Signal
+
+from environment_check import check_environment, install_missing
 
 REPO_URL = 'https://github.com/harbinresearcher/ctrip-collector'
 
@@ -136,6 +141,129 @@ def section(column, title):
     return layout
 
 
+class EnvProbe(QThread):
+    """在后台跑环境检查；补齐也在这里做，避免卡住界面。"""
+    done = Signal(object)
+
+    def __init__(self, folder, install=False, parent=None):
+        super().__init__(parent)
+        self.folder = folder
+        self.install = install
+
+    def run(self):
+        try:
+            report = check_environment(self.folder)
+            if self.install and report['missing']:
+                report['installed'] = install_missing(
+                    report, self.folder, frozen=bool(getattr(sys, 'frozen', False)))
+                report = {**check_environment(self.folder), 'installed': report['installed']}
+        except Exception as error:  # noqa: BLE001 - 线程里不能把异常抛给 Qt
+            report = {'error': str(error) or type(error).__name__}
+        self.done.emit(report)
+
+
+class EnvCard(QWidget):
+    """首次使用检查：先说结论，只把需要动手的项目列出来。"""
+
+    ORDER = ('python', 'packages', 'adb', 'browser', 'ocr', 'output', 'device')
+    MARK = {'missing': '×', 'warn': '!'}
+
+    def __init__(self, host, layout):
+        super().__init__()
+        self.host = host
+        self.column = QVBoxLayout(self)
+        self.column.setContentsMargins(0, 0, 0, 0)
+        self.column.setSpacing(6)
+        self.summary = QLabel('还没检查过本机环境。')
+        self.summary.setWordWrap(True)
+        self.column.addWidget(self.summary)
+        self.details = QVBoxLayout()
+        self.details.setContentsMargins(0, 2, 0, 0)
+        self.details.setSpacing(4)
+        self.column.addLayout(self.details)
+        self.column.addSpacing(2)
+        self.action = MotionButton('检查环境')
+        self.action.clicked.connect(self.start)
+        self.column.addWidget(self.action, 0, Qt.AlignLeft)
+        layout.addWidget(self)
+        self.rows = []
+        self.probe = None
+        self.report = None
+        self.install = False
+        if not host.settings.value('envChecked', False, type=bool):
+            self.start(install=False)
+
+    def clear_rows(self):
+        while self.details.count():
+            item = self.details.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self.rows = []
+
+    def add_row(self, text):
+        row = QLabel(text)
+        row.setObjectName('hint')
+        row.setWordWrap(True)
+        self.details.addWidget(row)
+        self.rows.append(row)
+
+    def primary(self, on):
+        # 只有需要动手时才用陶色主按钮，其余保持象牙底色按钮。
+        self.action.setObjectName('primary' if on else '')
+        self.action.style().unpolish(self.action)
+        self.action.style().polish(self.action)
+
+    def start(self, install=None):
+        if install is None:
+            install = self.install
+        if self.probe and self.probe.isRunning():
+            return
+        self.install = False
+        self.clear_rows()
+        self.action.setEnabled(False)
+        self.action.setText('正在修复…' if install else '正在检查…')
+        self.summary.setText('正在检查运行库、ADB、浏览器和输出目录…' if not install
+                             else '正在安装缺失的组件，请稍候…')
+        self.probe = EnvProbe(self.host.output, install=install, parent=self)
+        self.probe.done.connect(self.finish)
+        self.probe.start()
+
+    def finish(self, report):
+        self.action.setEnabled(True)
+        self.report = report
+        self.clear_rows()
+        if report.get('error'):
+            self.summary.setText('检查没能完成：' + report['error'])
+            self.action.setText('重新检查')
+            self.primary(False)
+            return
+        checks = {item['id']: item for item in report['checks']}
+        missing = [checks[key] for key in self.ORDER
+                   if key in checks and checks[key]['required'] and checks[key]['state'] == 'missing']
+        warnings = [checks[key] for key in self.ORDER
+                    if key in checks and checks[key]['state'] == 'warn']
+        fixed = [item for item in report.get('installed', []) if item['ok']]
+        for item in missing + warnings:
+            self.add_row(f'{self.MARK.get(item["state"], "·")} {item["title"]}：{item["detail"]}')
+        if not missing:
+            self.summary.setText('环境就绪，可以开始采集。' if not warnings
+                                 else '环境可用；下面几项不影响网页采集。')
+            self.action.setText('重新检查')
+            self.install = False
+            self.primary(False)
+        else:
+            head = '缺少 ' + '、'.join(item['title'] for item in missing) + '。'
+            if fixed:
+                head += ' 已补上 ' + '、'.join(item['title'] for item in fixed) + '。'
+            self.summary.setText(head)
+            fixable = bool(report['fixable'])
+            self.action.setText(f'修复 {len(missing)} 项' if fixable else '重新检查')
+            self.install = fixable
+            self.primary(fixable)
+        self.host.settings.setValue('envChecked', True)
+
+
 class RepoLink(QWidget):
     """页脚的仓库入口：只有一个图标，点它打开仓库。"""
     LABEL = 'GitHub 仓库'
@@ -239,6 +367,9 @@ class Preferences:
         for column in (left, right):
             column.setSpacing(14)
             self.columns.addLayout(column, 1)
+        # 首次使用检查放在右栏最上面：第一次打开就能看到，缺东西时按钮变「一键修复」。
+        environment = section(right, '环境')
+        self.env = EnvCard(host, environment)
         appearance = section(left, '外观与交互')
         for field in (host.paper, host.dark, host.motion):
             appearance.addWidget(field)
