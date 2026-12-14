@@ -27,6 +27,55 @@ class NativeDesktopTests(unittest.TestCase):
         replacement.start()
         self.addCleanup(replacement.stop)
 
+    def check_report_csv(self, window, result, folder):
+        target = Path(folder) / 'export.csv'
+        window.show_report(result)
+        window.navigate(4)
+        self.assertTrue(window.export_report.isVisible())
+        with patch('desktop.QFileDialog.getSaveFileName', return_value=(str(target), 'CSV')):
+            window.export_report.click()
+        with target.open(encoding='utf-8-sig', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertTrue(rows)
+        self.assertNotIn(str(folder), target.read_text('utf-8-sig'))
+        target.unlink()
+        window.show_report(None)
+        self.assertFalse(window.export_report.isVisible())
+        window.navigate(1)
+        return rows
+
+    def test_report_export_follows_history_and_clears(self):
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp)
+            try:
+                window.show()
+                for city in ('上海', '抚松'):
+                    result = {'source_method': 'android_city_mustsee_snapshot', 'city': city,
+                              'objects': [{'name': city + '景区'}]}
+                    window.manager.start(lambda stop, emit: result, mode='app_city', request={'name': city})
+                    window.manager.worker.join(5)
+                window.refresh()
+                window.open_run(1, 0)
+                self.assertEqual(window.current_result['city'], '上海')
+                target = Path(tmp) / 'history.csv'
+                with patch('desktop.QFileDialog.getSaveFileName', return_value=(str(target), 'CSV')):
+                    window.export_report.click()
+                self.assertIn('上海景区', target.read_text('utf-8-sig'))
+                self.assertNotIn('抚松', target.read_text('utf-8-sig'))
+                window.open_run(0, 0)
+                self.assertEqual(window.current_result['city'], '抚松')
+                before = target.read_bytes()
+                window.show_report({'source_method': 'android_city_mustsee_snapshot', 'objects': []})
+                with patch('desktop.QMessageBox.warning') as warning:
+                    window.export_report.click()
+                    warning.assert_called_once()
+                self.assertEqual(target.read_bytes(), before)
+                window.show_report({'source_method': 'unsupported'})
+                self.assertFalse(window.export_report.isVisible())
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_native_catalog_and_hotel_batch(self):
         from threading import Event
         from workbench_jobs import make_job
@@ -44,6 +93,7 @@ class NativeDesktopTests(unittest.TestCase):
                 with patch('workbench_jobs.Adb') as factory:
                     factory.return_value.__enter__.return_value.snapshot.return_value = listing
                     result = make_job(window.request(), tmp, 'adb')(Event(), lambda _: None)
+                self.check_report_csv(window, result, tmp)
                 window.mode.setCurrentIndex(window.mode.findData('app_hotel_batch'))
                 window.set_batch_file(Path(result['report_file']))
                 window.resize(1320, 900)
@@ -61,6 +111,10 @@ class NativeDesktopTests(unittest.TestCase):
                     with patch.object(stop, 'wait', return_value=False):
                         batch = make_job(req, tmp, 'adb')(stop, lambda _: None)
                 self.assertEqual(batch['recorded_count'], 1)
+                self.check_report_csv(window, batch, tmp)
+                from desktop_export import report_csv
+                with self.assertRaisesRegex(ValueError, '批次已变化'):
+                    report_csv(tmp, dict(batch, items=[]))
                 import json
                 report = Path(result['report_file'])
                 data = json.loads(report.read_text('utf8'))
@@ -82,6 +136,10 @@ class NativeDesktopTests(unittest.TestCase):
                         fixtures / 'restaurant-list.xml').read_text('utf8')
                     result = make_job(window.request(), tmp, 'adb')(Event(), lambda _: None)
                 self.assertEqual(result['query']['city'], '上海')
+                result['restaurants'][0]['name'] = '=1+1'
+                rows = self.check_report_csv(window, result, tmp)
+                self.assertEqual(rows[0]['name'], "'=1+1")
+                self.assertEqual(len(rows), len(result['restaurants']))
             finally:
                 window.close()
                 window.deleteLater()
@@ -100,6 +158,7 @@ class NativeDesktopTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             window = Desktop(tmp, 'adb')
             try:
+                window.show()
                 window.mode.setCurrentIndex(window.mode.findData('catalog'))
                 for mode, name, fixture, method in samples:
                     with self.subTest(mode=mode), patch('workbench_jobs.Adb') as factory:
@@ -109,6 +168,7 @@ class NativeDesktopTests(unittest.TestCase):
                             Path(__file__).parent / 'fixtures' / (fixture + '.xml')).read_text('utf8')
                         result = make_job(window.request(), tmp, 'adb')(Event(), lambda _: None)
                         self.assertEqual(result['source_method'], 'android_' + method + '_snapshot')
+                        self.check_report_csv(window, result, tmp)
             finally:
                 window.close()
                 window.deleteLater()

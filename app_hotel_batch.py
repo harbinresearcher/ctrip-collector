@@ -158,11 +158,13 @@ def batch_summary(output, batch):
             'exportable_count': sum('report_file' in item or 'partial_report_file' in item for item in items)}
 
 
-def open_hotel_batch_csv(output, filename):
+def open_hotel_batch_csv(output, filename, *, expected=None):
     match = BATCH_FILE.fullmatch(filename) if isinstance(filename, str) else None
     if match is None:
         raise ValueError('酒店详情批次文件名无效')
     batch = load_batch(output, match[1])
+    if expected is not None and batch_summary(output, batch) != expected:
+        raise ValueError('酒店批次已变化或报告不可用，请从任务历史打开最新批次')
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     wrapper = io.TextIOWrapper(stream, encoding='utf-8-sig', newline='')
     try:

@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from PySide6.QtCore import QVariantAnimation, Qt, QSize, QTimer, QUrl, QSettings
+from PySide6.QtCore import QIODevice, QSaveFile, QVariantAnimation, Qt, QSize, QTimer, QUrl, QSettings
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout,
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QListWidget, QListWidgetItem, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
     QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
+from desktop_export import EXPORTS, report_csv
 from desktop_paper import Specimen, paper_style
 from app_hotel_batch import load_batch, read_batch_source, selection_digest
 from app_hotel_list_navigation import hotel_list_target
@@ -468,7 +469,11 @@ class Desktop(QMainWindow):
         self.report = QPlainTextEdit(readOnly=True)
         report_panel, report_layout = card()
         self.report.setPlaceholderText('任务结束后在这里查看报告，或从历史记录中双击选择任务。')
-        report_layout.addWidget(self.report)
+        self.current_result = None
+        self.export_report = button('导出数据 CSV', self.save_report_csv)
+        self.export_report.hide()
+        report_layout.addWidget(self.export_report, 0, Qt.AlignRight)
+        report_layout.addWidget(self.report, 1)
         self.tabs.addWidget(report_panel)
         self.history.cellDoubleClicked.connect(self.open_run)
         preferences = QWidget()
@@ -900,7 +905,7 @@ class Desktop(QMainWindow):
             self.path_label.setText(self.output.name or path)
             self.path_label.setToolTip(path)
             self.manager = TaskManager(self.output)
-            self.report.clear()
+            self.show_report(None)
             self.log.clear()
             self.page_run.setCurrentIndex(0)
             self.refresh()
@@ -920,7 +925,7 @@ class Desktop(QMainWindow):
             return
         self.active = True
         self.navigate(1)
-        self.report.clear()
+        self.show_report(None)
         self.timer.start(500)
         self.poll()
 
@@ -966,7 +971,7 @@ class Desktop(QMainWindow):
             return
         self.timer.stop()
         if state.get('result') is not None:
-            self.report.setPlainText(json.dumps(state['result'], ensure_ascii=False, indent=2))
+            self.show_report(state['result'])
         if ended:
             if self.mode.currentData() == 'reviews':
                 self.source.setCurrentIndex(self.source.findData('network'))
@@ -976,9 +981,39 @@ class Desktop(QMainWindow):
             if self.closing:
                 self.close()
 
+    def show_report(self, result, saved=None):
+        self.current_result = result if isinstance(result, dict) else None
+        method = (self.current_result or {}).get('source_method')
+        action = EXPORTS.get(method) if isinstance(method, str) else None
+        self.export_report.setVisible(bool(action))
+        self.export_report.setText(action or '')
+        content = saved if saved is not None else result
+        self.report.setPlainText('' if content is None else json.dumps(content, ensure_ascii=False, indent=2))
+
+    def save_report_csv(self):
+        result = self.current_result
+        if not result:
+            return
+        try:
+            data = report_csv(self.output, result)
+            default = self.output / (result['source_method'] + '.csv')
+            path, _ = QFileDialog.getSaveFileName(self, '导出任务数据', str(default), 'CSV 文件 (*.csv)')
+            if not path:
+                return
+            if Path(path).suffix.lower() != '.csv':
+                raise ValueError('请选择 CSV 文件名')
+            target = QSaveFile(path)
+            if not target.open(QIODevice.WriteOnly):
+                raise OSError(target.errorString())
+            if target.write(data) != len(data) or not target.commit():
+                raise OSError(target.errorString())
+            self.status.setText('已导出任务数据')
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            QMessageBox.warning(self, '导出失败', str(exc))
+
     def open_run(self, row, column):
         saved = self.manager.saved(int(self.history.item(row, 0).text()))
-        self.report.setPlainText(json.dumps(saved, ensure_ascii=False, indent=2))
+        self.show_report(saved.get('result') if saved else None, saved)
         self.navigate(4)
 
     def refresh(self):
