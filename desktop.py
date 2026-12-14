@@ -29,6 +29,8 @@ from workbench_tasks import TaskManager
 from workbench_preview import read_scoped_mobile_preview, read_preview, write_pending_csv
 
 KINDS = {'hotel': '酒店', 'sight': '景点', 'restaurant': '餐饮', 'shopping': '购物'}
+DETAIL_KINDS = {'android_hotel_detail_snapshot': 'hotel', 'android_restaurant_detail_snapshot': 'restaurant',
+                'android_shopping_detail_snapshot': 'shopping'}
 CATALOG = {
     'app_hotel_list': ('酒店列表', 'hotel_max_pages', '填写酒店列表中的地区，保留日期和人数条件。'),
     'app_hotel': ('酒店详情与房型', 'hotel_max_pages', '填写酒店全名，停在酒店标题和首个房型可见的位置。'),
@@ -393,6 +395,9 @@ class Desktop(QMainWindow):
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.mode = combo(MODES)
         self.kind = combo(KINDS)
+        self.review_start = combo({'list': '已在点评列表', 'detail': '从酒店详情进入'})
+        self.hotel_address = QLineEdit()
+        self.hotel_address.setPlaceholderText('酒店详情显示的完整地址')
         self.name, self.code = QLineEdit(), QLineEdit()
         self.name.setPlaceholderText('与 App 标题保持一致')
         self.code.setPlaceholderText('详情链接中的数字 ID')
@@ -431,7 +436,8 @@ class Desktop(QMainWindow):
         for title, widget in [('采集方式', self.mode), ('页面类型', self.catalog),
                               ('报告', self.batch_file), ('酒店', self.hotels), ('最多读取', self.catalog_count),
                               ('对象类型', self.kind), ('对象名称', self.name),
-                              ('对象编号', self.code), ('详情链接', self.url), ('目标数量', self.limit),
+                              ('对象编号', self.code), ('起始页面', self.review_start),
+                              ('酒店地址', self.hotel_address), ('详情链接', self.url), ('目标数量', self.limit),
                               ('图集上限', self.gallery), ('页面来源', self.page_run),
                               ('读取内容', self.page_format), ('标签', self.labels),
                               ('起始屏号', self.page_start), ('最多读取', self.page_count)]:
@@ -465,7 +471,7 @@ class Desktop(QMainWindow):
         form.addRow('ADB 路径', self.adb)
         form.addRow('设备编号', self.serial)
         self.mode.currentIndexChanged.connect(self.load_archives)
-        for field in (self.mode, self.kind, self.page_run, self.page_format, self.catalog):
+        for field in (self.mode, self.kind, self.review_start, self.page_run, self.page_format, self.catalog):
             field.currentIndexChanged.connect(self.options)
         for field in (self.advanced, self.ai, self.expand, self.reread, self.images, self.reuse):
             field.toggled.connect(self.options)
@@ -521,13 +527,14 @@ class Desktop(QMainWindow):
         self.ai_counts = button('导出计数与评分 CSV', lambda: self.save_report_csv(counts=True))
         self.ai_counts.setToolTip('按页面保留 AI 主题、点评筛选项的显示数量及分项评分')
         self.review_export = None
+        self.from_detail = button('新建点评任务', self.prepare_detail_reviews)
         self.review_csv = button('重导点评正文 CSV', lambda: self.save_reviews(False))
         self.review_zip = button('导出研究包 ZIP', lambda: self.save_reviews(True))
         self.review_csv.setToolTip('按本次采集的点评顺序，导出数据库中当前可用的正文')
         self.review_zip.setToolTip('优先使用本次原始样本，附带可用的 AI 总结和采集说明')
         actions = QHBoxLayout()
         actions.addStretch()
-        for action in (self.export_report, self.ai_counts, self.review_csv, self.review_zip):
+        for action in (self.export_report, self.from_detail, self.ai_counts, self.review_csv, self.review_zip):
             action.hide()
             actions.addWidget(action)
         report_layout.addLayout(actions)
@@ -811,6 +818,7 @@ class Desktop(QMainWindow):
         mode = self.mode.currentData()
         reviews = mode == 'app_reviews'
         hotel = reviews and self.kind.currentData() == 'hotel'
+        from_hotel = hotel and self.review_start.currentData() == 'detail'
         advanced = self.advanced.isChecked()
         catalog = mode == 'catalog'
         batch = mode == 'app_hotel_batch'
@@ -826,6 +834,7 @@ class Desktop(QMainWindow):
             (self.limit, reviews or mode == 'reviews'), (self.gallery, mode == 'app_gallery'),
             (self.page_run, page), (self.page_format, page), (self.labels, page and not text),
             (self.page_start, archived and text), (self.page_count, page and (text or not archived)),
+            (self.review_start, hotel), (self.hotel_address, from_hotel),
             (self.ai, hotel), (self.expand, reviews), (self.advanced, not archived and mode != 'app_review_replay'),
         ):
             self.form.setRowVisible(widget, visible)
@@ -850,7 +859,8 @@ class Desktop(QMainWindow):
             'app_hotel_batch': '保持原酒店列表的地区、日期和人数不变。新批次勾选 1 至 20 家，续跑沿用原设置。',
             'app_page_fields': ('从选定存档按屏号读取可见文字。' if text else '核对所选存档的全部页面，每行填写一个标签。')
                                if archived else '打开携程公开页面，填写与页面一致的标题。默认只读当前屏。',
-            'app_reviews': '请打开对应点评列表。' + scope + '达到目标不代表已采完。',
+            'app_reviews': ('请停在酒店详情页，保持名称、地址和点评入口可见。' if from_hotel
+                            else '请打开对应点评列表。') + scope + '达到目标不代表已采完。',
             'app_ai': '请打开酒店点评页，停在 AI 总结可见的位置。',
             'app_gallery': '请打开酒店 AI 图集，停在第一张图片。',
             'app_review_replay': '从本地归档重读四类 App 点评，生成独立 CSV。无需连接设备。',
@@ -891,6 +901,8 @@ class Desktop(QMainWindow):
         kind = self.kind.currentData() if mode == 'app_reviews' else 'hotel'
         req = dict(mode=mode, kind=kind, name=self.name.text().strip(), resource_id=self.code.text().strip())
         if mode == 'app_reviews':
+            if kind == 'hotel' and self.review_start.currentData() == 'detail':
+                req.update(open_hotel_reviews=True, hotel_detail_address=self.hotel_address.text().strip())
             expand = self.expand.isChecked()
             ai = kind == 'hotel' and self.ai.isChecked()
             req.update(limit=self.limit.value(), refresh=advanced and self.reread.isChecked(),
@@ -914,7 +926,8 @@ class Desktop(QMainWindow):
         self.page_format.setCurrentIndex(0)
         self.page_start.setValue(1)
         self.labels.clear()
-        for box in (self.name, self.code, self.url):
+        self.review_start.setCurrentIndex(0)
+        for box in (self.name, self.code, self.url, self.hotel_address):
             box.clear()
         self.preferences.apply()
         self.name.setFocus()
@@ -998,6 +1011,7 @@ class Desktop(QMainWindow):
         self.start.setEnabled(not running)
         self.folder_action.setEnabled(not running)
         self.preferences.choose.setEnabled(not running)
+        self.from_detail.setEnabled(not running)
         self.stop.setEnabled(status == 'running' and not state.get('stop_requested') and not state.get('other_workbench'))
         self.backfill.setEnabled(not running and self.grid.currentRow() >= 0)
         messages = list(state['messages'])
@@ -1035,11 +1049,27 @@ class Desktop(QMainWindow):
             if self.closing:
                 self.close()
 
+    def prepare_detail_reviews(self):
+        result = self.current_result or {}
+        kind = DETAIL_KINDS.get(result.get('source_method'))
+        if self.active or not kind:
+            return
+        self.new_task()
+        self.kind.setCurrentIndex(self.kind.findData(kind))
+        self.name.setText(result['name'])
+        address = result.get('address_text')
+        if kind == 'hotel' and isinstance(address, str) and address.strip():
+            self.review_start.setCurrentIndex(self.review_start.findData('detail'))
+            self.hotel_address.setText(address)
+        self.code.setFocus()
+
     def show_report(self, result, saved=None):
         self.current_result = result if isinstance(result, dict) else None
         method = (self.current_result or {}).get('source_method')
         action = EXPORTS.get(method) if isinstance(method, str) else None
         report = self.current_result or {}
+        self.from_detail.setVisible(isinstance(method, str) and method in DETAIL_KINDS
+                                    and isinstance(report.get('name'), str) and bool(report['name'].strip()))
         progress = review_progress_text(report)
         self.review_progress.setText(progress)
         self.review_progress.setVisible(bool(progress))

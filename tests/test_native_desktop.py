@@ -44,6 +44,46 @@ class NativeDesktopTests(unittest.TestCase):
         window.navigate(1)
         return rows
 
+    def test_detail_to_reviews_requires_explicit_id_and_checked_entry(self):
+        from threading import Event
+        from workbench_jobs import make_job
+        fixtures = Path(__file__).parent / 'fixtures'
+        detail = (fixtures / 'hotel-detail.xml').read_text('utf8')
+        comments = (fixtures / 'hotel-comments.xml').read_text('utf8')
+        with TemporaryDirectory() as tmp, patch('workbench_app_jobs.Adb') as adb:
+            window = Desktop(tmp, 'adb')
+            try:
+                window.show()
+                window.navigate(4)
+                with patch('workbench_jobs.Adb') as catalog:
+                    catalog.return_value.__enter__.return_value.snapshot.return_value = detail
+                    report = make_job(dict(mode='app_hotel', name='长白山万达锦华度假酒店'), tmp, 'adb')(
+                        Event(), lambda _: None)
+                window.code.setText('999')
+                window.show_report(report)
+                self.assertTrue(window.from_detail.isVisible())
+                window.from_detail.click()
+                self.assertEqual(window.tabs.currentIndex(), 1)
+                self.assertEqual(window.code.text(), '')
+                self.assertTrue(window.hotel_address.isVisible())
+                window.code.setText('431826')
+                window.limit.setValue(1)
+                req = window.request()
+                self.assertEqual(req['hotel_detail_address'], '抚松长白山国际度假区白云路455号')
+                device = adb.return_value.__enter__.return_value
+                device.snapshot.side_effect = [detail, comments]
+                result = make_job(req, tmp, 'adb')(Event(), lambda _: None)
+                self.assertEqual(result['hotel_review_entry']['matched_display_count'], 5722)
+                self.assertEqual(result['new_count'], 1)
+                window.kind.setCurrentIndex(window.kind.findData('shopping'))
+                self.assertNotIn('open_hotel_reviews', window.request())
+                window.new_task()
+                self.assertFalse(window.hotel_address.isVisible())
+                self.assertNotIn('open_hotel_reviews', window.request())
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_review_progress_distinguishes_run_from_storage_and_filter(self):
         from mobile_review_context import summarize_review_count
         with TemporaryDirectory() as tmp:
@@ -268,6 +308,14 @@ class NativeDesktopTests(unittest.TestCase):
                         result = make_job(window.request(), tmp, 'adb')(Event(), lambda _: None)
                         self.assertEqual(result['source_method'], 'android_' + method + '_snapshot')
                         self.check_report_csv(window, result, tmp)
+                        if mode in ('app_shopping_detail', 'app_restaurant_detail'):
+                            window.navigate(4)
+                            window.show_report(result)
+                            window.from_detail.click()
+                            self.assertEqual(window.request()['kind'], mode.split('_')[1])
+                            self.assertEqual(window.name.text(), name)
+                            self.assertNotIn('open_hotel_reviews', window.request())
+                            window.mode.setCurrentIndex(window.mode.findData('catalog'))
             finally:
                 window.close()
                 window.deleteLater()
