@@ -44,6 +44,43 @@ class NativeDesktopTests(unittest.TestCase):
         window.navigate(1)
         return rows
 
+    def test_review_progress_distinguishes_run_from_storage_and_filter(self):
+        from mobile_review_context import summarize_review_count
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp)
+            try:
+                window.show()
+                window.navigate(4)
+                report = dict(kind='hotel', target=500, count=505, new_count=2,
+                              reason='target_reached', review_count_check=summarize_review_count(
+                                  '全部', True, {'5722'}, 3))
+                window.show_report(report)
+                text = window.review_progress.text()
+                self.assertIn('本次去重 3 条', text)
+                self.assertIn('累计目标 500 条已达到', text)
+                self.assertIn('相差 5719 条', text)
+                self.assertIn('未验证全量', text)
+                report.update(target_scope='current_run', reason='stalled_unverified')
+                for raw, confirmed in [({'5千+'}, True), ({'5722', '5723'}, True), ({'5722'}, False)]:
+                    report['review_count_check'] = summarize_review_count('全部', confirmed, raw, 3)
+                    window.show_report(report)
+                    text = window.review_progress.text()
+                    self.assertIn('距本次目标还差 497 条', text)
+                    self.assertNotIn('相差', text)
+                    self.assertIn('未继续推进', text)
+                report['review_count_check'] = summarize_review_count('全部', True, {'2'}, 3)
+                window.show_report(report)
+                self.assertIn('超过页面显示数 1 条', window.review_progress.text())
+                window.show_report(None)
+                self.assertFalse(window.review_progress.isVisible())
+                window.navigate(1)
+                self.assertIn('累计目标', window.tip.text())
+                window.ai.setChecked(True)
+                self.assertIn('本次目标', window.tip.text())
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_review_exports_and_ai_sections(self):
         import json
         from threading import Event

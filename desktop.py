@@ -53,6 +53,45 @@ FIELD_NAMES = {
     'shopping_reaction_count_display': '互动数', 'full_text_entry_observed': '曾见全文入口',
     'latest_has_expand': '最近可见展开入口', 'media_layout_unrecognized': '图片布局未识别',
 }
+def review_progress_text(report):
+    check = report.get('review_count_check')
+    if not isinstance(check, dict):
+        return ''
+    current = check.get('current_run_unique')
+    total = report.get('count')
+    target = report.get('target')
+    if not all(type(n) is int and n >= 0 for n in (current, total, target)):
+        return ''
+    fresh = report.get('target_scope') == 'current_run'
+    remaining = target - (current if fresh else total)
+    scope = '本次' if fresh else '累计'
+    goal = (f'距{scope}目标还差 {remaining} 条' if remaining > 0 else f'{scope}目标 {target} 条已达到')
+    reason = report.get('reason')
+    stop = {
+        'target_reached': '', 'screen_budget_reached': '已用完滑动次数',
+        'stalled_unverified': '列表未继续推进', 'stopped_by_user': '手动停止',
+        'requires_manual_action': '等待人工处理', 'identity_unverified': '无法确认对象',
+        'review_filter_changed': '筛选条件改变', 'review_screen_changed': '已离开点评页',
+        'ai_review_return_unverified': '展开总结后未能确认返回点评页',
+        'hotel_review_entry_mismatch': '酒店点评入口不匹配', 'arrival_failed': '未到达点评页',
+        'error': '采集出错', 'unrecognized_page': '未识别点评页',
+    }.get(reason, '请查看报告中的停止原因')
+    note = {
+        'selection_unconfirmed': '未确认当前筛选项', 'display_count_unavailable': '页面未显示数量',
+        'approximate_count': '页面仅显示约数', 'count_not_stable': '页面显示数量发生变化',
+    }.get(check.get('state'), '没有可比较的页面计数')
+    displayed = check.get('display_total')
+    if check.get('state') == 'compared_display_only' and type(displayed) is int:
+        gap = displayed - current
+        comparison = f'与本次相差 {gap} 条' if gap >= 0 else f'本次超过页面显示数 {-gap} 条'
+        note = f'「{check.get("filter")}」显示 {displayed} 条，{comparison}'
+    added = report.get('new_count')
+    delta = f'    新增 {added} 条' if type(added) is int else ''
+    outcome = f'{goal} · {stop}' if stop else goal
+    return (f'本次去重 {current} 条{delta}    累计入库 {total} 条\n'
+            f'{outcome}\n{note} · 未验证全量')
+
+
 def combo(mapping):
     box = Choice()
     for value, title in mapping.items():
@@ -447,7 +486,7 @@ class Desktop(QMainWindow):
         self.mode.currentIndexChanged.connect(self.load_archives)
         for field in (self.mode, self.kind, self.page_run, self.page_format, self.catalog):
             field.currentIndexChanged.connect(self.options)
-        for field in (self.advanced, self.ai, self.expand):
+        for field in (self.advanced, self.ai, self.expand, self.reread, self.images, self.reuse):
             field.toggled.connect(self.options)
         self.start = button('开始采集    F9', self.run)
         self.options()
@@ -511,6 +550,10 @@ class Desktop(QMainWindow):
             action.hide()
             actions.addWidget(action)
         report_layout.addLayout(actions)
+        self.review_progress = label('')
+        self.review_progress.setTextFormat(Qt.PlainText)
+        self.review_progress.hide()
+        report_layout.addWidget(self.review_progress)
         report_layout.addWidget(self.report, 1)
         self.tabs.addWidget(report_panel)
         self.history.cellDoubleClicked.connect(self.open_run)
@@ -824,12 +867,16 @@ class Desktop(QMainWindow):
         self.extra.display(advanced and not archived and mode != 'app_review_replay')
         self.start.setText('开始重读    F9' if archived or mode == 'app_review_replay' else '开始采集    F9')
         self.form.labelForField(self.catalog_count).setText('每家上限' if batch else '最多读取')
+        settings = self.request() if reviews else {}
+        fresh = any(settings.get(key) for key in (
+            'refresh', 'save_review_thumbnails', 'reuse_expansions', 'save_visible_ai'))
+        scope = '本次目标按本次去重数计算。' if fresh else '累计目标包含已入库的点评。'
         self.tip.setText({
             'catalog': CATALOG[entry][2],
             'app_hotel_batch': '保持原酒店列表的地区、日期和人数不变。新批次勾选 1 至 20 家，续跑沿用原设置。',
             'app_page_fields': ('从选定存档按屏号读取可见文字。' if text else '核对所选存档的全部页面，每行填写一个标签。')
                                if archived else '打开携程公开页面，填写与页面一致的标题。默认只读当前屏。',
-            'app_reviews': '请在携程 App 打开对应点评列表。展开长评默认跳过已有展开正文，仍需逐屏查找。',
+            'app_reviews': '请打开对应点评列表。' + scope + '达到目标不代表已采完。',
             'app_ai': '请打开酒店点评页，停在 AI 总结可见的位置。',
             'app_gallery': '请打开酒店 AI 图集，停在第一张图片。',
             'app_review_replay': '从本地归档重读四类 App 点评，生成独立 CSV。无需连接设备。',
@@ -1024,6 +1071,9 @@ class Desktop(QMainWindow):
         method = (self.current_result or {}).get('source_method')
         action = EXPORTS.get(method) if isinstance(method, str) else None
         report = self.current_result or {}
+        progress = review_progress_text(report)
+        self.review_progress.setText(progress)
+        self.review_progress.setVisible(bool(progress))
         self.ai_counts.setVisible(is_ai_summary(report) and bool(report.get('display_count_observations')))
         if is_ai_summary(report):
             action = '导出 AI 总结 CSV'
