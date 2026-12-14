@@ -31,7 +31,7 @@ def paper_style(dark):
     sheet = """
     QWidget {font-size:14px;font-weight:400;color:@slate-dark;selection-color:@ivory-light;selection-background-color:@slate-medium}
     QMainWindow,QWidget#canvas,QFrame#toolbar {background:@ivory-medium}
-    QFrame#toolbar {border-bottom:1px solid @stone}
+    QFrame#toolbar {border:none}
     QFrame#sidebar {background:@ivory-medium;border-right:1px solid @stone}
     QFrame#cream {background:@ivory-light;border-radius:24px}
     QFrame#cream[featured="true"] {background:@manilla}
@@ -65,8 +65,14 @@ def paper_style(dark):
     QListWidget::item {padding:7px 5px;border-radius:6px}
     QListWidget::item:selected {background:@oat-warm;color:@slate-dark}
     QSplitter::handle {background:@stone}
-    QScrollBar:vertical {width:10px;background:transparent}
-    QScrollBar::handle:vertical {background:@stone;min-height:24px;border-radius:5px}
+    QScrollBar:horizontal {height:8px;background:transparent;margin:0 4px}
+    QScrollBar::handle:horizontal {background:@stone;min-width:36px;border-radius:4px}
+    QScrollBar::handle:horizontal:hover {background:@cloud-dark}
+    QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal {width:0;background:transparent;border:none}
+    QScrollBar::add-page:horizontal,QScrollBar::sub-page:horizontal,
+    QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent}
+    QScrollBar:vertical {width:6px;background:transparent}
+    QScrollBar::handle:vertical {background:@stone;min-height:30px;border-radius:3px}
     QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0}
     """
     for name in sorted(colors,key=len,reverse=True):

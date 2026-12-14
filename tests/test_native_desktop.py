@@ -415,6 +415,33 @@ class NativeDesktopTests(unittest.TestCase):
                 window.close()
                 window.deleteLater()
 
+    def test_integrated_titlebar_and_no_hidden_page_overflow(self):
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp)
+            try:
+                window.resize(1320, 900)
+                window.show()
+                self.app.processEvents()
+                self.assertTrue(window.windowFlags() & Qt.FramelessWindowHint)
+                self.assertEqual(window.viewport.verticalScrollBar().maximum(), 0)
+                window.titlebar.maximize.click()
+                self.app.processEvents()
+                self.assertTrue(window.isMaximized())
+                self.assertEqual(window.titlebar.maximize.accessibleName(), '还原')
+                QTest.mouseDClick(window.titlebar, Qt.LeftButton, pos=QPoint(80, 26))
+                self.app.processEvents()
+                self.assertFalse(window.isMaximized())
+                window.resize(540, 780)
+                window.navigate(3)
+                self.app.processEvents()
+                self.assertEqual(window.history.horizontalScrollBar().maximum(), 0)
+                self.assertEqual(window.viewport.horizontalScrollBar().maximum(), 0)
+                window.titlebar.close_button.click()
+                self.assertFalse(window.isVisible())
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_sidebar_soft_selection_and_compact_labels(self):
         with TemporaryDirectory() as tmp:
             window = Desktop(tmp)

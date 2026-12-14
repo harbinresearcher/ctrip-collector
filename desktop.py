@@ -16,6 +16,7 @@ from desktop_export import EXPORTS, is_ai_summary, report_csv
 from mobile_review_research import open_mobile_review_research
 from mobile_review_recovery import open_saved_review_sample
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
+from desktop_frame import TitleBar, resize_hit
 from desktop_preferences import Preferences, Switch, logo
 from desktop_nav import NavGroup, NavItem
 from desktop_paper import Specimen, paper_style
@@ -173,6 +174,7 @@ class ReviewExport(QThread):
 class Desktop(QMainWindow):
     def __init__(self, output, adb=None, serial=None):
         super().__init__()
+        self.setWindowFlag(Qt.FramelessWindowHint)
         self.setWindowTitle('携程采集工作台')
         self.setWindowIcon(logo())
         self.resize(1300, 848)
@@ -270,11 +272,10 @@ class Desktop(QMainWindow):
         column = QVBoxLayout(area)
         column.setContentsMargins(0,0,0,0)
         column.setSpacing(0)
-        toolbar = QFrame()
-        toolbar.setObjectName('toolbar')
-        toolbar.setFixedHeight(56)
+        toolbar = self.titlebar = TitleBar(self)
         tools = QHBoxLayout(toolbar)
-        tools.setContentsMargins(16,0,24,0)
+        tools.setContentsMargins(16,0,10,0)
+        tools.setSpacing(4)
         self.toggle = button('', self.toggle_sidebar)
         self.toggle.setToolTip('展开或收起导航')
         self.toggle.setAccessibleName('切换侧栏')
@@ -283,6 +284,7 @@ class Desktop(QMainWindow):
         self.toggle.setObjectName('toggle')
         tools.addWidget(self.toggle)
         self.crumb = QLabel()
+        self.crumb.setAttribute(Qt.WA_TransparentForMouseEvents)
         tools.addWidget(self.crumb,1)
         self.search = QLineEdit()
         self.search.setObjectName('search')
@@ -296,7 +298,10 @@ class Desktop(QMainWindow):
         self.search.textChanged.connect(self.clear_search)
         self.query = ''
         tools.addWidget(self.search,2)
+        tools.addSpacing(20)
         tools.addStretch(1)
+        for control in (toolbar.minimize, toolbar.maximize, toolbar.close_button):
+            tools.addWidget(control)
         column.addWidget(toolbar)
         self.viewport = QScrollArea()
         self.viewport.setWidgetResizable(True)
@@ -368,7 +373,6 @@ class Desktop(QMainWindow):
         recent, box = card()
         box.addWidget(label('最近任务','heading'))
         self.recent_table = table(['任务号','采集方式','状态','开始时间'],1)
-        self.recent_table.setColumnWidth(3,216)
         self.recent_table.cellDoubleClicked.connect(self.open_run)
         self.empty = label('暂无任务。点击右上角「新建任务」开始，或切换到已有的数据目录。')
         box.addWidget(self.empty)
@@ -514,7 +518,6 @@ class Desktop(QMainWindow):
         self.copy = CopyButton(self.copy_content)
         data.addWidget(self.copy,0,Qt.AlignRight)
         self.history = table(['任务号', '采集方式', '状态', '开始时间'], 1)
-        self.history.setColumnWidth(3, 245)
         history_panel, history_layout = card()
         history_layout.addWidget(label('双击任务查看保存的报告'))
         history_layout.addWidget(self.history)
@@ -602,6 +605,13 @@ class Desktop(QMainWindow):
             self.reflow()
             self.toggle.setFocus()
 
+    def nativeEvent(self, event_type, message):
+        if event_type == b'windows_generic_MSG' and not self.isMaximized() and not self.isFullScreen():
+            hit = resize_hit(message, self.devicePixelRatioF())
+            if hit is not None:
+                return True, hit
+        return super().nativeEvent(event_type, message)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, 'row_layouts'):
@@ -688,6 +698,8 @@ class Desktop(QMainWindow):
         heights = [1140, 970, 620, 500, 500] if narrow else [616, 592, 500, 500, 500]
         self.tabs.setMinimumHeight((heights + [settings_height])[self.tabs.currentIndex()])
         self.controls.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
+        self.history.setColumnWidth(3, 174 if narrow else 245)
+        self.recent_table.setColumnWidth(3, 174 if narrow else 216)
         self.grid.setColumnHidden(4, narrow)
         self.grid.setColumnWidth(1,100 if narrow else 158)
 

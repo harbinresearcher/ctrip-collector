@@ -83,6 +83,15 @@ class Pages(QStackedWidget):
         self.transition = tween(self, 240, self.fade.setOpacity)
         self.transition.finished.connect(self.clear_cover)
 
+    def sizeHint(self):
+        page = self.currentWidget()
+        return page.sizeHint() if page is not None else super().sizeHint()
+
+    def minimumSizeHint(self):
+        # Settings can be taller than the dashboard. Only size the visible page.
+        page = self.currentWidget()
+        return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
+
     def clear_cover(self):
         self.transition.stop()
         self.cover.hide()
@@ -97,6 +106,7 @@ class Pages(QStackedWidget):
         # A neutral veil avoids drawing two sets of text over each other.
         changed = index != self.currentIndex()
         self.setCurrentIndex(index)
+        self.updateGeometry()
         if not changed:
             return
         if keyboard() or reduced() or not self.isVisible():

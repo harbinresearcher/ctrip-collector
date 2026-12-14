@@ -14,7 +14,7 @@ STYLE = """
 QLabel#ink {color:#3d8380}
 QWidget {color:#3a3330; font-size:13px;font-weight:400; selection-background-color:#4a9d9a; selection-color:white}
 QMainWindow, QWidget#canvas {background:#d4a088}
-QFrame#toolbar {background:#faf8f5;border-bottom:1px solid rgba(212,160,136,51)}
+QFrame#toolbar {background:#faf8f5;border:none}
 QPushButton#toggle {padding:0;background:transparent}
 QLineEdit#search {padding:0 12px}
 QFrame#sidebar {background:rgba(255,255,255,204);border-right:1px solid rgba(212,160,136,51)}
@@ -43,8 +43,14 @@ QHeaderView::section {background:#f4f0eb;color:#6b8e8e;padding:8px;border:none;t
 QTableWidget {alternate-background-color:#f6f1eb;selection-background-color:#dcebe6;selection-color:#3a3330}
 QTableWidget::item {padding:0 8px;border-bottom:none}
 QSplitter::handle {background:rgba(212,160,136,38)}
-QScrollBar:vertical {width:10px;background:transparent}
-QScrollBar::handle:vertical {background:#d9c6bb;min-height:24px;border-radius:5px}
+QScrollBar:horizontal {height:8px;background:transparent;margin:0 4px}
+    QScrollBar::handle:horizontal {background:#d9c6bb;min-width:36px;border-radius:4px}
+    QScrollBar::handle:horizontal:hover {background:#938681}
+    QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal {width:0;background:transparent;border:none}
+    QScrollBar::add-page:horizontal,QScrollBar::sub-page:horizontal,
+    QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent}
+    QScrollBar:vertical {width:6px;background:transparent}
+QScrollBar::handle:vertical {background:#d9c6bb;min-height:30px;border-radius:3px}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0}
 """
 
