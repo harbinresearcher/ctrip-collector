@@ -1,11 +1,10 @@
 """Native Qt workbench. Tasks run directly in the shared collection engine."""
-import getpass
 import json
 import sqlite3
 from pathlib import Path
 
 from PySide6.QtCore import QThread, QIODevice, QSaveFile, QVariantAnimation, Qt, QSize, QTimer, QUrl, QSettings
-from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QShortcut, QKeySequence
+from PySide6.QtGui import QDesktopServices, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLineEdit, QPushButton, QLabel, QPlainTextEdit,
@@ -17,6 +16,7 @@ from desktop_export import EXPORTS, is_ai_summary, report_csv
 from mobile_review_research import open_mobile_review_research
 from mobile_review_recovery import open_saved_review_sample
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
+from desktop_preferences import Preferences, Switch, logo
 from desktop_nav import NavGroup, NavItem
 from desktop_paper import Specimen, paper_style
 from app_hotel_batch import load_batch, read_batch_source, selection_digest
@@ -145,20 +145,6 @@ def populate(grid, rows, numeric=()):
         grid.selectRow(0)
 
 
-def logo(paper=False):
-    tile = QPixmap(64, 64)
-    tile.fill(Qt.transparent)
-    with QPainter(tile) as paint:
-        paint.setRenderHint(QPainter.Antialiasing)
-        paint.setPen(Qt.NoPen)
-        paint.setBrush(QColor('#141413' if paper else '#4a9d9a'))
-        paint.drawRoundedRect(0, 0, 64, 64, 13, 13)
-        for x, height in ((13, 18), (27, 32), (41, 40)):
-            paint.setBrush(QColor('#e3dacc' if paper else '#e8b86d' if x == 13 else '#ffffff'))
-            paint.drawRoundedRect(x, 51-height, 10, height, 3, 3)
-    return QIcon(tile)
-
-
 class ReviewExport(QThread):
     def __init__(self, owner, folder, run_id, path, bundle):
         super().__init__(owner)
@@ -190,10 +176,10 @@ class Desktop(QMainWindow):
         self.resize(1300, 848)
         self.setMinimumSize(540, 596)
         self.settings = QSettings('CtripCollector', 'Desktop')
-        self.paper = Check('Anthropic 纸张风格')
+        self.paper = Switch('Anthropic 纸张风格')
         self.paper.setChecked(self.settings.value('paper', True, type=bool))
         self.paper.toggled.connect(lambda: self.apply_theme(self.dark.isChecked()))
-        self.dark = Check('暗色模式')
+        self.dark = Switch('暗色模式')
         self.dark.setChecked(self.settings.value('dark', False, type=bool))
         self.dark.toggled.connect(self.apply_theme)
         self.apply_theme(self.dark.isChecked())
@@ -256,7 +242,7 @@ class Desktop(QMainWindow):
         rail.addWidget(self.folder_action)
         self.open_folder = button('打开输出目录', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.output))))
         rail.addWidget(self.open_folder)
-        self.motion = Check('减少动态效果')
+        self.motion = Switch('减少动态效果')
         self.motion.setChecked(self.settings.value('reduceMotion', False, type=bool))
         self.motion.toggled.connect(self.motion_changed)
         self.motion_changed(self.motion.isChecked())
@@ -308,9 +294,7 @@ class Desktop(QMainWindow):
         self.search.textChanged.connect(self.clear_search)
         self.query = ''
         tools.addWidget(self.search,2)
-        self.account = QLabel('本机  ·  ' + getpass.getuser())
-        self.account.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        tools.addWidget(self.account,1)
+        tools.addStretch(1)
         column.addWidget(toolbar)
         self.viewport = QScrollArea()
         self.viewport.setWidgetResizable(True)
@@ -556,17 +540,8 @@ class Desktop(QMainWindow):
         self.history.cellDoubleClicked.connect(self.open_run)
         preferences = QWidget()
         self.tabs.addWidget(preferences)
-        sections = QVBoxLayout(preferences)
-        sections.setContentsMargins(0,0,0,0)
-        sections.setSpacing(16)
-        for title, options in (('外观', (self.paper, self.dark)), ('动效', (self.motion,))):
-            tile, box = card()
-            box.addWidget(label(title, 'heading'))
-            for option in options:
-                box.addWidget(option)
-            tile.setFixedHeight(112 + 48*len(options))
-            sections.addWidget(tile)
-        sections.addStretch()
+        self.preferences = Preferences(self, preferences, KINDS)
+        self.preferences.apply()
         logs, bottom = card()
         bottom.addWidget(label('运行日志', 'heading'))
         self.log = QPlainTextEdit(readOnly=True)
@@ -587,7 +562,7 @@ class Desktop(QMainWindow):
         self.timer.timeout.connect(self.poll)
         self.refresh()
         self.poll()
-        if self.settings.contains('geometry'):
+        if self.preferences.geometry.isChecked() and self.settings.contains('geometry'):
             self.restoreGeometry(self.settings.value('geometry'))
 
     def clear_search(self, text):
@@ -690,11 +665,11 @@ class Desktop(QMainWindow):
             if self.shell.indexOf(self.sidebar) < 0:
                 self.shell.insertWidget(0,self.sidebar)
             self.sidebar.show()
-        self.account.setVisible(not drawer)
         self.crumb.setVisible(self.width() >= 660)
         width = self.width() - (0 if drawer else self.sidebar.width())
         narrow = width < 844
         direction = QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight
+        self.preferences.columns.setDirection(direction)
         if self.row_layouts[0].direction() != direction:
             # Hidden stacked pages otherwise keep their previous minimum width.
             for layout in self.row_layouts:
@@ -702,8 +677,9 @@ class Desktop(QMainWindow):
                 layout.parentWidget().layout().invalidate()
             self.tabs.layout().invalidate()
             self.tabs.updateGeometry()
-        self.tabs.setMinimumHeight(([1140, 970, 620, 500, 500, 410] if narrow else
-                                    [616, 592, 500, 500, 500, 410])[self.tabs.currentIndex()])
+        settings_height = self.preferences.columns.sizeHint().height()
+        heights = [1140, 970, 620, 500, 500] if narrow else [616, 592, 500, 500, 500]
+        self.tabs.setMinimumHeight((heights + [settings_height])[self.tabs.currentIndex()])
         self.controls.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
         self.grid.setColumnHidden(4, narrow)
         self.grid.setColumnWidth(1,100 if narrow else 158)
@@ -934,20 +910,13 @@ class Desktop(QMainWindow):
         self.mode.setCurrentIndex(0)
         self.reset_batch()
         self.catalog.setCurrentIndex(0)
-        self.catalog_count.setValue(1)
-        self.dishes.setChecked(False)
         self.page_run.setCurrentIndex(0)
         self.page_format.setCurrentIndex(0)
         self.page_start.setValue(1)
-        self.page_count.setValue(1)
         self.labels.clear()
         for box in (self.name, self.code, self.url):
             box.clear()
-        for option in (self.advanced, self.expand, self.reread, self.ai, self.more_ai, self.images):
-            option.setChecked(False)
-        self.reuse.setChecked(True)
-        self.swipes.setValue(0)
-        self.limit.setValue(500)
+        self.preferences.apply()
         self.name.setFocus()
 
     def export_pending(self):
@@ -987,6 +956,7 @@ class Desktop(QMainWindow):
             self.options()
             self.path_label.setText(self.output.name or path)
             self.path_label.setToolTip(path)
+            self.preferences.folder.setText(str(self.output))
             self.manager = TaskManager(self.output)
             self.show_report(None)
             self.log.clear()
@@ -1027,6 +997,7 @@ class Desktop(QMainWindow):
         self.config.setEnabled(not running)
         self.start.setEnabled(not running)
         self.folder_action.setEnabled(not running)
+        self.preferences.choose.setEnabled(not running)
         self.stop.setEnabled(status == 'running' and not state.get('stop_requested') and not state.get('other_workbench'))
         self.backfill.setEnabled(not running and self.grid.currentRow() >= 0)
         messages = list(state['messages'])
@@ -1251,7 +1222,8 @@ class Desktop(QMainWindow):
         self.timer.stop()
         QApplication.instance().removeEventFilter(self.focus_ring)
         self.manager.close()
-        self.settings.setValue('geometry', self.saveGeometry())
+        if self.preferences.geometry.isChecked():
+            self.settings.setValue('geometry', self.saveGeometry())
         event.accept()
 
 

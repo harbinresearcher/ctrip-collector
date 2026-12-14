@@ -326,6 +326,47 @@ class NativeDesktopTests(unittest.TestCase):
                 window.close()
                 window.deleteLater()
 
+    def test_settings_survive_reopen_without_reusing_task_overrides(self):
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp, 'auto-adb')
+            try:
+                window.show()
+                window.navigate(5)
+                self.assertFalse(hasattr(window, 'account'))
+                prefs = window.preferences
+                prefs.kind.setCurrentIndex(prefs.kind.findData('shopping'))
+                prefs.fields['limit'][0].setValue(860)
+                prefs.fields['page_count'][0].setValue(5)
+                prefs.fields['advanced'][0].click()
+                prefs.fields['images'][0].click()
+                prefs.fields['swipes'][0].setValue(45)
+                prefs.serial.setText('emulator-5554')
+                window.new_task()
+                self.assertEqual(window.request()['kind'], 'shopping')
+                self.assertEqual(window.request()['max_swipes'], 45)
+                self.assertTrue(window.request()['save_review_thumbnails'])
+                window.serial.setText('override')
+                window.limit.setValue(1)
+                window.new_task()
+                self.assertEqual(window.serial.text(), 'emulator-5554')
+                self.assertEqual(window.limit.value(), 860)
+                prefs.geometry.click()
+                window.close()
+                self.assertFalse(self.settings.contains('geometry'))
+                window.deleteLater()
+                window = Desktop(tmp, 'auto-adb')
+                self.assertEqual(window.request()['limit'], 860)
+                self.assertEqual(window.page_count.value(), 5)
+                self.assertEqual(window.serial.text(), 'emulator-5554')
+                window.preferences.reset()
+                window.new_task()
+                self.assertEqual(window.request()['limit'], 500)
+                self.assertFalse(window.advanced.isChecked())
+                self.assertFalse(window.request()['save_review_thumbnails'])
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_sidebar_soft_selection_and_compact_labels(self):
         with TemporaryDirectory() as tmp:
             window = Desktop(tmp)
