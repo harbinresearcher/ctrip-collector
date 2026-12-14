@@ -17,6 +17,7 @@ from desktop_export import EXPORTS, is_ai_summary, report_csv
 from mobile_review_research import open_mobile_review_research
 from mobile_review_recovery import open_saved_review_sample
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
+from desktop_nav import NavGroup, NavItem
 from desktop_paper import Specimen, paper_style
 from app_hotel_batch import load_batch, read_batch_source, selection_digest
 from app_hotel_list_navigation import hotel_list_target
@@ -231,18 +232,14 @@ class Desktop(QMainWindow):
         rail.addWidget(self.group_label)
         self.nav = []
         titles = ['数据概览','采集任务','点评数据','任务历史','任务报告','设置']
+        self.navigation = NavGroup(len(titles) - 1)
+        rail.addWidget(self.navigation)
         for i, title in enumerate(titles):
-            item = button(title, lambda checked=False, n=i: self.navigate(n))
-            item.setObjectName('nav')
-            item.setCheckable(True)
-            item.setFixedHeight(40)
-            item.setIcon(nav_icon(i))
-            item.setIconSize(QSize(18,18))
-            item.setToolTip(title)
-            item.setAccessibleName(title)
+            item = NavItem(title, i)
+            item.clicked.connect(lambda checked=False, n=i: self.navigate(n))
             item.setShortcut('Ctrl+,' if i == 5 else f'Ctrl+{i+1}')
             if i != 5:
-                rail.addWidget(item)
+                self.navigation.layout().addWidget(item)
             self.nav.append(item)
         rail.addStretch()
         self.status = label('就绪','heading')
@@ -640,8 +637,7 @@ class Desktop(QMainWindow):
         for widget in self.rail_extras:
             widget.setVisible(not compact)
         for item in self.nav:
-            item.setText('' if compact else item.toolTip())
-            item.setStyleSheet('padding:0;text-align:center' if compact else '')
+            item.compact(compact)
 
     def apply_theme(self, dark):
         QApplication.styleHints().setColorScheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
@@ -656,8 +652,9 @@ class Desktop(QMainWindow):
             self.moth.setVisible(paper and len(self.metrics[0].text()) < 6)
             self.toggle.setIcon(nav_icon(7,paper,dark))
             self.search_icon.setIcon(nav_icon(6,paper,dark))
-            for i, item in enumerate(self.nav):
-                item.setIcon(nav_icon(i,paper,dark))
+            self.navigation.update()
+            for item in self.nav:
+                item.update()
             for frame in self.findChildren(Lift):
                 frame.shadow.setEnabled(not paper)
                 frame.animation.stop()
@@ -734,11 +731,12 @@ class Desktop(QMainWindow):
         self.tabs.switch(index)
         self.create_action.setVisible(index not in (1,5))
         self.refresh_button.setVisible(index != 5)
-        self.title.setText(self.nav[index].toolTip())
+        self.title.setText(self.nav[index].accessibleName())
         self.crumb.setText('工作台   /   ' + self.title.text())
         self.drawer_open = False
         self.reflow()
         self.viewport.verticalScrollBar().setValue(0)
+        self.navigation.select(index)
         for i, item in enumerate(self.nav):
             item.setChecked(i == index)
 

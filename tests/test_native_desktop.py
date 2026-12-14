@@ -326,6 +326,38 @@ class NativeDesktopTests(unittest.TestCase):
                 window.close()
                 window.deleteLater()
 
+    def test_sidebar_soft_selection_and_compact_labels(self):
+        with TemporaryDirectory() as tmp:
+            window = Desktop(tmp)
+            try:
+                window.resize(1320, 900)
+                window.show()
+                self.app.processEvents()
+                self.assertTrue(all(not item.toolTip() for item in window.nav))
+                QTest.mouseClick(window.nav[4], Qt.LeftButton)
+                slide = window.navigation.slide
+                slide.setCurrentTime(100)
+                mid = window.navigation.position
+                self.assertTrue(0 < mid < 4)
+                QTest.mouseClick(window.nav[0], Qt.LeftButton)
+                self.assertAlmostEqual(window.navigation.position, mid)
+                slide.setCurrentTime(slide.duration())
+                self.assertEqual(window.navigation.position, 0)
+                window.motion.setChecked(True)
+                QTest.mouseClick(window.nav[3], Qt.LeftButton)
+                self.assertEqual(window.navigation.position, 3)
+                self.assertEqual(slide.state().name, 'Stopped')
+                window.toggle.click()
+                self.assertEqual(window.nav[3].toolTip(), '任务历史')
+                self.assertEqual(window.nav[3].text(), '')
+                window.nav[5].click()
+                self.assertEqual(window.title.text(), '设置')
+                self.assertEqual(window.navigation.amount, 0)
+                window.motion.setChecked(False)
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_interruptible_motion_and_task_phases(self):
         window = Desktop(self.settings.fileName() + '-data')
         try:

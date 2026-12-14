@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from PySide6.QtCore import Qt, QRectF, QEasingCurve, QVariantAnimation
-from PySide6.QtGui import QColor, QPainter, QPixmap, QIcon, QPen, QFont, QFontDatabase
+from PySide6.QtGui import QPainterPath, QColor, QPainter, QPixmap, QIcon, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QGraphicsDropShadowEffect, QFrame,
                                QApplication)
 from workbench_preview import fold_state_sql
@@ -27,9 +27,6 @@ QLabel#hint {color:#6b8e8e;font-size:12px;font-weight:500;letter-spacing:0.48px}
 QPushButton,QToolButton {background:rgba(255,255,255,204);border:none;border-radius:12px;padding:10px 16px;font-weight:500}
 QPushButton:hover {background:rgba(74,157,154,30);color:#3d8380}
 QPushButton:focus,QCheckBox:focus {border:1px solid rgba(74,157,154,100)}
-QPushButton#nav {text-align:left;background:transparent;padding:0 16px;height:40px}
-QPushButton#nav:hover {background:rgba(255,255,255,153)}
-QPushButton#nav:checked {color:#3d8380;background:rgba(74,157,154,31);font-weight:600}
 QPushButton#primary {background:#4a9d9a;color:white;font-size:15px;font-weight:500;padding:12px 24px}
 QPushButton#primary:hover {background:#3d8380}
 QPushButton:disabled,QPushButton#primary:disabled {color:#938681;background:#eee8e2}
@@ -218,39 +215,56 @@ def nav_icon(index, paper=False, dark=False):
     with QPainter(tile) as p:
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(QPen(QColor(('#b0aea5' if dark else '#3d3d3a') if paper else '#6b8e8e'),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
-        if index == 5:
-            p.drawEllipse(14,14,12,12)
-            p.translate(20,20)
-            for _ in range(8):
-                p.drawLine(-3,-17,3,-17)
-                p.drawLine(3,-17,5,-13)
-                p.drawLine(5,-13,8,-11)
-                p.drawLine(8,-11,10,-14)
-                p.rotate(45)
-        elif index == 7:
-            for y in (9,20,31):
-                p.drawLine(5,y,35,y)
-        elif index == 6:
-            p.drawEllipse(4,4,22,22)
-            p.drawLine(24,24,35,35)
-        elif index == 0:
-            for x in (4,23):
-                for y in (4,23):
-                    p.drawRoundedRect(x,y,13,13,3,3)
-        elif index == 1:
-            p.drawEllipse(4,4,32,32)
-            p.drawLine(13,20,27,20)
-            p.drawLine(20,13,20,27)
-        elif index == 2:
-            p.drawRoundedRect(3,6,34,28,4,4)
-            p.drawLine(3,15,37,15)
-            p.drawLine(15,15,15,34)
-        elif index == 3:
-            p.drawEllipse(4,4,32,32)
-            p.drawLine(20,10,20,20)
-            p.drawLine(20,20,28,25)
-        else:
-            p.drawRoundedRect(7,3,26,34,4,4)
-            for y in (12,20,28):
-                p.drawLine(14,y,26,y)
+        paint_symbol(p, index)
     return QIcon(tile)
+
+
+def paint_symbol(p, index):
+    if index == 5:
+        p.drawEllipse(14,14,12,12)
+        p.translate(20,20)
+        for _ in range(8):
+            p.drawLine(-3,-17,3,-17)
+            p.drawLine(3,-17,5,-13)
+            p.drawLine(5,-13,8,-11)
+            p.drawLine(8,-11,10,-14)
+            p.rotate(45)
+    elif index == 7:
+        for y in (9,20,31):
+            p.drawLine(5,y,35,y)
+    elif index == 6:
+        p.drawEllipse(4,4,22,22)
+        p.drawLine(24,24,35,35)
+    elif index == 0:
+        for x, y, h in ((4,4,18), (4,28,8), (23,4,8), (23,18,18)):
+            p.drawRoundedRect(x, y, 13, h, 3, 3)
+    elif index == 1:
+        p.drawRoundedRect(4, 4, 32, 32, 9, 9)
+        p.drawLine(13,20,27,20)
+        p.drawLine(20,13,20,27)
+    elif index == 2:
+        bubble = QPainterPath()
+        bubble.moveTo(11, 5)
+        bubble.lineTo(29, 5)
+        bubble.quadTo(36, 5, 36, 12)
+        bubble.lineTo(36, 23)
+        bubble.quadTo(36, 30, 29, 30)
+        bubble.lineTo(18, 30)
+        bubble.lineTo(9, 36)
+        bubble.lineTo(9, 30)
+        bubble.quadTo(4, 29, 4, 23)
+        bubble.lineTo(4, 12)
+        bubble.quadTo(4, 5, 11, 5)
+        p.drawPath(bubble)
+        p.drawLine(13,14,27,14)
+        p.drawLine(13,21,21,21)
+    elif index == 3:
+        p.drawArc(4,4,32,32,195*16,322*16)
+        p.drawLine(4,7,4,15)
+        p.drawLine(4,15,12,15)
+        p.drawLine(20,11,20,20)
+        p.drawLine(20,20,27,24)
+    else:
+        p.drawRoundedRect(5,3,30,34,6,6)
+        for x, y in ((13,22), (20,12), (27,17)):
+            p.drawLine(x,y,x,28)

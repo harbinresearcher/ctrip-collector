@@ -44,9 +44,6 @@ def paper_style(dark):
     QPushButton:hover {background:@oat-warm}
     QPushButton:focus,QCheckBox:focus {border:1px solid @cloud-dark}
     QPushButton#toggle {padding:0;background:transparent}
-    QPushButton#nav {text-align:left;background:transparent;border-radius:0;padding:0 12px;height:40px;color:@slate-medium}
-    QPushButton#nav:hover {text-decoration:underline;color:@slate-dark}
-    QPushButton#nav:checked {color:@slate-dark;font-weight:600;border-left:1px solid @slate-dark}
     QPushButton#primary {background:@clay;color:#ffffff;font-size:15px;font-weight:500;padding:12px 24px;border-radius:8px}
     QPushButton#primary:hover {background:@clay-deep}
     QPushButton:disabled,QPushButton#primary:disabled {color:@cloud-dark;background:@ivory-medium}
