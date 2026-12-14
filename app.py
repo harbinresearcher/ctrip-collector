@@ -25,6 +25,7 @@ from multi_discovery import discover_many, resume_details
 from region_seeds import discover_regions
 from coverage_report import write_coverage_report
 from coverage_audit import write_coverage_audit
+from environment_check import check_environment, install_missing
 from phone_queue import write_phone_queue
 from gap_collect import MAX_WORKERS, collect_gaps
 from drive import drive_rounds
@@ -317,6 +318,10 @@ def main():
     parser.add_argument('--gui-smoke', action='store_true')
     parser.add_argument('--coverage', action='store_true', help='统计输出目录内已有网络评论及字段覆盖')
     parser.add_argument('--audit', action='store_true', help='对账输出目录内已有证据：平台目标数、已采数与缺口原因')
+    parser.add_argument('--check-env', action='store_true',
+                        help='首次使用前自检：Python、运行库、ADB、浏览器、OCR、输出目录与设备')
+    parser.add_argument('--install-env', action='store_true',
+                        help='配合 --check-env：自动补齐能自动安装的缺失项（运行库、ADB）')
     parser.add_argument('--backup', metavar='目录',
                         help='把输出目录备份到指定目录：SQLite 用 VACUUM INTO，其余证据原样复制并写摘要清单')
     parser.add_argument('--verify-backup', metavar='目录', help='按清单核对备份目录的文件摘要与表行数')
@@ -460,6 +465,23 @@ def main():
             if not result.get('ok'):
                 raise SystemExit(1)
         return
+    # 3.0.1.2 首次使用自检：默认只读探测；加 --install-env 才补齐能自动装的项。
+    if args.check_env or args.install_env:
+        if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions,
+                args.hotel_public, args.shopping_district is not None, args.collect, args.capture_ai,
+                args.import_capture, args.download_media, args.coverage, args.audit, args.collect_gaps,
+                args.drive, args.workbench)):
+            parser.error('--check-env 不能与采集任务或其它统计命令同时使用')
+        report = check_environment(args.output, adapter=args.adb)
+        installed = []
+        if args.install_env and report['missing']:
+            installed = install_missing(report, args.output,
+                                        frozen=bool(getattr(sys, 'frozen', False)))
+            report = check_environment(args.output, adapter=args.adb)
+        report['installed'] = installed
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        # 3.0.1.3 缺必需项时用退出码反映，脚本才能判断要不要继续。
+        raise SystemExit(0 if report['ready'] else 1)
     # 3.0.2 覆盖对账只读取落盘证据；与采集任务、覆盖统计互斥，避免参数混用。
     if args.audit:
         if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions, args.hotel_public,
