@@ -17,7 +17,7 @@ from mobile_review_research import open_mobile_review_research
 from mobile_review_recovery import open_saved_review_sample
 from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from desktop_frame import TitleBar, resize_hit
-from desktop_preferences import Preferences, Switch, logo
+from desktop_preferences import Preferences, RepoLink, Switch, logo
 from desktop_nav import NavGroup, NavItem
 from desktop_paper import Specimen, paper_style
 from app_hotel_batch import load_batch, read_batch_source, selection_digest
@@ -211,8 +211,9 @@ class Desktop(QMainWindow):
         rail.setContentsMargins(16,32,16,24)
         rail.setSpacing(8)
         brand = QHBoxLayout()
-        icon = self.brand_icon = QLabel()
-        icon.setPixmap(self.windowIcon().pixmap(32,32))
+        # 品牌位留给仓库入口：点它打开 GitHub；窗口图标才是小橘子。
+        icon = self.brand_icon = RepoLink(self)
+        icon.setFixedSize(26, 26)
         brand.addWidget(icon)
         self.brand = label('携程采集工作台','heading')
         brand.addWidget(self.brand,1)
@@ -639,7 +640,8 @@ class Desktop(QMainWindow):
         self.settings.setValue('paper',paper)
         self.setWindowIcon(logo(paper))
         if hasattr(self, 'feature'):
-            self.brand_icon.setPixmap(self.windowIcon().pixmap(32,32))
+            if hasattr(self.brand_icon, 'setPixmap'):
+                self.brand_icon.setPixmap(self.windowIcon().pixmap(32,32))
             self.feature.setProperty('featured',paper)
             self.moth.setVisible(paper and len(self.metrics[0].text()) < 6)
             self.toggle.setIcon(nav_icon(7,paper,dark))

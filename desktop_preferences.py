@@ -56,30 +56,53 @@ MARK = 32
 PAD = 4
 
 
+PIXEL = (
+    '.......ll...',
+    '......llll..',
+    '.....slll...',
+    '.....s......',
+    '...oooooo...',
+    '..oooooooo..',
+    '.oooOOooooo.',
+    '.oooOOooooo.',
+    '.oooooooooo.',
+    '.oooooooooo.',
+    '..oooooooo..',
+    '...oooooo...',
+    '....oooo....',
+)
+PIXEL_COLORS = {'o': '#ee7a2e', 'O': '#f8ae66', 'l': '#5f9440', 's': '#7a5230'}
+
+
+def orange_pixels():
+    """逐像素摆出来的小橘子；放大时用最近邻，边缘保持方块。"""
+    pixmap = QPixmap(12, 13)
+    pixmap.fill(Qt.transparent)
+    with QPainter(pixmap) as p:
+        for y, row in enumerate(PIXEL):
+            for x, key in enumerate(row):
+                if key in PIXEL_COLORS:
+                    p.fillRect(x, y, 1, 1, QColor(PIXEL_COLORS[key]))
+    return pixmap
+
+
+def pixel_orange(size):
+    """按整数倍放大，保持像素边缘干净。"""
+    master = orange_pixels()
+    factor = max(1, size // 13)
+    return master.scaled(12 * factor, 14 * factor, Qt.IgnoreAspectRatio, Qt.FastTransformation)
+
+
+def orange_icon():
+    icon = QIcon()
+    for size in (28, 42, 56, 84, 168):
+        icon.addPixmap(pixel_orange(size))
+    return icon
+
+
 def logo(paper=True):
-    # A folded paper fan with a compass-shaped opening.
-    tile = QPixmap(256, 256)
-    tile.fill(Qt.transparent)
-    with QPainter(tile) as p:
-        p.setRenderHint(QPainter.Antialiasing)
-        p.translate(128, 128)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor('#ca6747' if paper else '#398780'))
-        blade = QPainterPath()
-        blade.moveTo(19, -32)
-        blade.lineTo(81, -88)
-        blade.quadTo(86, -92, 91, -86)
-        blade.lineTo(112, -57)
-        blade.quadTo(117, -50, 108, -47)
-        blade.lineTo(32, -13)
-        blade.closeSubpath()
-        for _ in range(9):
-            p.drawPath(blade)
-            p.rotate(40)
-        p.setBrush(QColor('#df936e' if paper else '#e8b86d'))
-        p.rotate(16)
-        p.drawRoundedRect(QRectF(-19,-19,38,38), 9, 9)
-    return QIcon(tile)
+    # 窗口、任务栏和后台都用同一个小橘子。
+    return orange_icon()
 
 
 class Switch(QCheckBox):
@@ -301,6 +324,9 @@ class RepoLink(QWidget):
     def paintEvent(self, event):
         quiet, loud = self.tone()
         color = self.blend(quiet, loud)
+        box = min(self.width(), self.height()) - 2 * PAD
+        left = (self.width() - box) / 2
+        top = (self.height() - box) / 2
         with QPainter(self) as p:
             p.setRenderHint(QPainter.Antialiasing)
             if self.hasFocus() and keyboard():
@@ -308,8 +334,8 @@ class RepoLink(QWidget):
                 p.setBrush(Qt.NoBrush)
                 p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 8, 8)
             p.save()
-            p.translate(PAD, PAD)
-            p.scale(MARK / 16, MARK / 16)
+            p.translate(left, top)
+            p.scale(box / 16, box / 16)
             p.fillPath(self.mark, color)
             p.restore()
 
