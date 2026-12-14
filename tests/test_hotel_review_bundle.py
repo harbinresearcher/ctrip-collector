@@ -21,6 +21,18 @@ NAME = '示例酒店'
 
 
 class HotelReviewBundleTests(unittest.TestCase):
+    def test_old_count_frames_keep_display_strings_and_skip_absent_values(self):
+        from hotel_review_bundle import display_counts_csv
+        summary = dict(resource_id=123, name='=formula', captured_at='2026-12-13', display_count_observations=[
+            dict(stage='visible', sha256='a' * 64, topics=[dict(topic='设施', display_count='1万+')],
+                 review_filters=[dict(label='全部', display_count=None), dict(label='差评', display_count='0')])])
+        data, count = display_counts_csv(summary)
+        self.assertEqual(count, 2)
+        rows = list(csv.DictReader(io.StringIO(data.decode('utf-8-sig'))))
+        self.assertEqual([row['display_count'] for row in rows], ['1万+', '0'])
+        self.assertEqual(rows[0]['hotel_name'], "'=formula")
+        self.assertTrue(all(not row['score_text'] for row in rows))
+
     def test_table_preserves_lead_and_quotes_spreadsheet_formulas(self):
         import hashlib
         from hotel_review_bundle import add_summary_table
@@ -138,6 +150,22 @@ class HotelReviewBundleTests(unittest.TestCase):
                                      ['设施与活动', '卫生与环境', '客人建议'])
                     self.assertEqual([item['stage'] for item in summary['display_count_observations']],
                                      ['preview', 'expanded'])
+                    table = saved.read('ai-counts.csv')
+                    counts = list(csv.DictReader(io.StringIO(table.decode('utf-8-sig'))))
+                    self.assertEqual([(row['stage'], row['display_count']) for row in counts
+                                      if row['label'] == '设施与活动'], [('preview', '3364'), ('expanded', '3372')])
+                    self.assertIn(('review_filter', '全部', '5722'),
+                                  [(row['type'], row['label'], row['display_count']) for row in counts])
+                    self.assertEqual(len(set(row['ui_sha256'] for row in counts)), 2)
+                    ratings = [row for row in counts if row['type'] == 'rating']
+                    self.assertEqual(len(ratings), 8)
+                    self.assertEqual([(row['stage'], row['score_text']) for row in ratings
+                                      if row['label'] == '设施'], [('preview', '4.6'), ('expanded', '4.6')])
+                    self.assertTrue(all(not row['display_count'] for row in ratings))
+                    info = json.loads(saved.read('manifest.json'))['ai_summary']['table']['counts']
+                    self.assertEqual(info['rows'], len(counts))
+            with open_mobile_review_research(folder, result['run_id']) as body, zipfile.ZipFile(body) as saved:
+                self.assertEqual(saved.read('ai-counts.csv'), table)
 
     def test_expansion_keeps_summary_and_first_reviews_when_return_unverified(self):
         preview = (FIXTURES / 'hotel-comments.xml').read_text('utf-8')
@@ -185,7 +213,7 @@ class HotelReviewBundleTests(unittest.TestCase):
             capture_ai(ai, 'hotel', '同号不同名', '123', folder, stop=Event(), include_gallery=False)
             capture_ai(ai, 'hotel', NAME, '456', folder, stop=Event(), include_gallery=False)
             with open_hotel_review_bundle(folder, snapshot) as body, zipfile.ZipFile(body) as saved:
-                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'ai-sections.csv', 'review-sample.csv'})
+                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'ai-sections.csv', 'ai-counts.csv', 'review-sample.csv'})
                 manifest = json.loads(saved.read('manifest.json'))
                 summary = json.loads(saved.read('ai-summary.json'))
                 rows = list(csv.DictReader(io.StringIO(saved.read('review-sample.csv').decode('utf-8-sig'))))
@@ -214,7 +242,7 @@ class HotelReviewBundleTests(unittest.TestCase):
             capture_path.write_text(json.dumps(stale, ensure_ascii=False), 'utf-8')
 
             with open_hotel_review_bundle(folder, snapshot) as body, zipfile.ZipFile(body) as saved:
-                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'ai-sections.csv', 'review-sample.csv'})
+                self.assertEqual(set(saved.namelist()), {'manifest.json', 'ai-summary.json', 'ai-sections.csv', 'ai-counts.csv', 'review-sample.csv'})
                 summary = json.loads(saved.read('ai-summary.json'))
                 self.assertEqual(summary['display_count_observations'], original['display_count_observations'])
 

@@ -90,7 +90,15 @@ class NativeDesktopTests(unittest.TestCase):
                     self.assertTrue(window.review_csv.isEnabled())
                 self.assertEqual(existing.read_bytes(), before)
                 summary = json.loads(next((folder / 'ai').glob('*.json')).read_text('utf8'))
+                window.show_report(summary)
+                counts_file = folder / 'ai-counts.csv'
+                with patch('desktop.QFileDialog.getSaveFileName', return_value=(str(counts_file), '')):
+                    window.ai_counts.click()
+                with counts_file.open(encoding='utf-8-sig', newline='') as stream:
+                    counts = list(csv.DictReader(stream))
+                self.assertIn('3364', [row['display_count'] for row in counts])
                 ai_rows = self.check_report_csv(window, summary, folder)
+                self.assertFalse(window.ai_counts.isVisible())
                 self.assertEqual(len(ai_rows), len(summary['lead']) + len(summary['sections']))
                 self.assertIn('linked_count_display', ai_rows[0])
                 self.assertFalse(window.review_zip.isVisible())

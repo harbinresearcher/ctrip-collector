@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QListWidget, QListWidgetItem, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
     QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
+from hotel_review_bundle import display_counts_csv
 from desktop_export import EXPORTS, is_ai_summary, report_csv
 from mobile_review_research import open_mobile_review_research
 from mobile_review_recovery import open_saved_review_sample
@@ -497,7 +498,8 @@ class Desktop(QMainWindow):
         self.report.setPlaceholderText('任务结束后在这里查看报告，或从历史记录中双击选择任务。')
         self.current_result = None
         self.export_report = button('导出数据 CSV', self.save_report_csv)
-        self.export_report.hide()
+        self.ai_counts = button('导出计数与评分 CSV', lambda: self.save_report_csv(counts=True))
+        self.ai_counts.setToolTip('按页面保留 AI 主题、点评筛选项的显示数量及分项评分')
         self.review_export = None
         self.review_csv = button('重导点评正文 CSV', lambda: self.save_reviews(False))
         self.review_zip = button('导出研究包 ZIP', lambda: self.save_reviews(True))
@@ -505,7 +507,7 @@ class Desktop(QMainWindow):
         self.review_zip.setToolTip('优先使用本次原始样本，附带可用的 AI 总结和采集说明')
         actions = QHBoxLayout()
         actions.addStretch()
-        for action in (self.export_report, self.review_csv, self.review_zip):
+        for action in (self.export_report, self.ai_counts, self.review_csv, self.review_zip):
             action.hide()
             actions.addWidget(action)
         report_layout.addLayout(actions)
@@ -1022,6 +1024,7 @@ class Desktop(QMainWindow):
         method = (self.current_result or {}).get('source_method')
         action = EXPORTS.get(method) if isinstance(method, str) else None
         report = self.current_result or {}
+        self.ai_counts.setVisible(is_ai_summary(report) and bool(report.get('display_count_observations')))
         if is_ai_summary(report):
             action = '导出 AI 总结 CSV'
         run_id = report.get('run_id')
@@ -1066,13 +1069,19 @@ class Desktop(QMainWindow):
         elif not self.active:
             self.status.setText('已导出点评')
 
-    def save_report_csv(self):
+    def save_report_csv(self, *, counts=False):
         result = self.current_result
         if not result:
             return
         try:
-            data = report_csv(self.output, result)
-            stem = 'hotel-ai-summary' if is_ai_summary(result) else result['source_method']
+            if counts:
+                data, rows = display_counts_csv(result)
+                if not rows:
+                    raise ValueError('当前总结中没有可见的计数或评分')
+                stem = 'hotel-ai-counts'
+            else:
+                data = report_csv(self.output, result)
+                stem = 'hotel-ai-summary' if is_ai_summary(result) else result['source_method']
             default = self.output / (stem + '.csv')
             path, _ = QFileDialog.getSaveFileName(self, '导出任务数据', str(default), 'CSV 文件 (*.csv)')
             if not path:

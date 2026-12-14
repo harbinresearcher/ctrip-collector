@@ -84,6 +84,29 @@ def latest_matching_summary(output, hotel_id, name, *, selected_file=None, run_i
     raise LookupError('没有找到同名且同编号的 AI 总结，请先采集该酒店的 AI 总结。')
 
 
+def display_counts_csv(summary):
+    """Keep each on-screen number tied to the frame where it was visible."""
+    text = io.StringIO(newline='')
+    writer = csv.writer(text)
+    writer.writerow(('hotel_id', 'hotel_name', 'captured_at', 'stage', 'type', 'position',
+                     'label', 'display_count', 'score_text', 'ui_sha256'))
+    count = 0
+    for frame in summary.get('display_count_observations', []):
+        for group, label_key, kind in (('topics', 'topic', 'topic'),
+                                       ('review_filters', 'label', 'review_filter'),
+                                       ('ratings', 'label', 'rating')):
+            for position, item in enumerate(frame.get(group, []), 1):
+                value = item.get('score_text' if kind == 'rating' else 'display_count')
+                if value is None or value == '':
+                    continue
+                row = (summary['resource_id'], summary['name'], summary['captured_at'], frame['stage'],
+                       kind, position, item.get(label_key), '' if kind == 'rating' else value,
+                       value if kind == 'rating' else '', frame['sha256'])
+                writer.writerow(csv_cell(field) for field in row)
+                count += 1
+    return text.getvalue().encode('utf-8-sig', 'backslashreplace'), count
+
+
 def summary_csv(summary, *, same_run):
     # The app displays counts beside topics, without identifying individual reviews.
     text = io.StringIO(newline='')
@@ -105,7 +128,12 @@ def summary_csv(summary, *, same_run):
 def add_summary_table(archive, summary, *, same_run):
     data, count = summary_csv(summary, same_run=same_run)
     with io.BytesIO(data) as stream:
-        return {'rows': count, **artifact_info('ai-sections.csv', stream, archive)}
+        info = {'rows': count, **artifact_info('ai-sections.csv', stream, archive)}
+    data, rows = display_counts_csv(summary)
+    if rows:
+        with io.BytesIO(data) as stream:
+            info['counts'] = {'rows': rows, **artifact_info('ai-counts.csv', stream, archive)}
+    return info
 
 
 def open_hotel_review_bundle(output, snapshot):

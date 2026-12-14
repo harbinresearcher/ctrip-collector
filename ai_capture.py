@@ -50,7 +50,7 @@ def count_observation(parsed, digest):
     return {'stage': stage, 'sha256': digest,
             'topics': [{'topic': row['topic'], 'display_count': row['linked_count']}
                        for row in parsed['sections'] if row['linked_count'] is not None],
-            'review_filters': parsed['review_filter_labels']}
+            'review_filters': parsed['review_filter_labels'], 'ratings': parsed['rating_dimensions']}
 
 
 def compare_display_counts(parsed, digest, *, preview=None):
