@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from app_hotel_batch import open_hotel_batch_csv
+from hotel_review_bundle import summary_csv
 from hotel_list_export import hotel_list_rows
 from hotel_quote_export import csv_cell, quote_rows
 
@@ -49,7 +50,18 @@ def cell(value):
     return csv_cell('' if value is None else str(value))
 
 
+def is_ai_summary(result):
+    return (result.get('source') == 'ctrip_android_ui' and result.get('generated_by_ai') is True
+            and result.get('kind') == 'hotel' and isinstance(result.get('sections'), list)
+            and isinstance(result.get('lead'), list))
+
+
 def report_csv(folder, result):
+    if is_ai_summary(result):
+        data, count = summary_csv(result, same_run=bool(result.get('review_run_id')))
+        if not count:
+            raise ValueError('未读取到 AI 总结正文')
+        return data
     if result['source_method'] == 'android_hotel_detail_batch':
         filename = f"hotel-detail-batch-{result.get('batch_id')}.json"
         with open_hotel_batch_csv(folder, filename, expected=result) as stream:

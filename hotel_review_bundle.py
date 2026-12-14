@@ -84,7 +84,7 @@ def latest_matching_summary(output, hotel_id, name, *, selected_file=None, run_i
     raise LookupError('没有找到同名且同编号的 AI 总结，请先采集该酒店的 AI 总结。')
 
 
-def add_summary_table(archive, summary, *, same_run):
+def summary_csv(summary, *, same_run):
     # The app displays counts beside topics, without identifying individual reviews.
     text = io.StringIO(newline='')
     writer = csv.writer(text)
@@ -99,7 +99,12 @@ def add_summary_table(archive, summary, *, same_run):
                 record.get('topic'), record['body'], record.get('linked_count'))
             writer.writerow(csv_cell(value) for value in (*common, kind, position, *fields))
             count += 1
-    with io.BytesIO(text.getvalue().encode('utf-8-sig', 'backslashreplace')) as stream:
+    return text.getvalue().encode('utf-8-sig', 'backslashreplace'), count
+
+
+def add_summary_table(archive, summary, *, same_run):
+    data, count = summary_csv(summary, same_run=same_run)
+    with io.BytesIO(data) as stream:
         return {'rows': count, **artifact_info('ai-sections.csv', stream, archive)}
 
 

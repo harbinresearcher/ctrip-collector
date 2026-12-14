@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QSaveFile, QVariantAnimation, Qt, QSize, QTimer, QUrl, QSettings
+from PySide6.QtCore import QThread, QIODevice, QSaveFile, QVariantAnimation, Qt, QSize, QTimer, QUrl, QSettings
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap, QColor, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout,
@@ -12,7 +12,10 @@ from PySide6.QtWidgets import (
     QListWidget, QListWidgetItem, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter,
     QGraphicsBlurEffect, QBoxLayout, QScrollArea, QFileDialog, QMessageBox,
 )
-from desktop_export import EXPORTS, report_csv
+from desktop_export import EXPORTS, is_ai_summary, report_csv
+from mobile_review_research import open_mobile_review_research
+from mobile_review_recovery import open_saved_review_sample
+from mobile_scoped_store import MOBILE_REVIEW_RUN_ID
 from desktop_paper import Specimen, paper_style
 from app_hotel_batch import load_batch, read_batch_source, selection_digest
 from app_hotel_list_navigation import hotel_list_target
@@ -113,6 +116,29 @@ def logo(paper=False):
             paint.setBrush(QColor('#e3dacc' if paper else '#e8b86d' if x == 13 else '#ffffff'))
             paint.drawRoundedRect(x, 51-height, 10, height, 3, 3)
     return QIcon(tile)
+
+
+class ReviewExport(QThread):
+    def __init__(self, owner, folder, run_id, path, bundle):
+        super().__init__(owner)
+        self.folder, self.run_id, self.path = folder, run_id, path
+        self.open_stream = open_mobile_review_research if bundle else open_saved_review_sample
+        self.error = None
+
+    def run(self):
+        try:
+            with self.open_stream(self.folder, self.run_id) as stream:
+                target = QSaveFile(self.path)
+                if not target.open(QIODevice.WriteOnly):
+                    raise OSError(target.errorString())
+                while block := stream.read(256 * 1024):
+                    if target.write(block) != len(block):
+                        target.cancelWriting()
+                        raise OSError(target.errorString())
+                if not target.commit():
+                    raise OSError(target.errorString())
+        except Exception as error:
+            self.error = str(error) or type(error).__name__
 
 
 class Desktop(QMainWindow):
@@ -472,7 +498,17 @@ class Desktop(QMainWindow):
         self.current_result = None
         self.export_report = button('导出数据 CSV', self.save_report_csv)
         self.export_report.hide()
-        report_layout.addWidget(self.export_report, 0, Qt.AlignRight)
+        self.review_export = None
+        self.review_csv = button('重导点评正文 CSV', lambda: self.save_reviews(False))
+        self.review_zip = button('导出研究包 ZIP', lambda: self.save_reviews(True))
+        self.review_csv.setToolTip('按本次采集的点评顺序，导出数据库中当前可用的正文')
+        self.review_zip.setToolTip('优先使用本次原始样本，附带可用的 AI 总结和采集说明')
+        actions = QHBoxLayout()
+        actions.addStretch()
+        for action in (self.export_report, self.review_csv, self.review_zip):
+            action.hide()
+            actions.addWidget(action)
+        report_layout.addLayout(actions)
         report_layout.addWidget(self.report, 1)
         self.tabs.addWidget(report_panel)
         self.history.cellDoubleClicked.connect(self.open_run)
@@ -985,10 +1021,50 @@ class Desktop(QMainWindow):
         self.current_result = result if isinstance(result, dict) else None
         method = (self.current_result or {}).get('source_method')
         action = EXPORTS.get(method) if isinstance(method, str) else None
+        report = self.current_result or {}
+        if is_ai_summary(report):
+            action = '导出 AI 总结 CSV'
+        run_id = report.get('run_id')
+        reviews = (isinstance(run_id, str) and bool(MOBILE_REVIEW_RUN_ID.fullmatch(run_id))
+                   and report.get('kind') in KINDS and bool(report.get('object_id'))
+                   and 'sample_csv_count' in report)
+        self.review_csv.setVisible(reviews)
+        self.review_zip.setVisible(reviews)
         self.export_report.setVisible(bool(action))
         self.export_report.setText(action or '')
         content = saved if saved is not None else result
         self.report.setPlainText('' if content is None else json.dumps(content, ensure_ascii=False, indent=2))
+
+    def save_reviews(self, bundle):
+        if self.review_export and self.review_export.isRunning():
+            return
+        run_id = self.current_result['run_id']
+        folder = self.output
+        ext = 'zip' if bundle else 'csv'
+        default = folder / f'reviews-{run_id}.{ext}'
+        path, _ = QFileDialog.getSaveFileName(self, '导出本次点评', str(default), f'{ext.upper()} (*.{ext})')
+        if not path:
+            return
+        if Path(path).suffix.lower() != '.' + ext:
+            QMessageBox.warning(self, '导出失败', f'请选择 .{ext} 文件名')
+            return
+        if self.review_export:
+            self.review_export.deleteLater()
+        self.review_csv.setEnabled(False)
+        self.review_zip.setEnabled(False)
+        self.status.setText('正在导出点评…')
+        self.review_export = ReviewExport(self, folder, run_id, path, bundle)
+        self.review_export.finished.connect(self.reviews_saved)
+        self.review_export.start()
+
+    def reviews_saved(self):
+        self.review_csv.setEnabled(True)
+        self.review_zip.setEnabled(True)
+        if self.review_export.error:
+            self.status.setText('导出失败')
+            QMessageBox.warning(self, '导出失败', self.review_export.error)
+        elif not self.active:
+            self.status.setText('已导出点评')
 
     def save_report_csv(self):
         result = self.current_result
@@ -996,7 +1072,8 @@ class Desktop(QMainWindow):
             return
         try:
             data = report_csv(self.output, result)
-            default = self.output / (result['source_method'] + '.csv')
+            stem = 'hotel-ai-summary' if is_ai_summary(result) else result['source_method']
+            default = self.output / (stem + '.csv')
             path, _ = QFileDialog.getSaveFileName(self, '导出任务数据', str(default), 'CSV 文件 (*.csv)')
             if not path:
                 return
@@ -1104,6 +1181,10 @@ class Desktop(QMainWindow):
         self.body.setPlainText('\n\n'.join(lines))
 
     def closeEvent(self, event):
+        if self.review_export and self.review_export.isRunning():
+            self.status.setText('正在导出，请完成后关闭')
+            event.ignore()
+            return
         if self.active and self.manager.worker and self.manager.worker.is_alive():
             event.ignore()
             if not self.closing and QMessageBox.question(self, '正在采集', '停止任务并在保存后退出？') == QMessageBox.Yes:

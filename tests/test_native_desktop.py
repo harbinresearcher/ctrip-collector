@@ -44,6 +44,60 @@ class NativeDesktopTests(unittest.TestCase):
         window.navigate(1)
         return rows
 
+    def test_review_exports_and_ai_sections(self):
+        import json
+        from threading import Event
+        from zipfile import ZipFile
+        from workbench_jobs import make_job
+
+        with TemporaryDirectory() as tmp, patch('workbench_app_jobs.Adb') as factory:
+            folder = Path(tmp)
+            device = factory.return_value.__enter__.return_value
+            device.snapshot.return_value = (Path(__file__).parent / 'fixtures' / 'hotel-comments.xml').read_text('utf8')
+            request = dict(mode='app_reviews', kind='hotel', name='长白山万达锦华度假酒店', resource_id='123',
+                           limit=1, max_swipes=1, save_visible_ai=True)
+            result = make_job(request, tmp, 'adb')(Event(), lambda _: None)
+            window = Desktop(tmp)
+            try:
+                window.show()
+                window.navigate(4)
+                window.show_report(result)
+                for action, filename in [(window.review_csv, 'body.csv'), (window.review_zip, 'research.zip')]:
+                    self.assertTrue(action.isVisible())
+                    with patch('desktop.QFileDialog.getSaveFileName', return_value=(str(folder / filename), '')):
+                        action.click()
+                        worker = window.review_export
+                        self.assertTrue(worker.wait(5000))
+                        self.assertIsNone(worker.error)
+                        self.app.processEvents()
+                with (folder / 'body.csv').open(encoding='utf-8-sig', newline='') as stream:
+                    rows = list(csv.DictReader(stream))
+                self.assertEqual(len(rows), 1)
+                self.assertTrue(rows[0]['content'])
+                with ZipFile(folder / 'research.zip') as bundle:
+                    self.assertIn('reviews.csv', bundle.namelist())
+                    self.assertIn('ai-sections.csv', bundle.namelist())
+                    self.assertEqual(json.loads(bundle.read('manifest.json'))['run_id'], result['run_id'])
+                existing = folder / 'body.csv'
+                before = existing.read_bytes()
+                window.show_report(dict(result, run_id='20261122T214455-012abc'))
+                with patch('desktop.QFileDialog.getSaveFileName', return_value=(str(existing), '')), \
+                        patch('desktop.QMessageBox.warning') as warning:
+                    window.review_csv.click()
+                    self.assertTrue(window.review_export.wait(5000))
+                    self.app.processEvents()
+                    warning.assert_called_once()
+                    self.assertTrue(window.review_csv.isEnabled())
+                self.assertEqual(existing.read_bytes(), before)
+                summary = json.loads(next((folder / 'ai').glob('*.json')).read_text('utf8'))
+                ai_rows = self.check_report_csv(window, summary, folder)
+                self.assertEqual(len(ai_rows), len(summary['lead']) + len(summary['sections']))
+                self.assertIn('linked_count_display', ai_rows[0])
+                self.assertFalse(window.review_zip.isVisible())
+            finally:
+                window.close()
+                window.deleteLater()
+
     def test_report_export_follows_history_and_clears(self):
         with TemporaryDirectory() as tmp:
             window = Desktop(tmp)
