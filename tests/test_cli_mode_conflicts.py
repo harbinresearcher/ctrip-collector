@@ -49,6 +49,32 @@ class ModeConflictTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 2, result.stderr[-300:])
         logger.info('单独只读命令用例完成')
 
+    def test_check_env_and_phone_queue_rejected_with_backup(self):
+        # /* ===== 步骤4：自检/队列与备份类命令混用；数据源：临时目录；操作：1) 必须报错 ===== */
+        logger.info('开始自检与备份类互斥用例')
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            backup = folder / 'backup'
+            backup.mkdir()
+            for head, tail in ((('--check-env',), ('--backup', str(backup))),
+                               (('--check-env',), ('--verify-backup', str(backup))),
+                               (('--check-env',), ('--phone-queue',)),
+                               (('--phone-queue',), ('--backup', str(backup))),
+                               (('--phone-queue',), ('--verify-backup', str(backup)))):
+                with self.subTest(head=head, tail=tail):
+                    result = run(*head, *tail, '--output', str(folder))
+                    self.assertEqual(result.returncode, 2, result.stdout[-300:] + result.stderr[-300:])
+        logger.info('自检与备份类互斥用例完成')
+
+    def test_single_backup_command_still_runs(self):
+        # /* ===== 步骤5：单独备份不能被误拦 ===== */
+        logger.info('开始单独备份用例')
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            result = run('--backup', str(folder / 'out'), '--output', str(folder))
+            self.assertNotEqual(result.returncode, 2, result.stderr[-300:])
+        logger.info('单独备份用例完成')
+
 
 if __name__ == '__main__':
     unittest.main()

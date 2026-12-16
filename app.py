@@ -305,7 +305,8 @@ def guard_environment_cli(parser, args):
     """--check-env 是独立只读命令：和其它运行模式混用就直接报错，避免被静默忽略。"""
     conflicts = ('url', 'url_file', 'city_list', 'region_seeds', 'resume_regions', 'hotel_public',
                  'collect', 'capture_ai', 'import_capture', 'download_media', 'coverage', 'audit',
-                 'collect_gaps', 'drive', 'workbench', 'desktop', 'gui_smoke', 'check')
+                 'collect_gaps', 'drive', 'workbench', 'desktop', 'gui_smoke', 'check',
+                 'phone_queue', 'backup', 'verify_backup')
     if any(getattr(args, name, None) for name in conflicts) or getattr(args, 'shopping_district', None) is not None:
         parser.error('--check-env 不能与采集任务、桌面或工作台同时使用')
 
@@ -460,8 +461,9 @@ def main():
     if args.phone_queue:
         if any((args.url, args.url_file, args.city_list, args.region_seeds, args.resume_regions, args.hotel_public,
                 args.shopping_district is not None, args.collect, args.capture_ai, args.import_capture,
-                args.download_media, args.coverage, args.collect_gaps, args.drive, args.audit, args.check)):
-            parser.error('--phone-queue 不能与采集任务、覆盖统计、对账或设备自检同时使用')
+                args.download_media, args.coverage, args.collect_gaps, args.drive, args.audit, args.check,
+                args.backup, args.verify_backup)):
+            parser.error('--phone-queue 不能与采集任务、统计、备份或设备自检同时使用')
         if args.max_objects < 1:
             parser.error('max-objects 必须大于零')
         print(json.dumps(write_phone_queue(args.output, args.max_objects,
