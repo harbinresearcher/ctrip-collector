@@ -466,9 +466,14 @@ def main():
             parser.error('--phone-queue 不能与采集任务、统计、备份或设备自检同时使用')
         if args.max_objects < 1:
             parser.error('max-objects 必须大于零')
-        print(json.dumps(write_phone_queue(args.output, args.max_objects,
-                                          reverify_identity=args.reverify_identity),
-                         ensure_ascii=False, indent=2))
+        queue_report = write_phone_queue(args.output, args.max_objects,
+                                         reverify_identity=args.reverify_identity)
+        print(json.dumps(queue_report, ensure_ascii=False, indent=2))
+        # 手机库读不出来时队列必然是空的，别让脚本以为「今天没有要采的对象」。
+        if queue_report.get('phone_database') == 'unreadable':
+            print('手机队列无法生成：reviews.sqlite3 读不出来（文件损坏或被占用），'
+                  '请先修复或换一个输出目录。', file=sys.stderr)
+            raise SystemExit(1)
         return
     # 3.0.1 备份与核对只碰输出目录，不采集；与所有采集入口互斥。
     if args.backup or args.verify_backup:
@@ -497,7 +502,17 @@ def main():
                 args.download_media, args.coverage, args.collect_gaps, args.drive, args.check,
                 args.phone_queue)):
             parser.error('--audit 不能与采集任务、覆盖统计或设备自检同时使用')
-        print(json.dumps(write_coverage_audit(args.output), ensure_ascii=False, indent=2))
+        report = write_coverage_audit(args.output)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        # 数据库存在但读不出来时，报告里的 complete 一定是 false；命令行再给退出码，
+        # 否则 --audit && ... 这类脚本会把「读不到」当成「采集完整」继续跑。
+        unreadable = [name for name, label in (('network_database', 'network.sqlite3'),
+                                              ('mobile_database', 'reviews.sqlite3'))
+                      if report.get(name) == 'unreadable']
+        if unreadable:
+            print('对账无法完成：' + '、'.join(unreadable) + ' 读不出来（文件损坏或被占用），'
+                  '请先修复或换一个输出目录。', file=sys.stderr)
+            raise SystemExit(1)
         return
     # 3.0.3 缺口续采先读对账再采；与对账、统计和其他采集入口互斥，避免参数混用。
     if args.collect_gaps:
