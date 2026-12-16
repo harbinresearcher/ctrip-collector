@@ -86,6 +86,14 @@ def latest_matching_summary(output, hotel_id, name, *, selected_file=None, run_i
 
 def summary_csv(summary, *, same_run):
     # The app displays counts beside topics, without identifying individual reviews.
+    # 旧版或手工改过的报告可能缺字段：把 KeyError 换成能照做的提示，别让导出弹出一句
+    # 「导出失败: 'expanded_boundary_visible'」。
+    missing = [key for key in ('resource_id', 'name', 'captured_at', 'expanded_boundary_visible') if key not in summary]
+    if missing:
+        raise ValueError('AI 总结报告缺少字段：' + '、'.join(missing) + '，请重新采集该任务后再导出')
+    sections = summary['sections']
+    if not all(isinstance(record, dict) and 'body' in record for record in sections):
+        raise ValueError('AI 总结分段缺少正文，无法导出；请重新采集该任务')
     text = io.StringIO(newline='')
     writer = csv.writer(text)
     writer.writerow(('hotel_id', 'hotel_name', 'captured_at', 'same_review_run', 'expanded_boundary_visible',
