@@ -193,6 +193,10 @@ def install_adb(runner=None, downloader=None, folder=None):
             archive = Path(tmp) / 'platform-tools.zip'
             download(PLATFORM_TOOLS_URL, archive)
             with zipfile.ZipFile(archive) as package:
+                # 目录里可能已有旧 adb.exe：必须先确认这次的包里确实带了它，
+                # 否则会把「上一版留下的可执行文件」当成这次安装成功。
+                if not any(name.replace('\\', '/').endswith('adb.exe') for name in package.namelist()):
+                    return False, '下载的压缩包里没有 adb.exe，安装未生效'
                 package.extractall(target.parent)
     except (OSError, zipfile.BadZipFile) as exc:
         return False, f'下载或解压失败：{exc}'
