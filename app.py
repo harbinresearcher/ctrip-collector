@@ -413,6 +413,10 @@ def main():
     # 导入时定死会让「换目录」的调用方（含测试）失效。
     if args.output is None:
         args.output = default_output_dir()
+    # 输出目录被同名文件占住时，后面各模式会抛出「当文件已存在时，无法创建该文件」，
+    # 看着像文件冲突，其实是路径选错了：这里直接说清。
+    if args.output.exists() and not args.output.is_dir():
+        parser.error(f'--output 必须是目录：{args.output} 是一个文件')
     # 3.0 --limit 的默认值跟模式走：--drive 每个对象每轮补 200 条（实测约 230 条/分钟），
     #     其他模式（含 --collect-gaps）保持原来的 500，不改既有命令的口径。
     if args.limit is None:

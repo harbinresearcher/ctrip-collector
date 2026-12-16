@@ -122,6 +122,9 @@ def probe_ocr(runner=None):
 
 def probe_output(folder):
     target = Path(folder).resolve()
+    if target.exists() and not target.is_dir():
+        return entry('output', '输出目录', True, 'missing',
+                     f'{target} 是一个文件，不是目录；请换一个目录或删掉该文件', None)
     try:
         target.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=target, prefix='.env-check-', delete=True):
