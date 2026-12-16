@@ -327,6 +327,17 @@ def guard_environment_cli(parser, args):
         parser.error('--check-env 不能与采集任务、桌面或工作台同时使用')
 
 
+def launch_desktop(output, adb, serial=None, gui_smoke=False):
+    """打开桌面工作台；缺 PySide6 时给一句能照做的提示，而不是把 ImportError 甩给用户。"""
+    try:
+        from desktop import launch
+    except ImportError as exc:
+        raise ValueError('缺少桌面组件（PySide6），无法打开桌面工作台：请先运行 '
+                         '`python app.py --check-env --install-env` 补齐依赖，'
+                         '或用 `--workbench` 打开网页工作台。') from exc
+    return launch(output, adb, serial, gui_smoke)
+
+
 def main():
     # /* ================================================================
     # 步骤3：选择运行入口
@@ -741,8 +752,7 @@ def main():
         if result['reason'] == 'error' or result['export_error']:
             raise SystemExit(1)
     else:
-        from desktop import launch
-        launch(args.output, args.adb, args.adb_serial, args.gui_smoke)
+        launch_desktop(args.output, args.adb, args.adb_serial, args.gui_smoke)
     logger.info('程序结束')
 
 
