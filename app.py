@@ -618,7 +618,12 @@ def main():
         if not args.url:
             return
     if args.url_file:
+        before = len(args.url)
         args.url.extend(line.strip() for line in args.url_file.read_text('utf-8-sig').splitlines() if line.strip())
+        # 3.1.2 文件里一条链接都没有时不能掉进最后的「无模式」分支：那会直接开桌面窗口，
+        #       命令行看上去像卡住，而且用户根本不知道文件是空的。
+        if len(args.url) == before:
+            parser.error('--url-file 里没有可用的链接，请确认文件内容')
     if args.hotel_public and not args.url:
         parser.error('--hotel-public 需要酒店详情链接或带 --collect-discovered 的酒店目录')
     # 3.1 自检只读取设备；命令行采集必须明确对象名称。
