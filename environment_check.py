@@ -173,7 +173,10 @@ def install_packages(runner=None, frozen=False):
     if frozen:
         return False, '安装包版本请重新运行安装程序补齐依赖'
     run = runner or _run
-    code, out, err = run([sys.executable, '-m', 'pip', 'install', '-r', 'requirements.txt'], timeout=600)
+    # requirements.txt 相对当前工作目录会失效：从别的目录启动（快捷方式、cd 到别处再运行）
+    # 时 pip 直接报「找不到文件」。这里用本模块所在目录的绝对路径。
+    script = Path(__file__).resolve().parent / 'requirements.txt'
+    code, out, err = run([sys.executable, '-m', 'pip', 'install', '-r', str(script)], timeout=600)
     if code == 0:
         return True, '已安装 requirements.txt'
     tail = (err or out).strip().splitlines()
@@ -183,7 +186,7 @@ def install_packages(runner=None, frozen=False):
 def install_adb(runner=None, downloader=None, folder=None):
     run = runner or _run
     download = downloader or _download
-    target = (folder or local_app_folder()) / 'platform-tools'
+    target = Path(folder or local_app_folder()) / 'platform-tools'
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
