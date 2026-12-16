@@ -801,6 +801,10 @@ def write_coverage_audit(folder, *, persist=True):
     try:
         temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         temporary.replace(report_path)
+    except OSError as exc:
+        # 5.2.1 留档是旁路：目录只读或被占用时只记警告，对账结果仍要照常返回。
+        logger.warning('审计报告写入失败，本次结果只输出到标准输出：%s', exc)
+        report['report_file'] = None
     finally:
         temporary.unlink(missing_ok=True)
     logger.info('覆盖对账完成：%s个对象，%s个未知目标', len(objects), summary['unknown_target'])
