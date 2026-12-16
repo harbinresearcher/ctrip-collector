@@ -70,9 +70,18 @@ def quote_rows(report, filename):
 
 
 def csv_cell(value):
+    # 列表/字典以前直接落成空单元格：酒店列表的 visible_filters 是个列表，
+    # 于是「筛选条件」这一列在每份导出里都是空的。这里统一序列化，字符串才走公式转义。
     if isinstance(value, str):
         return "'" + value if value.lstrip().startswith(('=', '+', '-', '@')) else value
-    return value if type(value) is int else ''
+    if value is None:
+        return ''
+    if isinstance(value, (list, tuple, dict)):
+        text = json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+        return "'" + text if text.lstrip().startswith(('=', '+', '-', '@')) else text
+    if isinstance(value, (int, float, bool)):
+        return value
+    return str(value)
 
 
 def open_hotel_quote_csv(output, filename):
