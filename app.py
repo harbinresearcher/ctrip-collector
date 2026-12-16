@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import os
 import queue
 import shutil
 import sys
@@ -34,6 +35,21 @@ from hotel_public_batch import collect_public_hotels
 
 logger = logging.getLogger(__name__)
 HOME = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).parent
+
+
+def default_output_dir(*, frozen=None, home=None, localappdata=None):
+    # 打包版固定用 %LOCALAPPDATA%\CtripCollector\data：开始菜单快捷方式就是这么传的。
+    # 直接双击 exe 时若不这样处理，数据会落到 versions\<版本>\data，
+    # 与快捷方式看到的不是同一个目录，卸载时还会被一起清掉。
+    frozen = getattr(sys, 'frozen', False) if frozen is None else frozen
+    home = HOME if home is None else Path(home)
+    if not frozen:
+        return home / 'data'
+    base = os.environ.get('LOCALAPPDATA') if localappdata is None else localappdata
+    return (Path(base) / 'CtripCollector' / 'data') if base else home / 'data'
+
+
+DEFAULT_OUTPUT = default_output_dir()
 
 
 def default_adb():
@@ -99,7 +115,7 @@ def gui(default_adb, smoke=False):
     # 1.1 明确对象标签，避免把不同对象写入同一数据集。
     for label, key, default in [('对象名称（手机模式填写）', 'place', ''), ('酒店 ID（AI 模式填写）', 'resource_id', ''), ('每对象目标累计条数', 'limit', '500'),
                                 ('目录 / 图集页数上限', 'pages', '5'), ('目录对象 / 地区数量上限', 'objects', '50'),
-                                ('输出目录', 'folder', str(HOME / 'data')), ('ADB 路径', 'adb', default_adb)]:
+                                ('输出目录', 'folder', str(DEFAULT_OUTPUT)), ('ADB 路径', 'adb', default_adb)]:
         row = ttk.Frame(frame)
         row.pack(fill='x', pady=4)
         ttk.Label(row, text=label, width=25).pack(side='left')
@@ -372,7 +388,7 @@ def main():
     parser.add_argument('--url-file', type=Path, help='每行一个对象详情链接的 UTF-8 文件')
     parser.add_argument('--kind', choices=['hotel', 'sight'], default='hotel')
     parser.add_argument('--place', default='')
-    parser.add_argument('--output', type=Path, default=HOME / 'data')
+    parser.add_argument('--output', type=Path, default=None, help='输出目录；打包版默认 %%LOCALAPPDATA%%\\CtripCollector\\data，源码版默认 ./data')
     parser.add_argument('--limit', type=int, default=None,
                         help='每个对象本次最多再补这么多条；--drive 默认 200（每个对象每轮最多再补这么多条，实测约 230 条/分钟），其他模式默认 500')
     parser.add_argument('--max-swipes', type=int, default=1500)
@@ -382,6 +398,10 @@ def main():
     parser.add_argument('--phone-target', action='store_true',
                         help='只读手机当前页面的「全部」点评数，不采点评；配合 --object-ref 使用')
     args = parser.parse_args()
+    # 默认目录在这里按当前 HOME / LOCALAPPDATA 计算，而不是在模块导入时定死：
+    # 导入时定死会让「换目录」的调用方（含测试）失效。
+    if args.output is None:
+        args.output = default_output_dir()
     # 3.0 --limit 的默认值跟模式走：--drive 每个对象每轮补 200 条（实测约 230 条/分钟），
     #     其他模式（含 --collect-gaps）保持原来的 500，不改既有命令的口径。
     if args.limit is None:
