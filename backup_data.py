@@ -122,11 +122,25 @@ def verify_backup(destination):
             problems.append(f'{name}: 清单条目缺少摘要')
             continue
         path = destination / name
-        if not path.is_file():
+        # 4.0.1 单个文件读不出来（权限不足、被占用、检查途中被移走）同样不能让整次校验中断：
+        #       记一条问题后继续核对剩下的文件。只报相对文件名和系统原因，不输出内容。
+        try:
+            regular = path.is_file()
+        except OSError as exc:
+            problems.append(f'{name}: 无法读取（{exc}）')
+            continue
+        if not regular:
             problems.append(f'{name}: 缺失')
-        elif file_sha256(path) != expected['sha256']:
+            continue
+        try:
+            digest = file_sha256(path)
+            size = path.stat().st_size
+        except OSError as exc:
+            problems.append(f'{name}: 无法读取（{exc}）')
+            continue
+        if digest != expected['sha256']:
             problems.append(f'{name}: 摘要不符')
-        elif expected.get('bytes') != path.stat().st_size:
+        elif expected.get('bytes') != size:
             problems.append(f'{name}: 大小不符')
     for name, expected in databases.items():
         if not isinstance(expected, dict):
