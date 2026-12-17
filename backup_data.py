@@ -136,7 +136,14 @@ def verify_backup(destination):
         if not path.is_file():
             problems.append(f'{name}: 缺失')
             continue
-        actual = table_counts(path)
+        # 4.2 单个库读不出来（损坏、被占用等）不能让整次校验中断：迁移数据时需要一次看到
+        #     全部异常，所以记一条问题后继续核对后面的库。这里只报文件名和 sqlite 的原因，
+        #     不输出任何数据内容。
+        try:
+            actual = table_counts(path)
+        except (sqlite3.Error, OSError) as exc:
+            problems.append(f'{name}: 无法读取（{exc}）')
+            continue
         if actual != expected:
             problems.append(f'{name}: 行数不符 {actual} != {expected}')
     return {'ok': not problems, 'problems': problems, 'files': len(files), 'databases': len(databases)}
