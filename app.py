@@ -377,7 +377,7 @@ def main():
     parser.add_argument('--min-per-minute', type=float, default=0,
                         help='--drive 本轮采集速率低于该值（条/分钟）就标 degraded 并把下一轮每轮对象数减半，0 表示不启用')
     parser.add_argument('--workers', type=int, default=1,
-                        help='--drive 对象级并发数，1–3，默认 1（串行，行为与以前一致）；同一对象内部仍串行翻页')
+                        help='缺口续采（--collect-gaps / --drive）的对象级并发数，1–3，默认 1（串行，行为与以前一致）；同一对象内部仍串行翻页')
     parser.add_argument('--hotel-public', action='store_true', help='采酒店公开详情及评论样本，不登录浏览器')
     parser.add_argument('--collect', action='store_true')
     parser.add_argument('--object-ref', default='', help='手机采集的对象引用，如 sight-136039；身份取自 --output 里的落盘证据')
@@ -557,7 +557,12 @@ def main():
             parser.error('--collect-gaps 不能与采集任务、覆盖统计、对账或设备自检同时使用')
         if args.limit < 1 or args.gap_limit < 1:
             parser.error('limit 和 gap-limit 必须大于零')
-        result = collect_gaps(args.output, args.limit, args.gap_limit, collector=collect_url)
+        # 3.0.2 --workers 在缺口续采同样有效：以前这一段完全不校验也不转发，
+        #       传 --workers 3 会静默退化成串行，传 0 或 99 也不会报错。
+        if not 1 <= args.workers <= MAX_WORKERS:
+            parser.error(f'--workers 只能是 1 到 {MAX_WORKERS} 的整数')
+        result = collect_gaps(args.output, args.limit, args.gap_limit, collector=collect_url,
+                              workers=args.workers)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         # 3.0.3.1 被平台拦住不是普通的「这轮没采到」：命令行只留一句可照做的提示，退出 1。
         if result['reason'] == 'blocked':
