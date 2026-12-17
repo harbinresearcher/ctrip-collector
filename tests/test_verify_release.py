@@ -150,6 +150,61 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertEqual(result['checked'], 0)
         logger.info('解析后越界测试完成')
 
+    def test_nul_character_entry_is_rejected_and_rest_still_checked(self):
+        # /* ===== 步骤8：空字符；数据源：键里带 NUL 的清单；操作：1) 拒绝该条 2) 继续核对后面的文件 ===== */
+        logger.info('开始空字符测试')
+        manifest = self.good_manifest()
+        manifest['a\x00b'] = '0' * 64
+        manifest['缺失的文件.json'] = '0' * 64
+        self.write_manifest(manifest)
+        result = verify_release(self.release)
+        joined = '\n'.join(result['problems'])
+        # 8.1 旧实现会把 ValueError: embedded null character 直接抛出来，后面的文件全不检查。
+        self.assertFalse(result['ok'])
+        self.assertIn('a\x00b: 包含空字符', joined)
+        self.assertIn('缺失的文件.json: 缺失', joined)
+        self.assertEqual(result['checked'], 3)
+        logger.info('空字符测试完成')
+
+    def test_path_value_error_is_reported_and_check_continues(self):
+        # /* ===== 步骤9：resolve 抛 ValueError；数据源：打桩模拟非法路径；操作：1) 记问题 2) 后续照核 ===== */
+        logger.info('开始路径 ValueError 测试')
+        self.write_manifest(self.good_manifest())
+        real_resolve = Path.resolve
+
+        def flaky_resolve(path, *args, **kwargs):
+            if path.name == '空.txt':
+                raise ValueError('embedded null character in path')
+            return real_resolve(path, *args, **kwargs)
+
+        with patch.object(Path, 'resolve', flaky_resolve):
+            result = verify_release(self.release)
+        joined = '\n'.join(result['problems'])
+        self.assertIn('空.txt: 无法读取（embedded null character in path）', joined)
+        # 9.1 另外两个文件仍然核对过。
+        self.assertEqual(result['checked'], 2)
+        logger.info('路径 ValueError 测试完成')
+
+    def test_manifest_pointing_outside_is_not_read(self):
+        # /* ===== 步骤10：清单越界；数据源：SHA256SUMS.json 解析到目录外；操作：1) 不 read_text ===== */
+        logger.info('开始清单越界测试')
+        outside = self.root / 'outside-manifest.json'
+        outside.write_text(json.dumps(self.good_manifest()), encoding='utf-8')
+        self.write_manifest(self.good_manifest())
+        real_resolve = Path.resolve
+
+        def fake_resolve(path, *args, **kwargs):
+            if path.name == 'SHA256SUMS.json':
+                return outside
+            return real_resolve(path, *args, **kwargs)
+
+        with patch.object(Path, 'resolve', fake_resolve), \
+                patch.object(Path, 'read_text', side_effect=AssertionError('不该读取目录外的清单')):
+            result = verify_release(self.release)
+        self.assertFalse(result['ok'])
+        self.assertIn('SHA256SUMS.json: 越界（指向目录外）', result['problems'][0])
+        logger.info('清单越界测试完成')
+
 
 if __name__ == '__main__':
     unittest.main()

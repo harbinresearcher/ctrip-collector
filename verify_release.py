@@ -22,6 +22,10 @@ def path_problem(name):
     # 1.1 所有检查都在打开文件之前完成：拒绝绝对路径、盘符、反斜杠与上级跳转。
     if not isinstance(name, str) or not name.strip():
         return '不是有效的相对路径'
+    # 1.2 空字符会让后面的 resolve / is_file 抛 ValueError（embedded null character），
+    #     连着把整次校验打断，所以在这里先挡掉。
+    if '\x00' in name:
+        return '包含空字符'
     if '\\' in name:
         return '使用了反斜杠'
     if re.match(r'^[A-Za-z]:', name):
@@ -33,6 +37,17 @@ def path_problem(name):
     return None
 
 
+def error_reason(exc):
+    # /* ===== 步骤1.5：把 OSError / ValueError 压成一句原因；数据源：异常；操作：1) 优先 strerror 2) 再 ValueError 文本 ===== */
+    # 1.5.1 不拼接 OSError 对象：`str(exc)` 会带出目录绝对路径；ValueError 的文本只描述参数问题，保留可读性。
+    reason = getattr(exc, 'strerror', None)
+    if reason:
+        return reason
+    if isinstance(exc, ValueError):
+        return str(exc) or '参数无效'
+    return type(exc).__name__
+
+
 def verify_release(folder):
     # /* ===== 步骤2：只读核对；数据源：交付目录与清单；操作：1) 校验清单 2) 逐项比摘要 3) 汇总 ===== */
     logger.info('开始核对交付目录：%s', folder)
@@ -40,6 +55,13 @@ def verify_release(folder):
     if not folder.is_dir():
         return {'ok': False, 'checked': 0, 'problems': [f'{folder}: 不是目录']}
     manifest_path = folder / MANIFEST_NAME
+    # 2.0 清单本身也要先做范围检查：它可能是指向目录外的链接，直接 read_text 就会读到外部文件。
+    try:
+        manifest_resolved = manifest_path.resolve()
+    except (OSError, ValueError) as exc:
+        return {'ok': False, 'checked': 0, 'problems': [f'{MANIFEST_NAME} 无法读取（{error_reason(exc)}）']}
+    if not manifest_resolved.is_relative_to(folder):
+        return {'ok': False, 'checked': 0, 'problems': [f'{MANIFEST_NAME}: 越界（指向目录外）']}
     if not manifest_path.is_file():
         return {'ok': False, 'checked': 0, 'problems': [f'缺少 {MANIFEST_NAME}']}
     try:
@@ -65,20 +87,26 @@ def verify_release(folder):
         target = folder.joinpath(*name.split('/'))
         try:
             resolved = target.resolve()
-        except OSError as exc:
-            problems.append(f'{name}: 无法读取（{exc}）')
+        except (OSError, ValueError) as exc:
+            # 2.2 循环链接、非法路径都会在这里抛；记一条继续，不中断整次校验。
+            problems.append(f'{name}: 无法读取（{error_reason(exc)}）')
             continue
-        # 2.2 链接可能指向目录外：解析后再判断是否仍在交付目录内。
+        # 2.3 链接可能指向目录外：解析后再判断是否仍在交付目录内。
         if not resolved.is_relative_to(folder):
             problems.append(f'{name}: 越界（指向目录外）')
             continue
-        if not target.is_file():
+        try:
+            regular = target.is_file()
+        except (OSError, ValueError) as exc:
+            problems.append(f'{name}: 无法读取（{error_reason(exc)}）')
+            continue
+        if not regular:
             problems.append(f'{name}: 缺失')
             continue
         try:
             digest = file_sha256(target)
         except OSError as exc:
-            problems.append(f'{name}: 无法读取（{exc}）')
+            problems.append(f'{name}: 无法读取（{error_reason(exc)}）')
             continue
         checked += 1
         if digest != expected:
