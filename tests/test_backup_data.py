@@ -186,6 +186,37 @@ class VerifyBackupDamagedDatabaseTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), before[path.name])
         logger.info('文件读取失败续查测试完成')
 
+    def test_error_messages_do_not_leak_absolute_paths(self):
+        # /* ===== 步骤8：报告脱敏；数据源：带绝对路径的 OSError；操作：1) 只留相对名与原因 ===== */
+        logger.info('开始错误信息脱敏测试')
+        secret_folder = self.root / '老师电脑-明文目录'
+        secret_folder.mkdir()
+        target = secret_folder / 'first.txt'
+        target.write_text('x', encoding='utf-8')
+        # 8.1 目录与文件名都在根目录之外，只有清单里的相对名才允许出现在报告里。
+        self.write_manifest({})
+        (self.destination / 'first.txt').write_text('x', encoding='utf-8')
+        (self.destination / 'backup-manifest.json').write_text(json.dumps({
+            'files': {'first.txt': {'bytes': 1, 'sha256': '0' * 64}},
+            'databases': {},
+        }, ensure_ascii=False), encoding='utf-8')
+
+        def denied(path):
+            # 8.2 真实异常会带 filename：PermissionError(13, 'Permission denied', 绝对路径)。
+            raise PermissionError(13, 'Permission denied', str(target))
+
+        with patch('backup_data.file_sha256', side_effect=denied):
+            result = verify_backup(self.destination)
+        self.assertFalse(result['ok'])
+        joined = '\n'.join(result['problems'])
+        self.assertIn('first.txt: 无法读取', joined)
+        self.assertIn('Permission denied', joined)
+        # 8.3 绝对路径与目录名都不能泄露。
+        self.assertNotIn('老师电脑-明文目录', joined)
+        self.assertNotIn(str(self.destination), joined)
+        self.assertNotIn(str(target), joined)
+        logger.info('错误信息脱敏测试完成')
+
 
 if __name__ == '__main__':
     unittest.main()

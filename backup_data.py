@@ -14,6 +14,12 @@ DATABASES = ('reviews.sqlite3', 'network.sqlite3', 'batch.sqlite3')
 DB_SIDECAR_SUFFIXES = ('-wal', '-shm', '-journal')
 
 
+def error_reason(exc):
+    # /* ===== 步骤0：把 OSError 压成一句原因；数据源：异常对象；操作：1) 只取 strerror 2) 兜底用类型名 ===== */
+    # 0.1 不拼接异常对象本身：`str(exc)` 会带上出错的绝对路径，报告会泄露目录结构甚至用户名。
+    return getattr(exc, 'strerror', None) or type(exc).__name__
+
+
 def file_sha256(path):
     # /* ===== 步骤1：算文件摘要；数据源：单个文件；操作：1) 分块读 2) 返回十六进制 ===== */
     digest = hashlib.sha256()
@@ -127,7 +133,7 @@ def verify_backup(destination):
         try:
             regular = path.is_file()
         except OSError as exc:
-            problems.append(f'{name}: 无法读取（{exc}）')
+            problems.append(f'{name}: 无法读取（{error_reason(exc)}）')
             continue
         if not regular:
             problems.append(f'{name}: 缺失')
@@ -136,7 +142,7 @@ def verify_backup(destination):
             digest = file_sha256(path)
             size = path.stat().st_size
         except OSError as exc:
-            problems.append(f'{name}: 无法读取（{exc}）')
+            problems.append(f'{name}: 无法读取（{error_reason(exc)}）')
             continue
         if digest != expected['sha256']:
             problems.append(f'{name}: 摘要不符')
