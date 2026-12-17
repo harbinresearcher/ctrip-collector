@@ -67,6 +67,8 @@ class VerifyScopeTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.destination = make_backup(self.root)
+        # CI 上临时目录可能经 8.3 短名或符号链接解析：比较前统一取解析后的绝对路径。
+        self.root_resolved = self.destination.resolve()
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -96,7 +98,7 @@ class VerifyScopeTests(unittest.TestCase):
         def spy(path):
             seen.append(Path(path).name)
             # 4.1 正常条目照旧核对；只要出现目录外的文件就说明范围检查失效。
-            self.assertTrue(Path(path).resolve().is_relative_to(self.destination), path)
+            self.assertTrue(Path(path).resolve().is_relative_to(self.root_resolved), path)
             return real(path)
 
         with patch('backup_data.file_sha256', side_effect=spy):
@@ -120,7 +122,7 @@ class VerifyScopeTests(unittest.TestCase):
 
         def spy(path):
             opened.append(Path(path).name)
-            self.assertTrue(Path(path).resolve().is_relative_to(self.destination), path)
+            self.assertTrue(Path(path).resolve().is_relative_to(self.root_resolved), path)
             return real(path)
 
         with patch('backup_data.table_counts', side_effect=spy):
