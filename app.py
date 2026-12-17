@@ -557,7 +557,12 @@ def main():
             parser.error('--collect-gaps 不能与采集任务、覆盖统计、对账或设备自检同时使用')
         if args.limit < 1 or args.gap_limit < 1:
             parser.error('limit 和 gap-limit 必须大于零')
-        result = collect_gaps(args.output, args.limit, args.gap_limit, collector=collect_url)
+        # 3.0.2 --workers 在缺口续采同样有效：以前这一段完全不校验也不转发，
+        #       传 --workers 3 会静默退化成串行，传 0 或 99 也不会报错。
+        if not 1 <= args.workers <= MAX_WORKERS:
+            parser.error(f'--workers 只能是 1 到 {MAX_WORKERS} 的整数')
+        result = collect_gaps(args.output, args.limit, args.gap_limit, collector=collect_url,
+                              workers=args.workers)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         # 3.0.3.1 被平台拦住不是普通的「这轮没采到」：命令行只留一句可照做的提示，退出 1。
         if result['reason'] == 'blocked':
