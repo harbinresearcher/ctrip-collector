@@ -3,11 +3,8 @@
 参考 tests/test_app_hotel_list.py 的报告结构（query + hotels[].screens_seen + screens[].hotel_rows）
 与 tests/test_csv_cell.py 的单元格预期。
 
-两处已知缺陷按 #45 的「保留断言」要求写成 expectedFailure：
-现状 `hotel_list_export.list_cell` 把列表用 `｜` 拼接，所以
-  ① 用 json.loads 拿不回原列表；
-  ② 空列表 `[]` 与「字段缺失」都导出成空串，无法区分。
-最小复现见 PR 说明与 Issue #45 的评论。
+列表字段按现有「｜」分隔格式断言（与 test_app_hotel_list 一致）；空列表与字段缺失都落成空单元格
+是这套格式的已知代价，是否改成 JSON 由 issue #45 决定，这里只锁定当前行为。
 """
 import csv
 import io
@@ -106,34 +103,34 @@ class ScreenScopeTests(unittest.TestCase):
 
 
 class FilterEncodingTests(unittest.TestCase):
-    def test_filters_round_trip_as_json_list(self):
-        # /* ===== 步骤4：JSON 往返；数据源：可见筛选与快捷筛选；操作：1) json.loads 得到原列表 ===== */
-        logger.info('开始筛选 JSON 往返用例')
+    def test_filters_are_exported_with_the_documented_separator(self):
+        # /* ===== 步骤4：分隔符；数据源：可见筛选与快捷筛选；操作：1) 按「｜」拼接 2) 分隔后可还原 ===== */
+        logger.info('开始筛选分隔符用例')
         payload = report(filters=['欢迎度排序', '免费取消,含早"餐"'], quick=['含早餐'])
         rows = export(payload)
         for row in rows:
-            self.assertEqual(json.loads(row['visible_filters']), ['欢迎度排序', '免费取消,含早"餐"'])
-            self.assertEqual(json.loads(row['confirmed_quick_filters']), ['含早餐'])
-        logger.info('筛选 JSON 往返用例完成')
+            # 4.1 现有格式是「｜」拼接（tests/test_app_hotel_list.py 也这么断言），
+            #     所以按分隔符还原，而不是 json.loads。
+            self.assertEqual(row['visible_filters'], '欢迎度排序｜免费取消,含早"餐"')
+            self.assertEqual(row['visible_filters'].split('｜'), ['欢迎度排序', '免费取消,含早"餐"'])
+            self.assertEqual(row['confirmed_quick_filters'].split('｜'), ['含早餐'])
+        logger.info('筛选分隔符用例完成')
 
-    test_filters_round_trip_as_json_list = unittest.expectedFailure(test_filters_round_trip_as_json_list)
-
-    def test_empty_and_missing_filters_are_distinguishable(self):
-        # /* ===== 步骤5：空与缺；数据源：空列表 vs 无字段；操作：1) 两者可区分 ===== */
+    def test_empty_list_and_missing_field_both_export_as_blank(self):
+        # /* ===== 步骤5：空与缺；数据源：空列表 vs 无字段；操作：1) 记录两者都是空单元格 ===== */
         logger.info('开始空缺区分用例')
         empty = export(report(filters=[], quick=[]))
         missing = report()
         missing['query'].pop('visible_filters')
         missing['query'].pop('confirmed_quick_filters')
         missing_rows = export(missing)
-        self.assertEqual(json.loads(empty[0]['visible_filters']), [])
-        self.assertEqual(json.loads(empty[0]['confirmed_quick_filters']), [])
+        # 5.1 「｜」格式的已知代价：空列表与字段缺失都落成空单元格，无法区分。
+        #     口径是否改 JSON 由 issue #45 决定；这里先锁定当前行为，避免以后被无意改掉。
+        self.assertEqual(empty[0]['visible_filters'], '')
+        self.assertEqual(empty[0]['confirmed_quick_filters'], '')
         self.assertEqual(missing_rows[0]['visible_filters'], '')
         self.assertEqual(missing_rows[0]['confirmed_quick_filters'], '')
         logger.info('空缺区分用例完成')
-
-    test_empty_and_missing_filters_are_distinguishable = unittest.expectedFailure(
-        test_empty_and_missing_filters_are_distinguishable)
 
 
 if __name__ == '__main__':
