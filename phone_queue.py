@@ -12,6 +12,7 @@ reviews_scoped；手机侧目标数来自手机报告里「全部」筛选的精
 import logging
 import re
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -20,6 +21,21 @@ from coverage_audit import (KINDS, OBJECT_KEY, blocked_today, confirmed_phone_no
                             phone_all_label, phone_comparison_total, read_evidence, write_coverage_audit)
 
 logger = logging.getLogger(__name__)
+
+
+def command_prefix():
+    # /* ===== 步骤0：命令前缀；数据源：运行形态；操作：1) 打包版指向安装的 exe 2) 源码版用 python ===== */
+    # 0.1 安装包里没有 python 与 app.py：直接给 `python app.py …`，用户复制过去根本跑不了。
+    if getattr(sys, 'frozen', False):
+        return f'"{sys.executable}"'
+    return 'python app.py'
+
+
+def quoted_path(value):
+    # 0.2 数据目录常见于 %LOCALAPPDATA%\CtripCollector\data，可能带空格；不加引号会被拆成两个参数。
+    return f'"{value}"'
+
+
 # 旧到顶推断和停滞都只表示需要复核。当天避免重复打开同一列表。
 UNVERIFIED_STOPS = {'stalled_unverified', 'source_capped'}
 BLOCKED_REASONS = {'requires_manual_action'}
@@ -133,8 +149,8 @@ def build_identity_queue(folder, audit, max_objects=None):
         queue.append({'object_key': key, 'place': obj.get('name'), 'kind': obj.get('kind'),
                       'url': obj.get('url'), 'latest_reason': obj.get('latest_phone_reason'),
                       'phone_collected': obj.get('phone_collected'), 'target': obj.get('target'),
-                      'command': f'python app.py --phone-target --auto-open --object-ref {key} '
-                                 f'--output {folder}'})
+                      'command': f'{command_prefix()} --phone-target --auto-open --object-ref {key} '
+                                 f'--output {quoted_path(folder)}'})
     queue.sort(key=lambda entry: (entry['latest_reason'] or '', entry['object_key']))
     # 6.3 先记总数再截断：`needs_reverify` 是「一共要重扫几个」，
     #     不能因为加了 --max-objects 就跟着变小，否则使用者会以为只剩这么快。
@@ -215,8 +231,8 @@ def build_phone_queue(folder, audit, max_objects=None, reverify_identity=False):
             reason = 'partial'
         suggested = DEFAULT_LIMIT if missing is None else min(missing, DEFAULT_LIMIT)
         # 5.3 --collect 的 --limit 是本次累计目标：已有 N 条时再补 M 条要传 N+M，否则会空跑。
-        command = (f'python app.py --collect --object-ref {key} --limit {collected + suggested} '
-                   f'--output {folder}')
+        command = (f'{command_prefix()} --collect --object-ref {key} --limit {collected + suggested} '
+                   f'--output {quoted_path(folder)}')
         queue.append({**row, 'reason': reason, 'limit_suggestion': suggested,
                       'limit_note': '目标未知，先按 200 条试采；采完重新对账' if missing is None else None,
                       'command': command})
