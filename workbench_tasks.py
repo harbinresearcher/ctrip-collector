@@ -43,6 +43,11 @@ class TaskManager:
             if self.closed:
                 raise RuntimeError('工作台正在关闭，无法启动任务')
             if self.worker is not None and self.worker.is_alive():
+                # 1.0 状态已经是终态、线程只是在收尾（释放目录锁）时不能报「已有任务运行」：
+                #     实测刚结束就点开始，100 次里有 100 次撞上这个 3 毫秒的窗口。
+                if self.state['status'] in ('finished', 'error', 'cancelled'):
+                    self.worker.join(timeout=2.0)
+            if self.worker is not None and self.worker.is_alive():
                 raise RuntimeError('已有任务运行，请先停止并等待保存完成')
             with ExitStack() as reservation:
                 metadata = {}
