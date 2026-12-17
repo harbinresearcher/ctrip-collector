@@ -304,15 +304,18 @@ def gui(default_adb, smoke=False):
     root.mainloop()
 
 
-def collect_url(url, output, limit, stop=None, emit=None):
+def collect_url(url, output, limit, stop=None, emit=None, *, max_new=None):
     # /* ===== 步骤3：按对象分派；数据源：已验证详情链接；操作：1) 酒店打开专用浏览器 2) 其他对象读取公开接口 ===== */
     logger.info('开始选择对象采集通道')
     # 3.1 酒店登录状态由浏览器管理，其他类型不需要启动浏览器。
     url = canonical_url(url)
     if url.startswith('https://hotels.ctrip.com/'):
+        # 3.2 酒店走浏览器通道，没有「本次允许新增量」这个入库参数；
+        #     续采（--collect-gaps / --drive）只选网页评论对象，不会走到这里。
         result = collect_hotel(url, output, limit, stop, emit)
     else:
-        result = collect_network(load_target(url), output, limit, stop, emit)
+        # 3.3 每日额度上限要一路传到入库边界，否则 --drive --daily-quota 会被这层吞掉。
+        result = collect_network(load_target(url), output, limit, stop, emit, max_new=max_new)
     logger.info('对象采集通道结束')
     return result
 
