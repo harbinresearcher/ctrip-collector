@@ -9,6 +9,17 @@ from zipfile import ZIP_DEFLATED, ZipFile
 logger = logging.getLogger(__name__)
 # 1.0 交付目录按「携程采集测试版-主.次」编号；比较时按数字而不是文件名字典序。
 RELEASE_PATTERN = re.compile(r'携程采集测试版-(\d+(?:\.\d+)*)')
+# 1.0.1 摘要按固定分块读：交付物里有几百 MB 的运行库，整文件读入会顶高内存。
+CHUNK_BYTES = 1 << 20
+
+
+def file_sha256(path, chunk_bytes=CHUNK_BYTES):
+    # /* ===== 步骤0.5：算单个交付文件的摘要；数据源：文件；操作：1) 分块读 2) 返回十六进制 ===== */
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for chunk in iter(lambda: stream.read(chunk_bytes), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def latest_release(output):
@@ -39,7 +50,7 @@ def main():
     release = output / latest_release(output)
     files = sorted(p for p in release.rglob('*') if p.is_file()
                    and '__pycache__' not in p.parts and p.name != 'SHA256SUMS.json')
-    manifest = {p.relative_to(release).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    manifest = {p.relative_to(release).as_posix(): file_sha256(p) for p in files}
     manifest_file = release / 'SHA256SUMS.json'
     manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     logger.info('文件校验值保存完成，共 %s 项', len(manifest))
