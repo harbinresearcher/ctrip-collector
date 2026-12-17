@@ -1,11 +1,14 @@
 """输出目录备份：数据库走 VACUUM INTO，其余证据原样复制，清单可复核。"""
+import hashlib
 import json
 import logging
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import backup_data
 from backup_data import backup_output, file_sha256, table_counts, verify_backup
 
 logger = logging.getLogger(__name__)
@@ -129,6 +132,90 @@ class VerifyBackupDamagedDatabaseTests(unittest.TestCase):
         self.assertTrue(result['ok'], result['problems'])
         self.assertEqual(result['problems'], [])
         logger.info('正常库回归测试完成')
+
+    def test_file_read_errors_do_not_stop_verification(self):
+        # /* ===== 步骤7：三类问题一次报全；数据源：3 个文件 + 1 个库；操作：1) 逐个容忍 OSError ===== */
+        logger.info('开始文件读取失败续查测试')
+        denied = self.destination / 'denied.txt'
+        denied.write_text('secret', encoding='utf-8')
+        vanished = self.destination / 'vanished.txt'
+        vanished.write_text('gone', encoding='utf-8')
+        changed = self.destination / 'changed.txt'
+        changed.write_text('tampered', encoding='utf-8')
+        healthy = self.destination / 'healthy.txt'
+        healthy.write_text('ok', encoding='utf-8')
+        self.write_database('network.sqlite3', ['a', 'b'])
+        digest = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()  # noqa: E731
+        (self.destination / 'backup-manifest.json').write_text(json.dumps({
+            'files': {
+                'denied.txt': {'bytes': denied.stat().st_size, 'sha256': digest(denied)},
+                'vanished.txt': {'bytes': vanished.stat().st_size, 'sha256': digest(vanished)},
+                # 7.1 清单里记的是原内容摘要，文件已被改动。
+                'changed.txt': {'bytes': 4, 'sha256': digest(healthy)},
+                'healthy.txt': {'bytes': healthy.stat().st_size, 'sha256': digest(healthy)},
+            },
+            'databases': {'network.sqlite3': {'reviews': 3}},
+        }, ensure_ascii=False), encoding='utf-8')
+
+        real = backup_data.file_sha256
+
+        def flaky(path):
+            name = Path(path).name
+            if name == 'denied.txt':
+                raise PermissionError(13, 'Permission denied')
+            if name == 'vanished.txt':
+                raise FileNotFoundError(2, 'No such file or directory')
+            return real(path)
+
+        before = {path.name: path.read_bytes() for path in
+                  (denied, vanished, changed, healthy)}
+        with patch('backup_data.file_sha256', side_effect=flaky):
+            result = verify_backup(self.destination)
+
+        # 7.2 四类问题一次拿到：不可读、缺失、摘要不符、库行数不符；健康的文件不算问题。
+        self.assertFalse(result['ok'])
+        self.assertEqual(len(result['problems']), 4, result['problems'])
+        joined = '\n'.join(result['problems'])
+        self.assertIn('denied.txt: 无法读取', joined)
+        self.assertIn('vanished.txt: 无法读取', joined)
+        self.assertIn('changed.txt: 摘要不符', joined)
+        self.assertIn('network.sqlite3: 行数不符', joined)
+        self.assertNotIn('healthy.txt', joined)
+        # 7.3 校验只读：文件内容一字不变。
+        for path in (denied, vanished, changed, healthy):
+            self.assertEqual(path.read_bytes(), before[path.name])
+        logger.info('文件读取失败续查测试完成')
+
+    def test_error_messages_do_not_leak_absolute_paths(self):
+        # /* ===== 步骤8：报告脱敏；数据源：带绝对路径的 OSError；操作：1) 只留相对名与原因 ===== */
+        logger.info('开始错误信息脱敏测试')
+        secret_folder = self.root / '老师电脑-明文目录'
+        secret_folder.mkdir()
+        target = secret_folder / 'first.txt'
+        target.write_text('x', encoding='utf-8')
+        # 8.1 目录与文件名都在根目录之外，只有清单里的相对名才允许出现在报告里。
+        self.write_manifest({})
+        (self.destination / 'first.txt').write_text('x', encoding='utf-8')
+        (self.destination / 'backup-manifest.json').write_text(json.dumps({
+            'files': {'first.txt': {'bytes': 1, 'sha256': '0' * 64}},
+            'databases': {},
+        }, ensure_ascii=False), encoding='utf-8')
+
+        def denied(path):
+            # 8.2 真实异常会带 filename：PermissionError(13, 'Permission denied', 绝对路径)。
+            raise PermissionError(13, 'Permission denied', str(target))
+
+        with patch('backup_data.file_sha256', side_effect=denied):
+            result = verify_backup(self.destination)
+        self.assertFalse(result['ok'])
+        joined = '\n'.join(result['problems'])
+        self.assertIn('first.txt: 无法读取', joined)
+        self.assertIn('Permission denied', joined)
+        # 8.3 绝对路径与目录名都不能泄露。
+        self.assertNotIn('老师电脑-明文目录', joined)
+        self.assertNotIn(str(self.destination), joined)
+        self.assertNotIn(str(target), joined)
+        logger.info('错误信息脱敏测试完成')
 
 
 if __name__ == '__main__':
