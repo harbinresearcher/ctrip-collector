@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import re
 import shutil
 import sqlite3
 from pathlib import Path
@@ -12,6 +13,33 @@ DATABASES = ('reviews.sqlite3', 'network.sqlite3', 'batch.sqlite3')
 # 数据库的 WAL/SHM/回滚日志是运行期副作用文件：备份时数据库用 VACUUM INTO 另存快照，
 # 把这些文件一起拷过去没有意义，还会让 --verify-backup 的摘要随采集过程漂移。
 DB_SIDECAR_SUFFIXES = ('-wal', '-shm', '-journal')
+
+
+def path_problem(name):
+    # /* ===== 步骤0.6：清单条目必须是目录内的 POSIX 相对路径；数据源：清单键；操作：1) 先判范围再打开 ===== */
+    # 0.6.1 全部检查都发生在打开文件或连库之前：越界条目一个字节都不读。
+    if not isinstance(name, str) or not name.strip():
+        return '不是有效的相对路径'
+    if '\x00' in name:
+        return '包含空字符'
+    if '\\' in name:
+        return '使用了反斜杠'
+    if re.match(r'^[A-Za-z]:', name):
+        return '包含盘符'
+    if name.startswith('/'):
+        return '是绝对路径'
+    if any(part in ('', '.', '..') for part in name.split('/')):
+        return '包含空段或上级跳转'
+    return None
+
+
+def stays_inside(folder, candidate):
+    # /* ===== 步骤0.7：解析后是否仍在备份目录内；数据源：候选路径；操作：1) resolve 2) 判断包含关系 ===== */
+    # 0.7.1 链接可能指向目录外，循环链接会让 resolve 抛 OSError/RuntimeError：一律按「不在目录内」处理。
+    try:
+        return Path(candidate).resolve().is_relative_to(folder)
+    except (OSError, RuntimeError):
+        return False
 
 
 def error_reason(exc):
@@ -105,6 +133,9 @@ def verify_backup(destination):
     # /* ===== 步骤4：按清单核对备份；数据源：备份目录；操作：1) 校验清单结构 2) 逐个文件对摘要 3) 逐个表对行数 ===== */
     destination = Path(destination).resolve()
     manifest_path = destination / 'backup-manifest.json'
+    # 4.0 清单自己也要先判范围：它可能是指向目录外的链接，直接读就会读到外部文件。
+    if not stays_inside(destination, manifest_path):
+        raise ValueError('备份清单指向备份目录之外，已停止核对')
     if not manifest_path.is_file():
         raise ValueError(f'备份目录没有清单：{destination}')
     try:
@@ -127,7 +158,15 @@ def verify_backup(destination):
         if not isinstance(expected, dict) or not isinstance(expected.get('sha256'), str):
             problems.append(f'{name}: 清单条目缺少摘要')
             continue
-        path = destination / name
+        reason = path_problem(name)
+        if reason is not None:
+            problems.append(f'{name}: {reason}')
+            continue
+        path = destination.joinpath(*name.split('/'))
+        # 4.0.2 解析后仍在备份目录内才允许读取：越界链接不进入摘要计算。
+        if not stays_inside(destination, path):
+            problems.append(f'{name}: 越界（指向备份目录之外）')
+            continue
         # 4.0.1 单个文件读不出来（权限不足、被占用、检查途中被移走）同样不能让整次校验中断：
         #       记一条问题后继续核对剩下的文件。只报相对文件名和系统原因，不输出内容。
         try:
@@ -152,7 +191,14 @@ def verify_backup(destination):
         if not isinstance(expected, dict):
             problems.append(f'{name}: 清单条目缺少行数')
             continue
-        path = destination / name
+        reason = path_problem(name)
+        if reason is not None:
+            problems.append(f'{name}: {reason}')
+            continue
+        path = destination.joinpath(*name.split('/'))
+        if not stays_inside(destination, path):
+            problems.append(f'{name}: 越界（指向备份目录之外）')
+            continue
         if not path.is_file():
             problems.append(f'{name}: 缺失')
             continue
