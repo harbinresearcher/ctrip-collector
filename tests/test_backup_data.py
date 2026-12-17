@@ -73,5 +73,63 @@ class BackupTests(unittest.TestCase):
         logger.info('清单摘要测试完成')
 
 
+class VerifyBackupDamagedDatabaseTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.destination = self.root / 'backup'
+        self.destination.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_database(self, name, rows):
+        path = self.destination / name
+        connection = sqlite3.connect(path)
+        connection.execute('CREATE TABLE reviews (id INTEGER PRIMARY KEY, text TEXT)')
+        connection.executemany('INSERT INTO reviews (text) VALUES (?)', [(row,) for row in rows])
+        connection.commit()
+        connection.close()
+        return path
+
+    def write_manifest(self, databases):
+        (self.destination / 'backup-manifest.json').write_text(
+            json.dumps({'files': {}, 'databases': databases}, ensure_ascii=False), encoding='utf-8')
+
+    def test_damaged_database_reports_and_keeps_checking(self):
+        # /* ===== 步骤5：一坏一差；数据源：两个库 + 清单；操作：1) 一次返回两类问题 ===== */
+        logger.info('开始损坏库续查测试')
+        damaged = self.destination / 'reviews.sqlite3'
+        damaged.write_bytes(b'this is not a sqlite database at all')
+        mismatch = self.write_database('network.sqlite3', ['a', 'b'])
+        self.write_manifest({'reviews.sqlite3': {'reviews': 3}, 'network.sqlite3': {'reviews': 3}})
+        before_damaged = damaged.read_bytes()
+        before_mismatch = mismatch.read_bytes()
+
+        result = verify_backup(self.destination)
+
+        # 5.1 损坏库这一条必须出现，且后续库的行数不符也不能被跳过。
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['databases'], 2)
+        self.assertEqual(len(result['problems']), 2, result['problems'])
+        self.assertIn('reviews.sqlite3: 无法读取', result['problems'][0])
+        self.assertIn('network.sqlite3: 行数不符', result['problems'][1])
+        # 5.2 校验只读：两个库的字节都不变。
+        self.assertEqual(damaged.read_bytes(), before_damaged)
+        self.assertEqual(mismatch.read_bytes(), before_mismatch)
+        logger.info('损坏库续查测试完成')
+
+    def test_healthy_databases_still_pass(self):
+        # /* ===== 步骤6：回归；数据源：两个正常库；操作：1) ok=true 且无问题项 ===== */
+        logger.info('开始正常库回归测试')
+        self.write_database('reviews.sqlite3', ['a'])
+        self.write_database('network.sqlite3', ['a', 'b'])
+        self.write_manifest({'reviews.sqlite3': {'reviews': 1}, 'network.sqlite3': {'reviews': 2}})
+        result = verify_backup(self.destination)
+        self.assertTrue(result['ok'], result['problems'])
+        self.assertEqual(result['problems'], [])
+        logger.info('正常库回归测试完成')
+
+
 if __name__ == '__main__':
     unittest.main()
