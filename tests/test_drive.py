@@ -350,7 +350,11 @@ class DriveLongRunProtectionTests(unittest.TestCase):
             self.assertEqual(set(report['quota']), {'daily', 'used_today', 'remaining'})
             self.assertEqual(set(report['breaker']), {'threshold', 'tripped', 'object_key', 'error'})
             self.assertEqual(set(report['pacing']), {'min_per_minute', 'degraded', 'gap_limit_next'})
-            self.assertEqual(report['quota'], {'daily': 2, 'used_today': 3, 'remaining': 0})
+            # 5.0 每日额度是真上限：--limit 3 但当天只剩 2 条时，这一轮只能新增 2 条。
+            #     以前串行路径不传额度，会采满 3 条（used_today=3 > daily=2）。
+            self.assertEqual(report['quota'], {'daily': 2, 'used_today': 2, 'remaining': 0})
+            delta = report['rounds'][0]['after']['collected'] - report['rounds'][0]['before']['collected']
+            self.assertEqual(delta, 2)
             self.assertEqual(report['breaker'], {'threshold': 2, 'tripped': False,
                                                  'object_key': None, 'error': ''})
             # 5.1 被配额停下的运行不是成功：complete 仍为 false，reason 是保护值之一。

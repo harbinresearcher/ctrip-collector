@@ -96,6 +96,7 @@ def run_concurrently(selected, limit, workers, stop, emit, run_object, quota_rem
     pending = list(selected)
     active = {}
     halted = None
+    quota_noted = False
     # 3.4.0.1 已经提交但还没开跑的任务也要能停：拦到就置位，任务进采集前先看这个标志，
     #         否则瞬间返回的采集会让排队任务在 pending 清空前就发出请求。
     blocked_flag = Event()
@@ -109,6 +110,7 @@ def run_concurrently(selected, limit, workers, stop, emit, run_object, quota_rem
 
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='gap-collect') as pool:
         while True:
+            stalled = False
             while len(active) < workers and pending:
                 if stop.is_set() or blocked_flag.is_set():
                     pending.clear()
@@ -119,13 +121,25 @@ def run_concurrently(selected, limit, workers, stop, emit, run_object, quota_rem
                     # 3.4.1 额度按对象预占：开对象前先扣，另一路线程不可能再拿到同一份额度。
                     add = budget.claim(min(limit, int(obj['target']) - int(obj['collected'])))
                     if add <= 0:
-                        pending.clear()
-                        emit('配额到点：不再开始新对象，已开对象跑完就停')
+                        # 3.4.1.1 这一轮拿不到额度不等于「没戏了」：在途对象跑完会把没用的额度退回来，
+                        #         所以把这个对象放回队列前面，等退款后再试，不能直接取消整个队列。
+                        pending.insert(0, obj)
+                        stalled = True
                         break
                 active[pool.submit(guarded, obj, add)] = (obj, add)
             if not active:
+                if stalled and not quota_noted:
+                    emit('配额到点：不再开始新对象，已开对象跑完就停')
+                    quota_noted = True
                 break
-            done, _ = wait(active, return_when=FIRST_COMPLETED)
+            try:
+                done, _ = wait(active, return_when=FIRST_COMPLETED)
+            except KeyboardInterrupt:
+                # 3.4.6 Ctrl+C 落在主线程的 wait() 上时先发停止信号：线程池退出会等所有
+                #       工作函数结束，若不置位，在途请求要自己跑完才肯收尾。
+                stop.set()
+                blocked_flag.set()
+                raise
             # 3.4.4 完成顺序不确定：按对象键处理，被拦对象与在途对象的先后不随线程调度变化。
             for future in sorted(done, key=lambda item: active[item][0]['object_key']):
                 obj, add = active.pop(future)
@@ -219,12 +233,26 @@ def collect_gaps(folder, limit, gap_limit=10, stop=None, emit=None, collector=No
 
     if workers == 1:
         # 3.3.2 默认串行：保持原有处理顺序与日志，一个对象采完再开下一个。
+        #       每日额度在串行路径同样生效：额度是「这一轮最多还能新增多少条」，
+        #       与本次读取目标（--limit）无关，不能因为走串行就整段忽略。
+        serial_budget = QuotaBudget(quota_remaining) if quota_remaining is not None else None
         serial, halted = [], None
         for obj in selected:
             if stop.is_set():
                 break
-            effective, result = _retry_object(obj, limit)
-            serial.append((obj, result, limit, effective))
+            add = limit
+            if serial_budget is not None:
+                add = serial_budget.claim(min(limit, int(obj['target']) - int(obj['collected'])))
+                if add <= 0:
+                    emit('配额到点：不再开始新对象，已开对象跑完就停')
+                    break
+            effective, result = _retry_object(obj, add)
+            serial.append((obj, result, add, effective))
+            if serial_budget is not None:
+                # 3.3.3 与并发路径同口径：只按实测新增退还差额，采集没报新增就按已预占算。
+                actual = result.get('new_count')
+                if type(actual) is int and 0 <= actual < add:
+                    serial_budget.refund(add - actual)
             signal = blocked_signal(result)
             if signal is not None:
                 # 3.3.4 被平台拦住就整轮停：后面的对象一个请求都不发。

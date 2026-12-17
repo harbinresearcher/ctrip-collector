@@ -231,12 +231,12 @@ def drive_rounds(folder, rounds, discovery_pages, max_objects, limit, gap_limit,
             round_collector, trip = breaker_guard(collector, breaker_failures, round_stop)
         used_gap = round_gap
         started = clock()
-        # 4.4.1 并发时把当日剩余额度交给本模块：多线程共用一份额度，先预占再开新对象；
-        #       串行模式不传，配额口径与以前一致（轮结束累计判定）。
+        # 4.4.1 把当日剩余额度交给本模块：并发与串行都先预占再开新对象。
+        #       以前串行不传，导致 --daily-quota 在默认串行模式下完全不设上限：
+        #       单个对象一次就能采满 --limit 条，超出当日额度也照采。
         quota_remaining = (daily_quota - state['collected_today']) if daily_quota > 0 else None
         gap = collect_gaps(folder, limit, used_gap, stop=round_stop, emit=emit, collector=round_collector,
-                           workers=workers,
-                           quota_remaining=quota_remaining if workers > 1 else None)
+                           workers=workers, quota_remaining=quota_remaining)
         elapsed = clock() - started
         before, after = gap['before'], gap['after']
         delta = after['collected'] - before['collected']
