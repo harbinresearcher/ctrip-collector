@@ -224,7 +224,7 @@ class QueueCommandTests(unittest.TestCase):
             command = result['queue'][0]['command']
             self.assertTrue(command.startswith('python app.py --collect'), command)
             # 1.1 不引号会被拆成两个参数，复制到命令行直接报错。
-            self.assertIn(f'--output "{folder}"', command)
+            self.assertIn(f'--output "{Path(folder).resolve()}"', command)
         logger.info('命令引号用例完成')
 
     def test_frozen_run_points_at_the_executable(self):
@@ -241,7 +241,7 @@ class QueueCommandTests(unittest.TestCase):
             # 2.1 安装机上没有 python 与 app.py，旧命令复制过去跑不了。
             self.assertTrue(command.startswith(f'"{executable}" --collect'), command)
             self.assertNotIn('app.py', command)
-            self.assertIn(f'--output "{folder}"', command)
+            self.assertIn(f'--output "{Path(folder).resolve()}"', command)
         logger.info('打包命令用例完成')
 
 
