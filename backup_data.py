@@ -34,10 +34,13 @@ def path_problem(name):
 
 
 def stays_inside(folder, candidate):
-    # /* ===== 步骤0.7：解析后是否仍在备份目录内；数据源：候选路径；操作：1) resolve 2) 判断包含关系 ===== */
-    # 0.7.1 链接可能指向目录外，循环链接会让 resolve 抛 OSError/RuntimeError：一律按「不在目录内」处理。
+    # /* ===== 步骤0.7：解析后是否仍在备份目录内；数据源：候选路径；操作：1) 两边都 resolve 2) 判断包含关系 ===== */
+    # 0.7.1 基准目录也要 resolve：CI 的临时目录可能经 8.3 短名或符号链接访问，
+    #       未解析的基准与已解析的候选不是同一写法，包含判断会假阴性。
+    # 0.7.2 链接可能指向目录外，循环链接会让 resolve 抛 OSError/RuntimeError：一律按「不在目录内」处理。
     try:
-        return Path(candidate).resolve().is_relative_to(folder)
+        base = Path(folder).resolve()
+        return Path(candidate).resolve().is_relative_to(base)
     except (OSError, RuntimeError):
         return False
 
