@@ -44,9 +44,12 @@ def identity_of(url):
 
 def collector_writing(amount, seen):
     # 模拟一次成功的网络采集：只写本地库和导出文件，不访问网络。
-    def collector(url, output, limit, stop, emit):
+    # max_new 是每日额度给出的「本次最多新增多少条」，与读取目标 limit 相互独立。
+    def collector(url, output, limit, stop, emit, *, max_new=None):
         key = 'sight-' + re.search(r'/(\d+)\.html$', url).group(1)
         rows = min(amount, limit)
+        if max_new is not None:
+            rows = min(rows, max_new)
         add_rows(output, key, rows)
         paths = {}
         for suffix in ('csv', 'jsonl'):
@@ -54,8 +57,8 @@ def collector_writing(amount, seen):
             path.write_text('export', encoding='utf-8')
             paths[suffix] = str(path)
         seen.append(url)
-        return dict(paths, object_key=key, reason='target_reached', count=rows, new_count=rows,
-                    error='', export_error='', complete=False)
+        return dict(paths, object_key=key, reason='target_reached' if rows >= limit else 'quota_limited',
+                    count=rows, new_count=rows, error='', export_error='', complete=False)
     return collector
 
 

@@ -156,9 +156,10 @@ def breaker_guard(collector, threshold, stop):
                 trip.update(tripped=True, object_url=url, error=error)
                 stop.set()
 
-    def guarded(url, output, limit, round_stop, emit):
+    def guarded(url, output, limit, round_stop, emit, **options):
+        # 3.4.0.1 额度上限（max_new）等选项要原样转发给底层采集入口，否则熔断包装会把它们吞掉。
         try:
-            result = collector(url, output, limit, round_stop, emit)
+            result = collector(url, output, limit, round_stop, emit, **options)
         except Exception as exc:
             # 3.4.2 采集入口抛异常也算失败：先记数，再原样抛给批任务去记 reason=error。
             note(url, str(exc))

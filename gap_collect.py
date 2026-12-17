@@ -215,7 +215,10 @@ def collect_gaps(folder, limit, gap_limit=10, stop=None, emit=None, collector=No
         # 3.3.1 --limit 是「本次最多再补多少条」，不是对象总目标：已有 30 条时再补 10 条
         #       必须是 40 条的目标，否则目标早就达到，续采变成空跑、缺口永远不动。
         emit(f"续采 {obj['object_key']}：缺口 {obj['missing']}，已有 {obj['collected']} 条，本次目标 {effective} 条")
-        batch = collect_batch([obj['url']], folder, effective, collector, stop, emit)
+        # 3.3.2 add 同时是「本次允许新增量」，独立传到入库边界：读取仍按 effective 走，
+        #       入库被 add 卡住，额度不足时既不会超采，也不会因为改小读取目标而空跑。
+        batch = collect_batch([obj['url']], folder, effective, collector, stop, emit,
+                              max_new=add if quota_remaining is not None else None)
         results = batch.get('results') or []
         if results:
             return effective, results[0]
