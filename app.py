@@ -377,7 +377,7 @@ def main():
     parser.add_argument('--min-per-minute', type=float, default=0,
                         help='--drive 本轮采集速率低于该值（条/分钟）就标 degraded 并把下一轮每轮对象数减半，0 表示不启用')
     parser.add_argument('--workers', type=int, default=1,
-                        help='--drive 对象级并发数，1–3，默认 1（串行，行为与以前一致）；同一对象内部仍串行翻页')
+                        help='缺口续采（--collect-gaps / --drive）的对象级并发数，1–3，默认 1（串行，行为与以前一致）；同一对象内部仍串行翻页')
     parser.add_argument('--hotel-public', action='store_true', help='采酒店公开详情及评论样本，不登录浏览器')
     parser.add_argument('--collect', action='store_true')
     parser.add_argument('--object-ref', default='', help='手机采集的对象引用，如 sight-136039；身份取自 --output 里的落盘证据')
