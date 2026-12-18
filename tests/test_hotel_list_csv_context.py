@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from hotel_list_export import COLUMNS, open_hotel_list_csv
+from hotel_list_export import COLUMNS, CSV_COLUMNS, open_hotel_list_csv
 
 logger = logging.getLogger(__name__)
 NAME = 'app-hotel-list-' + 'c' * 32 + '.json'
@@ -63,7 +63,9 @@ class ScreenScopeTests(unittest.TestCase):
         rows = export(report())
         # 1.1 两屏合计 3 行（第 1 屏 2 张卡片，第 2 屏 1 张，同一酒店可重复出现）。
         self.assertEqual(len(rows), 3)
-        self.assertEqual(set(rows[0]), set(COLUMNS))
+        # 1.1 表头 = 旧列（顺序不变）+ 末尾两列原始 JSON（#52）。
+        self.assertEqual(tuple(rows[0]), CSV_COLUMNS)
+        self.assertEqual(tuple(rows[0])[:len(COLUMNS)], COLUMNS)
         self.assertEqual([row['evidence_scope'] for row in rows], ['screen_observation'] * 3)
         self.assertEqual([row['screen'] for row in rows], ['1', '1', '2'])
         self.assertEqual([row['position_in_screen'] for row in rows], ['1', '2', '1'])

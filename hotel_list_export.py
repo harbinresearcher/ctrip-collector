@@ -20,6 +20,10 @@ COLUMNS = ('name', 'location', 'check_in_visible', 'check_out_visible', 'room_gu
            'review_count_display', 'favorites_count_display', 'distance_display', 'nearby_display',
            'tagline_display', 'amenity_labels', 'ranking_display', 'source_report', 'evidence_scope',
            'report_started_at', 'screen', 'position_in_screen', 'captured_at', 'ui_sha256', 'screens_seen')
+# 供科研处理的原始列表：末尾追加两列紧凑 JSON，旧列的可读「｜」格式保持不变。
+JSON_COLUMNS = ('visible_filters_json', 'confirmed_quick_filters_json')
+CSV_COLUMNS = (*COLUMNS, *JSON_COLUMNS)
+JSON_SOURCES = dict(zip(JSON_COLUMNS, ('visible_filters', 'confirmed_quick_filters')))
 
 
 def hotel_list_rows(report, name):
@@ -69,6 +73,15 @@ def list_cell(value):
     return csv_cell(value)
 
 
+def json_list_cell(value):
+    # /* ===== 步骤4.2：原始列表列；数据源：报告里的列表字段；操作：1) 紧凑 JSON 2) 缺失或空值留空 ===== */
+    # 4.2.1 只有列表才序列化：显式空列表写 `[]`，缺失或 null 留空串，两者因此可区分。
+    # 4.2.2 JSON 文本以 `[` 开头，不会触发公式防护；元素里的「｜」「"」「,」由 json.loads 还原，不做二次拼接。
+    if not isinstance(value, list):
+        return ''
+    return csv_cell(json.dumps(value, ensure_ascii=False, separators=(',', ':')))
+
+
 def read_hotel_list_report(output, name):
     if not isinstance(name, str) or not REPORT_NAME.fullmatch(name):
         raise ValueError('酒店搜索结果报告文件名无效')
@@ -91,9 +104,11 @@ def open_hotel_list_csv(output, name):
     wrapper = io.TextIOWrapper(stream, encoding='utf-8-sig', newline='')
     try:
         writer = csv.writer(wrapper)
-        writer.writerow(COLUMNS)
+        writer.writerow(CSV_COLUMNS)
         for row in hotel_list_rows(report, name):
-            writer.writerow([list_cell(row.get(key)) for key in COLUMNS])
+            cells = [list_cell(row.get(key)) for key in COLUMNS]
+            cells += [json_list_cell(row.get(JSON_SOURCES[column])) for column in JSON_COLUMNS]
+            writer.writerow(cells)
             if wrapper.tell() > MAX_CSV_BYTES:
                 raise ValueError('酒店搜索结果 CSV 超过可导出的体积')
         wrapper.detach()
