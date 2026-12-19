@@ -101,6 +101,15 @@ def _clear_written(destination, manifest):
             pass
 
 
+def absent_reason(path):
+    # /* ===== 步骤4.0.4：条目不在时的措辞；数据源：目标路径；操作：1) 区分「没有」与「不是普通文件」 ===== */
+    # 4.0.4.1 备份里的文件被换成同名目录时，说「缺失」会让人去找一个其实还在的路径。
+    try:
+        return '不是普通文件' if path.exists() else '缺失'
+    except OSError:
+        return '缺失'
+
+
 def verify_backup(destination):
     # /* ===== 步骤4：按清单核对备份；数据源：备份目录；操作：1) 校验清单结构 2) 逐个文件对摘要 3) 逐个表对行数 ===== */
     destination = Path(destination).resolve()
@@ -136,7 +145,7 @@ def verify_backup(destination):
             problems.append(f'{name}: 无法读取（{error_reason(exc)}）')
             continue
         if not regular:
-            problems.append(f'{name}: 缺失')
+            problems.append(f'{name}: {absent_reason(path)}')
             continue
         try:
             digest = file_sha256(path)
@@ -154,7 +163,7 @@ def verify_backup(destination):
             continue
         path = destination / name
         if not path.is_file():
-            problems.append(f'{name}: 缺失')
+            problems.append(f'{name}: {absent_reason(path)}')
             continue
         # 4.2 单个库读不出来（损坏、被占用等）不能让整次校验中断：迁移数据时需要一次看到
         #     全部异常，所以记一条问题后继续核对后面的库。这里只报文件名和 sqlite 的原因，
