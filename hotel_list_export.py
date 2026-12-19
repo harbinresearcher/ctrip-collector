@@ -98,6 +98,13 @@ def read_hotel_list_report(output, name):
     return report
 
 
+def check_size(wrapper):
+    # /* ===== 步骤4.3：体积检查；数据源：已写入的文本流；操作：1) 超上限即报错 ===== */
+    # 4.3.1 tell() 会先刷出缓冲区，所以这里看到的是已写入的字节位置；表头与每一行都要过这一关。
+    if wrapper.tell() > MAX_CSV_BYTES:
+        raise ValueError('酒店搜索结果 CSV 超过可导出的体积')
+
+
 def open_hotel_list_csv(output, name):
     report = read_hotel_list_report(output, name)
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
@@ -105,12 +112,13 @@ def open_hotel_list_csv(output, name):
     try:
         writer = csv.writer(wrapper)
         writer.writerow(CSV_COLUMNS)
+        # 表头本身也计入体积：零酒店的报告只有表头，之前完全不受上限约束。
+        check_size(wrapper)
         for row in hotel_list_rows(report, name):
             cells = [list_cell(row.get(key)) for key in COLUMNS]
             cells += [json_list_cell(row.get(JSON_SOURCES[column])) for column in JSON_COLUMNS]
             writer.writerow(cells)
-            if wrapper.tell() > MAX_CSV_BYTES:
-                raise ValueError('酒店搜索结果 CSV 超过可导出的体积')
+            check_size(wrapper)
         wrapper.detach()
         stream.seek(0)
         return stream
