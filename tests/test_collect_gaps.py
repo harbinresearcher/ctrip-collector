@@ -7,21 +7,22 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest.mock import Mock, patch
 
-from gap_collect import collect_gaps, idle_reason
+from gap_collect import collect_gaps, idle_reason, run_concurrently
 
 logger = logging.getLogger(__name__)
 
 
-def object_snapshot(root, identity, total, url=None):
+def object_snapshot(root, identity, total, url=None, kind='sight'):
     # 快照默认带对象链接；传空字符串表示快照里没有链接。
     if url is None:
         url = f'https://you.ctrip.com/sight/a1/{identity}.html'
-    data = {'kind': 'sight', 'resource_id': identity, 'name': f'景点{identity}', 'display_total': total}
+    data = {'kind': kind, 'resource_id': identity, 'name': f'景点{identity}', 'display_total': total}
     if url:
         data['url'] = url
-    (Path(root) / f'sight-{identity}-object.json').write_text(json.dumps(data), encoding='utf-8')
+    (Path(root) / f'{kind}-{identity}-object.json').write_text(json.dumps(data), encoding='utf-8')
 
 
 def discovery_report(root, name, **fields):
@@ -42,9 +43,12 @@ def add_rows(root, key, amount):
 
 def collector_writing(amount, seen):
     # 模拟一次成功的网络采集：只写本地库和导出文件，不访问网络。
-    def collector(url, output, limit, stop, emit):
+    # max_new 是每日额度给出的「本次最多新增多少条」，与读取目标 limit 相互独立。
+    def collector(url, output, limit, stop, emit, *, max_new=None):
         key = 'sight-' + re.search(r'/(\d+)\.html$', url).group(1)
         rows = min(amount, limit)
+        if max_new is not None:
+            rows = min(rows, max_new)
         add_rows(output, key, rows)
         paths = {}
         for suffix in ('csv', 'jsonl'):
@@ -54,6 +58,40 @@ def collector_writing(amount, seen):
         seen.append(url)
         return dict(paths, object_key=key, reason='target_reached', count=rows, new_count=rows,
                     error='', export_error='', complete=False)
+    return collector
+
+
+RESTAURANT_URL = 'https://you.ctrip.com/food/city1/9.html'
+
+
+def insert_ids(root, key, ids):
+    # 直接按指定 comment_id 落库，用来构造「旧记录已经存在」的场景。
+    with closing(sqlite3.connect(Path(root) / 'network.sqlite3')) as db:
+        # 14.1 与真实表结构一致（主键为对象 + 评论 ID），否则重复插入会把计数做假。
+        db.execute('CREATE TABLE IF NOT EXISTS network_reviews (object_key TEXT, comment_id TEXT, '
+                   'data TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY(object_key,comment_id))')
+        db.executemany('INSERT OR IGNORE INTO network_reviews VALUES(?,?,?,?)',
+                       [(key, str(identity), json.dumps({'commentId': identity}), 't')
+                        for identity in ids])
+        db.commit()
+
+
+def restaurant_collector(ids, page_size=10, total=100):
+    # 真实入库边界：collector 内部的 collect_network 决定写多少条，额度上限由 max_new 传进来。
+    from network import collect_network
+
+    pages = [list(ids)[index:index + page_size] for index in range(0, len(ids), page_size)]
+
+    def fetch(index):
+        items = pages[index - 1] if index - 1 < len(pages) else []
+        return {'code': 200, 'result': {'items': [{'commentId': identity} for identity in items],
+                                        'totalCount': total}}
+
+    def collector(url, output, limit, stop, emit, *, max_new=None):
+        target = dict(kind='restaurant', resource_id=9, resource_type=12, poi_id=108786,
+                      name='餐厅', display_total=total, url=RESTAURANT_URL)
+        return collect_network(target, output, limit, stop, emit, fetch=fetch, delay=0,
+                               max_new=max_new)
     return collector
 
 
@@ -226,3 +264,152 @@ class GapCollectTests(unittest.TestCase):
             report = collect_gaps(folder, 10, collector=collector_writing(10, seen))
             self.assertEqual(report['processed'][0]['target_used'], 35)
             self.assertEqual(report['processed'][0]['after_missing'], 0)
+
+
+class QuotaRefundSchedulingTests(unittest.TestCase):
+    def test_network_collector_caps_new_rows_to_remaining_quota(self):
+        # /* ===== 步骤14：真实 collect_network 入库边界；数据源：餐饮 POI 目标；操作：1) 串行 2) 并发 ===== */
+        logger.info('开始真实采集额度测试')
+        for workers in (1, 2):
+            with self.subTest(workers=workers), TemporaryDirectory() as folder:
+                # 14.0 已有 3 条旧记录，额度只剩 2 条：最终只能有 5 条，不能写到 8 条。
+                object_snapshot(folder, 9, 100, url=RESTAURANT_URL, kind='restaurant')
+                insert_ids(folder, 'restaurant-9', ['1', '2', '3'])
+                report = collect_gaps(folder, 5, collector=restaurant_collector(range(101, 111)),
+                                      workers=workers, quota_remaining=2)
+                processed = report['processed'][0]
+                self.assertEqual(processed['requested_add'], 2)
+                self.assertEqual(processed['after_collected'], 5)
+                self.assertEqual(report['after']['collected'] - report['before']['collected'], 2)
+                with closing(sqlite3.connect(Path(folder) / 'network.sqlite3')) as db:
+                    key = 'restaurant-9'
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM network_reviews WHERE object_key=?',
+                                                (key,)).fetchone()[0], 5)
+        logger.info('真实采集额度测试完成')
+
+    def test_old_ids_are_still_read_before_new_ones(self):
+        # /* ===== 步骤15：新旧 ID 混合；数据源：第一页含 3 条旧记录 + 新记录；操作：1) 旧记录仍在 2) 只多 2 条 ===== */
+        logger.info('开始新旧混合测试')
+        with TemporaryDirectory() as folder:
+            object_snapshot(folder, 9, 100, url=RESTAURANT_URL, kind='restaurant')
+            insert_ids(folder, 'restaurant-9', ['1', '2', '3'])
+            # 15.1 响应里先给已有 ID，再给新 ID：不能因为「读到旧记录」就判定空跑，
+            #      也不能一次把 10 条新记录全写进去。
+            report = collect_gaps(folder, 5, collector=restaurant_collector([1, 2, 3] + list(range(101, 111))),
+                                  quota_remaining=2)
+            self.assertEqual(report['after']['collected'] - report['before']['collected'], 2)
+            with closing(sqlite3.connect(Path(folder) / 'network.sqlite3')) as db:
+                key = 'restaurant-9'
+                ids = [row[0] for row in db.execute(
+                    'SELECT comment_id FROM network_reviews WHERE object_key=? ORDER BY CAST(comment_id AS INTEGER)',
+                    (key,))]
+            self.assertEqual(ids, ['1', '2', '3', '101', '102'])
+        logger.info('新旧混合测试完成')
+
+    def test_serial_path_respects_daily_quota(self):
+        # /* ===== 步骤12：串行也受每日额度约束；数据源：额度 2、--limit 5；操作：1) 只补 2 条 ===== */
+        logger.info('开始串行额度测试')
+        seen = []
+
+        def collector(url, output, target, stop, emit, *, max_new=None):
+            # 12.0 与真实采集一致：第三个参数是「对象总目标」，实际只补 目标 - 已有 条。
+            key = 'sight-' + re.search(r'/(\d+)\.html$', url).group(1)
+            with closing(sqlite3.connect(Path(output) / 'network.sqlite3')) as db:
+                existing = db.execute('SELECT COUNT(*) FROM network_reviews WHERE object_key=?',
+                                      (key,)).fetchone()[0]
+            rows = max(0, target - existing)
+            # 12.0.1 真实采集按「允许新增量」卡入库边界；额度只剩 2 条时最多只写 2 条新记录。
+            if max_new is not None:
+                rows = min(rows, max_new)
+            add_rows(output, key, rows)
+            seen.append((url, target, rows))
+            return {'object_key': key, 'reason': 'target_reached', 'count': existing + rows,
+                    'new_count': rows, 'error': '', 'export_error': '', 'complete': False}
+
+        with TemporaryDirectory() as folder:
+            # 12.1 平台总数 100、已有 3 条；额度只剩 2 条时这次最多再新增 2 条。
+            object_snapshot(folder, 12, 100)
+            add_rows(folder, 'sight-12', 3)
+            report = collect_gaps(folder, 5, collector=collector, quota_remaining=2)
+            processed = report['processed'][0]
+            self.assertEqual(seen[0][1], 5)
+            self.assertEqual(processed['requested_add'], 2)
+            self.assertEqual(processed['after_collected'], 5)
+            self.assertEqual(report['after']['collected'] - report['before']['collected'], 2)
+        logger.info('串行额度测试完成')
+
+    def test_serial_path_stops_when_quota_already_used_up(self):
+        # /* ===== 步骤13：额度为 0；数据源：有缺口的对象；操作：1) 一个请求都不发 ===== */
+        logger.info('开始串行零额度测试')
+        collector = Mock(side_effect=AssertionError('额度为 0 时不该采集'))
+        with TemporaryDirectory() as folder:
+            object_snapshot(folder, 13, 100)
+            report = collect_gaps(folder, 5, collector=collector, quota_remaining=0)
+            collector.assert_not_called()
+            self.assertEqual(report['processed'], [])
+        logger.info('串行零额度测试完成')
+
+    def test_refund_after_exhaustion_still_runs_queued_objects(self):
+        # /* ===== 步骤9：额度被占满后退回；数据源：4 个对象、额度 1；操作：1) 排队对象不能被取消 ===== */
+        logger.info('开始退款后继续调度测试')
+        selected = [{'object_key': f'sight-{index}', 'target': 100, 'collected': 0,
+                     'missing': 1, 'url': f'https://you.ctrip.com/sight/a1/{index}.html'}
+                    for index in range(1, 5)]
+        started = []
+
+        def run_object(obj, add):
+            started.append(obj['object_key'])
+            # 9.1 每个对象都没拿到新数据，额度全部按实测新增退回，所以后面的对象仍然可以跑。
+            return add, {'reason': 'ok', 'new_count': 0}
+
+        runs, halted = run_concurrently(selected, 1, 2, Event(), lambda text: None,
+                                        run_object, 1)
+        # 9.2 旧实现额度耗尽时清空队列：第二个对象起全部丢失，只跑 sight-1。
+        self.assertEqual(sorted(started), ['sight-1', 'sight-2', 'sight-3', 'sight-4'])
+        self.assertEqual([row[0]['object_key'] for row in runs],
+                         ['sight-1', 'sight-2', 'sight-3', 'sight-4'])
+        self.assertIsNone(halted)
+        logger.info('退款后继续调度测试完成')
+
+    def test_exhausted_quota_without_refund_still_stops(self):
+        # /* ===== 步骤10：额度用尽且没有退款；数据源：3 个对象、额度 1；操作：1) 只跑 1 个 2) 有提示 ===== */
+        logger.info('开始额度真耗尽测试')
+        selected = [{'object_key': f'sight-{index}', 'target': 100, 'collected': 0,
+                     'missing': 3, 'url': f'https://you.ctrip.com/sight/a1/{index}.html'}
+                    for index in range(1, 4)]
+        started = []
+        messages = []
+
+        def run_object(obj, add):
+            started.append(obj['object_key'])
+            return add, {'reason': 'ok', 'new_count': add}
+
+        runs, _ = run_concurrently(selected, 3, 1, Event(), messages.append, run_object, 1)
+        self.assertEqual(started, ['sight-1'])
+        self.assertEqual(len(runs), 1)
+        self.assertTrue(any('配额到点' in message for message in messages), messages)
+        logger.info('额度真耗尽测试完成')
+
+    def test_keyboard_interrupt_reaches_running_workers(self):
+        # /* ===== 步骤11：主线程中断；数据源：在途对象；操作：1) 先置停止位 2) 工作线程能观察到 ===== */
+        logger.info('开始中断信号测试')
+        selected = [{'object_key': 'sight-1', 'target': 100, 'collected': 0, 'missing': 3,
+                     'url': 'https://you.ctrip.com/sight/a1/1.html'}]
+        stop = Event()
+        observed = []
+
+        def run_object(obj, add):
+            # 11.1 模拟一个还在翻页的采集：只有收到停止信号才会立刻结束。
+            observed.append(stop.wait(5))
+            return add, {'reason': 'stopped', 'new_count': 0}
+
+        def interrupted_wait(pending, **kwargs):
+            raise KeyboardInterrupt
+
+        with patch('gap_collect.wait', side_effect=interrupted_wait):
+            with self.assertRaises(KeyboardInterrupt):
+                run_concurrently(selected, 3, 1, stop, lambda text: None, run_object, None)
+        # 11.2 旧实现不置位：工作线程要等满 5 秒超时才结束，这里会是 [False]。
+        self.assertEqual(observed, [True])
+        self.assertTrue(stop.is_set())
+        logger.info('中断信号测试完成')

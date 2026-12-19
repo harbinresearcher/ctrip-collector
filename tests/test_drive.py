@@ -33,9 +33,12 @@ def add_rows(root, key, amount):
 
 def collector_writing(amount, seen):
     # 模拟一次成功的网络采集：只写本地库和导出文件，不访问网络。
-    def collector(url, output, limit, stop, emit):
+    # max_new 是每日额度给出的「本次最多新增多少条」，与读取目标 limit 相互独立。
+    def collector(url, output, limit, stop, emit, *, max_new=None):
         key = 'sight-' + re.search(r'/(\d+)\.html$', url).group(1)
         rows = min(amount, limit)
+        if max_new is not None:
+            rows = min(rows, max_new)
         add_rows(output, key, rows)
         paths = {}
         for suffix in ('csv', 'jsonl'):
@@ -43,7 +46,8 @@ def collector_writing(amount, seen):
             path.write_text('export', encoding='utf-8')
             paths[suffix] = str(path)
         seen.append(url)
-        return dict(paths, object_key=key, reason='target_reached', count=rows, new_count=rows,
+        reason = 'target_reached' if rows >= limit else 'quota_limited'
+        return dict(paths, object_key=key, reason=reason, count=rows, new_count=rows,
                     error='', export_error='', complete=False)
     return collector
 
@@ -253,15 +257,17 @@ class DriveLongRunProtectionTests(unittest.TestCase):
             seen = []
             report = drive_rounds(folder, 5, 1, 1, 3, 5, collector=collector_writing(3, seen),
                                   daily_quota=5, clock=step_clock(0, 30, 30, 60), emit=lambda _msg: None)
-            # 1.1 第 1 轮采 3 条（3 < 5）继续；第 2 轮累计 6 条达到 5，停。
+            # 1.1 第 1 轮采 3 条（3 < 5）继续；第 2 轮额度只剩 2，只采 2 条，累计正好 5 后停。
+            #     旧实现串行路径不看额度，第 2 轮仍采 3 条（累计 6 > 每日 5）。
             self.assertEqual((report['reason'], report['rounds_used']), ('daily_quota_reached', 2))
             self.assertEqual(report['rounds'][0]['reason'], 'continued')
             self.assertEqual(report['rounds'][-1]['reason'], 'daily_quota_reached')
-            self.assertEqual(report['quota'], {'daily': 5, 'used_today': 6, 'remaining': 0})
+            self.assertEqual(report['quota'], {'daily': 5, 'used_today': 5, 'remaining': 0})
+            self.assertEqual([row['after']['collected'] for row in report['rounds']], [3, 5])
             self.assertEqual(len(seen), 2)
             state_path = Path(folder) / 'drive-state.json'
             self.assertEqual(json.loads(state_path.read_text(encoding='utf-8')),
-                             {'date': date.today().isoformat(), 'collected_today': 6})
+                             {'date': date.today().isoformat(), 'collected_today': 5})
             # 1.2 模拟同一天的重启：状态说已经采满，就不该再开新一轮。
             restarted = []
             again = drive_rounds(folder, 5, 1, 1, 3, 5, collector=collector_writing(3, restarted),
@@ -350,7 +356,11 @@ class DriveLongRunProtectionTests(unittest.TestCase):
             self.assertEqual(set(report['quota']), {'daily', 'used_today', 'remaining'})
             self.assertEqual(set(report['breaker']), {'threshold', 'tripped', 'object_key', 'error'})
             self.assertEqual(set(report['pacing']), {'min_per_minute', 'degraded', 'gap_limit_next'})
-            self.assertEqual(report['quota'], {'daily': 2, 'used_today': 3, 'remaining': 0})
+            # 5.0 每日额度是真上限：--limit 3 但当天只剩 2 条时，这一轮只能新增 2 条。
+            #     以前串行路径不传额度，会采满 3 条（used_today=3 > daily=2）。
+            self.assertEqual(report['quota'], {'daily': 2, 'used_today': 2, 'remaining': 0})
+            delta = report['rounds'][0]['after']['collected'] - report['rounds'][0]['before']['collected']
+            self.assertEqual(delta, 2)
             self.assertEqual(report['breaker'], {'threshold': 2, 'tripped': False,
                                                  'object_key': None, 'error': ''})
             # 5.1 被配额停下的运行不是成功：complete 仍为 false，reason 是保护值之一。
