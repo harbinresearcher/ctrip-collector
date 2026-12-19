@@ -17,6 +17,7 @@ COLUMNS = ('hotel_name', 'source_report', 'evidence_scope', 'screen', 'captured_
            'quote_kind', 'room_title', *ROOM_FIELDS, 'package_title', 'price_display', *OFFER_FIELDS,
            'terms', 'benefits', 'payment_labels')
 MAX_REPORT_BYTES = 8 * 1024 * 1024
+MAX_CSV_BYTES = 32 * 1024 * 1024
 
 
 def is_quote(row):
@@ -95,18 +96,33 @@ def open_hotel_quote_csv(output, filename):
                 or not isinstance(report.get('name'), str) or not report['name'].strip()
                 or not isinstance(report.get('room_cards'), list)):
             raise ValueError('不是有效的手机酒店房型报告')
-        lines = io.StringIO(newline='')
-        writer = csv.writer(lines)
-        writer.writerow(COLUMNS)
-        for row in quote_rows(report, filename):
-            writer.writerow([csv_cell(row.get(key)) for key in COLUMNS])
+        rows = [[csv_cell(row.get(key)) for key in COLUMNS] for row in quote_rows(report, filename)]
     except (AttributeError, KeyError, TypeError, RecursionError) as exc:
         raise ValueError('房型报告中的报价资料无效') from exc
     stream = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     try:
-        stream.write(lines.getvalue().encode('utf-8-sig'))
-        stream.seek(0)
-        return stream
+        return write_quote_csv(stream, rows)
     except BaseException:
         stream.close()
         raise
+
+
+def write_quote_csv(stream, rows):
+    # /* ===== 步骤4.3：逐行写 CSV；数据源：已校验的报价行；操作：1) 先写 BOM 与表头 2) 逐行编码并累计字节 ===== */
+    # 4.3.1 公共字段在每行重复，先拼完整文本再整体编码会把内存放大数倍；这里每行单独编码后立刻落盘。
+    # 4.3.2 体积按实际编码字节累计（含 BOM 与表头），超过 MAX_CSV_BYTES 立即报错，不留下半份结果。
+    line = io.StringIO(newline='')
+    writer = csv.writer(line)
+    stream.write(b'\xef\xbb\xbf')
+    written = 3
+    for cells in [COLUMNS, *rows]:
+        line.seek(0)
+        line.truncate()
+        writer.writerow(cells)
+        data = line.getvalue().encode('utf-8')
+        written += len(data)
+        if written > MAX_CSV_BYTES:
+            raise ValueError('房型 CSV 超过可导出的体积')
+        stream.write(data)
+    stream.seek(0)
+    return stream
