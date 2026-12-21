@@ -2,7 +2,7 @@
 
 > 面向接手的人：这份文件只写**结论、证据和下一步**。口径定义见 [GOAL.md](GOAL.md)、
 > 部署细节见 [DEPLOYMENT.md](DEPLOYMENT.md)、变更历史见 [ROADMAP.md](../ROADMAP.md)。
-> 最后更新：2026-12-14，代码版本 0.71.0，以下打包和采集统计沿用 0.48.0 的验收记录。
+> 最后更新：2026-12-21，代码版本 0.72.0，以下打包和采集统计沿用 0.48.0 的验收记录。
 
 ## 1. 一句话状态
 
@@ -43,6 +43,7 @@ identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_
 - 并发：`--workers 2` 实测 4 个对象 9 秒、每个对象单独记结果。
 - 备份迁移：`--backup` / `--verify-backup` 对 1318 个文件 + 3 个库通过，备份目录 `--audit` 与原目录一致。
 - 打包：PyInstaller 目录包 173 MB，`--audit` 与源码同口径；`--workbench` 返回 HTTP 200。
+- 交付自检（2026-12-21）：全量 1437 项通过 1432、5 跳过；`SHA256SUMS.json` + `verify_release.py` 对 1355 个文件全部匹配（改 1 字节即报「摘要不符」）；Inno 安装包编译成功（89.3 MB，需另备 `ChineseSimplified.isl`）；真实样本 52 个景点 scope、1826 条点评用当前代码重导，条数与库内一致。
 - 安装包：Inno Setup 6.7.3 编译成功，`CtripCollector-Setup-x64.exe` 68.5 MB（SHA256 见 GOAL.md）。
 - 首次运行：空目录下工作台可用（`/api/state` 等均 200），数据目录在开始任务时才创建。
 - 酒店 AI 图集：Windows Chrome 用历史第 4 至 7 页回放连续采集，模拟到达末页和截图重复。重复时回到已核对的第 6 页继续。跨批次 ZIP 可离线下载，内含缺页范围。
