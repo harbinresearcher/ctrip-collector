@@ -67,7 +67,7 @@ def main():
     with ZipFile(target) as archive:
         if archive.testzip() is not None:
             raise RuntimeError('ZIP 完整性检查失败')
-        if f'{release.name}/CtripCollector/CtripCollector.exe' not in archive.namelist():
+        if f'{release.name}/OpenDatamine/OpenDatamine.exe' not in archive.namelist():
             raise RuntimeError('ZIP 缺少主程序')
     logger.info('ZIP 检查完成：%s，%s 字节', target, target.stat().st_size)
 

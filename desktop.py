@@ -144,11 +144,11 @@ class ReviewExport(QThread):
 class Desktop(QMainWindow):
     def __init__(self, output, adb=None, serial=None):
         super().__init__()
-        self.setWindowTitle('携程采集工作台')
+        self.setWindowTitle('数据挖掘工作台')
         self.setWindowIcon(logo())
         self.resize(1300, 848)
         self.setMinimumSize(540, 596)
-        self.settings = QSettings('CtripCollector', 'Desktop')
+        self.settings = QSettings('OpenDatamine', 'Desktop')
         self.paper = Check('Anthropic 纸张风格')
         self.paper.setChecked(self.settings.value('paper', True, type=bool))
         self.paper.toggled.connect(lambda: self.apply_theme(self.dark.isChecked()))
@@ -183,7 +183,7 @@ class Desktop(QMainWindow):
         icon = self.brand_icon = QLabel()
         icon.setPixmap(self.windowIcon().pixmap(32,32))
         brand.addWidget(icon)
-        self.brand = label('携程采集工作台','heading')
+        self.brand = label('数据挖掘工作台','heading')
         brand.addWidget(self.brand,1)
         rail.addLayout(brand)
         rail.addSpacing(24)

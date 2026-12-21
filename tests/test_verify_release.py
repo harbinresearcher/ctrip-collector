@@ -22,8 +22,8 @@ class VerifyReleaseTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.release = self.root / '携程采集测试版-0.3'
-        (self.release / 'CtripCollector').mkdir(parents=True)
-        (self.release / 'CtripCollector' / 'CtripCollector.exe').write_bytes(b'MZ fake exe')
+        (self.release / 'OpenDatamine').mkdir(parents=True)
+        (self.release / 'OpenDatamine' / 'OpenDatamine.exe').write_bytes(b'MZ fake exe')
         (self.release / '说明 文档.md').write_text('交付说明', encoding='utf-8')
         (self.release / '空.txt').write_bytes(b'')
 
@@ -36,7 +36,7 @@ class VerifyReleaseTests(unittest.TestCase):
 
     def good_manifest(self):
         return {
-            'CtripCollector/CtripCollector.exe': digest_of(self.release / 'CtripCollector' / 'CtripCollector.exe'),
+            'OpenDatamine/OpenDatamine.exe': digest_of(self.release / 'OpenDatamine' / 'OpenDatamine.exe'),
             '说明 文档.md': digest_of(self.release / '说明 文档.md'),
             '空.txt': digest_of(self.release / '空.txt'),
         }
@@ -121,10 +121,10 @@ class VerifyReleaseTests(unittest.TestCase):
     def test_directory_entry_is_not_a_regular_file(self):
         # /* ===== 步骤6：目录条目；数据源：清单指向目录；操作：1) 报缺失（只接受普通文件） ===== */
         logger.info('开始目录条目测试')
-        self.write_manifest({'CtripCollector': '5' * 64})
+        self.write_manifest({'OpenDatamine': '5' * 64})
         result = verify_release(self.release)
         self.assertFalse(result['ok'])
-        self.assertIn('CtripCollector: 缺失', result['problems'][0])
+        self.assertIn('OpenDatamine: 缺失', result['problems'][0])
         logger.info('目录条目测试完成')
 
     def test_resolved_path_outside_is_rejected_before_opening(self):

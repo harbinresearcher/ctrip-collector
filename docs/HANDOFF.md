@@ -44,7 +44,7 @@ identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_
 - 备份迁移：`--backup` / `--verify-backup` 对 1318 个文件 + 3 个库通过，备份目录 `--audit` 与原目录一致。
 - 打包：PyInstaller 目录包 173 MB，`--audit` 与源码同口径；`--workbench` 返回 HTTP 200。
 - 交付自检（2026-12-21）：全量 1437 项通过 1432、5 跳过；`SHA256SUMS.json` + `verify_release.py` 对 1355 个文件全部匹配（改 1 字节即报「摘要不符」）；Inno 安装包编译成功（89.3 MB，需另备 `ChineseSimplified.isl`）；真实样本 52 个景点 scope、1826 条点评用当前代码重导，条数与库内一致。
-- 安装包：Inno Setup 6.7.3 编译成功，`CtripCollector-Setup-x64.exe` 68.5 MB（SHA256 见 GOAL.md）。
+- 安装包：Inno Setup 6.7.3 编译成功，`OpenDatamine-Setup-x64.exe` 68.5 MB（SHA256 见 GOAL.md）。
 - 首次运行：空目录下工作台可用（`/api/state` 等均 200），数据目录在开始任务时才创建。
 - 酒店 AI 图集：Windows Chrome 用历史第 4 至 7 页回放连续采集，模拟到达末页和截图重复。重复时回到已核对的第 6 页继续。跨批次 ZIP 可离线下载，内含缺页范围。
 - 点评研究包：Windows Chrome 回放酒店与购物点评，核对 CSV、各 3 张裁图和酒店同次采集的 3 段 AI 总结。通过历史任务下载可复现同一 ZIP。

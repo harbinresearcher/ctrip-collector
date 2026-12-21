@@ -1,6 +1,6 @@
-# 携程点评采集器
+# 数据挖掘工作台
 
-![tests](https://github.com/harbinresearcher/ctrip-collector/actions/workflows/tests.yml/badge.svg)
+![tests](https://github.com/harbinresearcher/open-datamine/actions/workflows/tests.yml/badge.svg)
 
 当前版本 **0.72.0**。Windows 本地采集工具：把携程网页和已连接 Android 设备上**公开可见**的
 点评与资料，按屏保存到本地 SQLite 和证据文件，并导出 CSV、JSON 或研究包 ZIP。

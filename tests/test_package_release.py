@@ -96,8 +96,8 @@ class MainManifestTests(unittest.TestCase):
             fake_script = root / 'a' / 'b' / 'package_release.py'
             fake_script.parent.mkdir(parents=True)
             release = root / 'outputs' / '携程采集测试版-0.2'
-            (release / 'CtripCollector').mkdir(parents=True)
-            executable = release / 'CtripCollector' / 'CtripCollector.exe'
+            (release / 'OpenDatamine').mkdir(parents=True)
+            executable = release / 'OpenDatamine' / 'OpenDatamine.exe'
             executable.write_bytes(b'MZ' + b'\x00' * (CHUNK_BYTES * 2))
             (release / '说明 文档.md').write_text('交付说明', encoding='utf-8')
             (release / '空.txt').write_bytes(b'')
@@ -111,13 +111,13 @@ class MainManifestTests(unittest.TestCase):
                 package_release.main()
             manifest = json.loads((release / 'SHA256SUMS.json').read_text(encoding='utf-8'))
             # 4.2 相对路径用 POSIX 分隔符，跳过缓存与旧清单。
-            self.assertEqual(sorted(manifest), ['CtripCollector/CtripCollector.exe', '空.txt', '说明 文档.md'])
-            self.assertEqual(manifest['CtripCollector/CtripCollector.exe'],
+            self.assertEqual(sorted(manifest), ['OpenDatamine/OpenDatamine.exe', '空.txt', '说明 文档.md'])
+            self.assertEqual(manifest['OpenDatamine/OpenDatamine.exe'],
                              hashlib.sha256(executable.read_bytes()).hexdigest())
             archive = root / 'outputs' / '携程采集测试版-0.2.zip'
             with ZipFile(archive) as package:
                 names = set(package.namelist())
-            self.assertIn('携程采集测试版-0.2/CtripCollector/CtripCollector.exe', names)
+            self.assertIn('携程采集测试版-0.2/OpenDatamine/OpenDatamine.exe', names)
             self.assertIn('携程采集测试版-0.2/SHA256SUMS.json', names)
         logger.info('打包流程测试完成')
 

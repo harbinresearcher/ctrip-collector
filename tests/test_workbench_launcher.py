@@ -34,10 +34,10 @@ class WorkbenchLauncherTests(unittest.TestCase):
             adb = local_app_data / 'Android' / 'Sdk' / 'platform-tools' / 'adb.exe'
             adb.parent.mkdir(parents=True)
             adb.touch()
-            output = local_app_data / 'CtripCollector' / 'data'
-            argv = ['CtripCollector.exe', '--workbench', '--output', str(output)]
+            output = local_app_data / 'OpenDatamine' / 'data'
+            argv = ['OpenDatamine.exe', '--workbench', '--output', str(output)]
             with (patch('sys.argv', argv),
-                  patch.object(app, 'HOME', local_app_data / 'Programs' / 'CtripCollector'),
+                  patch.object(app, 'HOME', local_app_data / 'Programs' / 'OpenDatamine'),
                   patch('app.shutil.which', return_value=None),
                   patch.dict('os.environ', {'ANDROID_HOME': '', 'ANDROID_SDK_ROOT': '',
                                             'LOCALAPPDATA': str(local_app_data)}),
@@ -68,7 +68,7 @@ class WorkbenchLauncherTests(unittest.TestCase):
             bundled = root / '_internal' / 'adbutils' / 'binaries' / 'adb.exe'
             bundled.parent.mkdir(parents=True)
             bundled.touch()
-            argv = ['CtripCollector.exe', '--workbench', '--no-browser']
+            argv = ['OpenDatamine.exe', '--workbench', '--no-browser']
             with (patch('sys.argv', argv),
                   patch.object(app, 'HOME', root),
                   patch.object(sys, 'frozen', True, create=True),
