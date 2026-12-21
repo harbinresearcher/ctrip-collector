@@ -43,7 +43,9 @@ identity_not_recorded 34 / identity_unverified 0 / id_verified 0 / identity_gap_
 - 并发：`--workers 2` 实测 4 个对象 9 秒、每个对象单独记结果。
 - 备份迁移：`--backup` / `--verify-backup` 对 1318 个文件 + 3 个库通过，备份目录 `--audit` 与原目录一致。
 - 打包：PyInstaller 目录包 173 MB，`--audit` 与源码同口径；`--workbench` 返回 HTTP 200。
-- 交付自检（2026-12-21）：全量 1437 项通过 1432、5 跳过；`SHA256SUMS.json` + `verify_release.py` 对 1355 个文件全部匹配（改 1 字节即报「摘要不符」）；Inno 安装包编译成功（89.3 MB，需另备 `ChineseSimplified.isl`）；真实样本 52 个景点 scope、1826 条点评用当前代码重导，条数与库内一致。
+- 交付自检（2026-12-21）：全量 1438 项通过 1433、5 跳过；`SHA256SUMS.json` + `verify_release.py` 对 1355 个文件全部匹配（改 1 字节即报「摘要不符」）；Inno 安装包编译成功（89.3 MB，需另备 `ChineseSimplified.isl`）；真实样本 52 个景点 scope、1826 条点评用当前代码重导，条数与库内一致。
+- 更名（2026-12-21）：项目整体改为 **open-datamine（数据挖掘工作台）**——仓库 `harbinresearcher/open-datamine`、可执行 `OpenDatamine.exe`、安装包 `OpenDatamine-Setup-x64.exe`、默认数据 `%LOCALAPPDATA%\OpenDatamine\data`、设备锁 `Global\OpenDatamine.AndroidDevice.*`、QSettings `OpenDatamine/Desktop`。`docs/GOAL.md` 是历史验收记录，保留旧名原文。
+- 修复（2026-12-21，CI 发现）：`sight_gallery_checkpoint.open_pending` 旧写法要求 `path.resolve() == path`，在 GitHub runner 的 8.3 短名临时目录下把所有中断图集库拒掉（6 项 ERROR）。改为只拒绝末级链接与「解析后父目录/文件名变了」。新增 `AliasPathTests`（junction 别名）回归。
 - 安装包：Inno Setup 6.7.3 编译成功，`OpenDatamine-Setup-x64.exe` 68.5 MB（SHA256 见 GOAL.md）。
 - 首次运行：空目录下工作台可用（`/api/state` 等均 200），数据目录在开始任务时才创建。
 - 酒店 AI 图集：Windows Chrome 用历史第 4 至 7 页回放连续采集，模拟到达末页和截图重复。重复时回到已核对的第 6 页继续。跨批次 ZIP 可离线下载，内含缺页范围。
