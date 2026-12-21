@@ -4,12 +4,14 @@ import json
 import logging
 import os
 import sqlite3
+import sys
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+import app
 from phone_queue import write_phone_queue
 
 logger = logging.getLogger(__name__)
@@ -200,6 +202,47 @@ class PhoneQueueTests(unittest.TestCase):
                              [f'sight-{identity}' for identity in range(21, 31)])
             self.assertEqual(result['summary']['objects'], 12)
         logger.info('排序与截断测试完成')
+
+
+class QueueCommandTests(unittest.TestCase):
+    """队列里的命令要能直接复制使用：打包版指向 exe，带空格的目录必须加引号。"""
+
+    def build_queue(self, folder):
+        snapshot(Path(folder), identity=7, total=0)
+        with patch('sys.argv', ['app.py', '--phone-queue', '--output', folder]), \
+                patch('sys.stdout', new_callable=io.StringIO) as stdout:
+            app.main()
+            return json.loads(stdout.getvalue())
+
+    def test_source_run_quotes_output_directory(self):
+        # /* ===== 步骤1：源码运行；数据源：带空格的数据目录；操作：1) 前缀是 python app.py 2) 目录带引号 ===== */
+        logger.info('开始命令引号用例')
+        with tempfile.TemporaryDirectory() as base:
+            folder = Path(base) / '携程 数据 目录'
+            folder.mkdir()
+            result = self.build_queue(str(folder))
+            command = result['queue'][0]['command']
+            self.assertTrue(command.startswith('python app.py --collect'), command)
+            # 1.1 不引号会被拆成两个参数，复制到命令行直接报错。
+            self.assertIn(f'--output "{Path(folder).resolve()}"', command)
+        logger.info('命令引号用例完成')
+
+    def test_frozen_run_points_at_the_executable(self):
+        # /* ===== 步骤2：打包运行；数据源：安装目录 exe；操作：1) 命令里不出现 python/app.py ===== */
+        logger.info('开始打包命令用例')
+        executable = r'C:\Users\u\AppData\Local\Programs\CtripCollector\versions\0.71.0\CtripCollector.exe'
+        with tempfile.TemporaryDirectory() as base:
+            folder = Path(base) / 'data'
+            folder.mkdir()
+            with patch.object(sys, 'frozen', True, create=True), \
+                    patch.object(sys, 'executable', executable):
+                result = self.build_queue(str(folder))
+            command = result['queue'][0]['command']
+            # 2.1 安装机上没有 python 与 app.py，旧命令复制过去跑不了。
+            self.assertTrue(command.startswith(f'"{executable}" --collect'), command)
+            self.assertNotIn('app.py', command)
+            self.assertIn(f'--output "{Path(folder).resolve()}"', command)
+        logger.info('打包命令用例完成')
 
 
 if __name__ == '__main__':
