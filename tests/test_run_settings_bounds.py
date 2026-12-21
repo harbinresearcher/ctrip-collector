@@ -8,10 +8,11 @@ import re
 import unittest
 
 from local_locks import reserve_android_device
-from workbench_run_history import run_settings
+from workbench_run_history import APP_REPLAY_KINDS, run_settings
 
 logger = logging.getLogger(__name__)
 QUEUE = 'a' * 32
+RUN = 'b' * 32
 
 
 class RunSettingsTests(unittest.TestCase):
@@ -94,6 +95,70 @@ class DeviceSerialTests(unittest.TestCase):
             entered.append(True)
         self.assertEqual(entered, [True])
         logger.info('正常序列号用例完成')
+
+
+class ReplayKindsTests(unittest.TestCase):
+    def test_real_kinds_are_normalized_to_definition_order(self):
+        # /* ===== 步骤9：混合输入；数据源：两个真实类别 + 未知 + 重复 + 逆序；操作：1) 只留已知 2) 按定义顺序 3) 去重 ===== */
+        logger.info('开始混合类别用例')
+        first, second = APP_REPLAY_KINDS[0], APP_REPLAY_KINDS[1]
+        settings = run_settings({'mode': 'app_review_replay',
+                                 'review_kinds': [second, '不存在', first, second]})
+        self.assertEqual(settings['review_kinds'], [first, second])
+        logger.info('混合类别用例完成')
+
+    def test_omitted_kinds_default_to_all_known(self):
+        # /* ===== 步骤10：省略字段；数据源：不传 review_kinds；操作：1) 取全部已知类别 ===== */
+        logger.info('开始省略字段用例')
+        self.assertEqual(run_settings({'mode': 'app_review_replay'})['review_kinds'], list(APP_REPLAY_KINDS))
+        logger.info('省略字段用例完成')
+
+    def test_empty_and_invalid_types(self):
+        # /* ===== 步骤11：空与非法类型；数据源：[]/字符串/None/数字；操作：1) 空列表得 [] 2) 非法类型不带该字段 ===== */
+        logger.info('开始空与非法类型用例')
+        self.assertEqual(run_settings({'mode': 'app_review_replay', 'review_kinds': []})['review_kinds'], [])
+        for bad in ('hotel', None, 3, {'hotel': True}):
+            with self.subTest(value=bad):
+                self.assertNotIn('review_kinds', run_settings({'mode': 'app_review_replay', 'review_kinds': bad}))
+        logger.info('空与非法类型用例完成')
+
+    def test_kinds_only_recorded_for_replay_mode(self):
+        # /* ===== 步骤12：别的模式；数据源：coverage 带 review_kinds；操作：1) 不记录 ===== */
+        logger.info('开始别的模式用例')
+        self.assertNotIn('review_kinds', run_settings({'mode': 'coverage', 'review_kinds': ['hotel']}))
+        logger.info('别的模式用例完成')
+
+
+class GallerySettingsTests(unittest.TestCase):
+    def test_resume_run_accepts_only_32_hex(self):
+        # /* ===== 步骤13：续采编号；数据源：32 位小写十六进制 vs 31/33 位与大写；操作：1) 只收合规 ===== */
+        logger.info('开始续采编号用例')
+        self.assertEqual(run_settings({'mode': 'app_gallery', 'gallery_resume_run': RUN})['gallery_resume_run'], RUN)
+        for bad in (RUN[:31], RUN + 'a', RUN.upper(), 'g' * 32, '', None, 12):
+            with self.subTest(value=bad):
+                self.assertNotIn('gallery_resume_run',
+                                 run_settings({'mode': 'app_gallery', 'gallery_resume_run': bad}))
+        logger.info('续采编号用例完成')
+
+    def test_to_end_accepts_only_bool(self):
+        # /* ===== 步骤14：是否采到底；数据源：True/False vs 字符串与数字；操作：1) 只收布尔 ===== */
+        logger.info('开始是否采到底用例')
+        self.assertIs(run_settings({'mode': 'app_gallery', 'gallery_to_end': True})['gallery_to_end'], True)
+        self.assertIs(run_settings({'mode': 'app_gallery', 'gallery_to_end': False})['gallery_to_end'], False)
+        for bad in ('true', 1, 0, None, []):
+            with self.subTest(value=bad):
+                self.assertNotIn('gallery_to_end', run_settings({'mode': 'app_gallery', 'gallery_to_end': bad}))
+        logger.info('是否采到底用例完成')
+
+    def test_gallery_fields_do_not_leak_into_other_modes(self):
+        # /* ===== 步骤15：别的模式；数据源：coverage/app_sight_queue 带两个图集字段；操作：1) 都不记录 ===== */
+        logger.info('开始图集字段串模式用例')
+        for mode in ('coverage', 'app_sight_queue', 'app_review_replay'):
+            with self.subTest(mode=mode):
+                settings = run_settings({'mode': mode, 'gallery_to_end': True, 'gallery_resume_run': RUN})
+                self.assertNotIn('gallery_to_end', settings)
+                self.assertNotIn('gallery_resume_run', settings)
+        logger.info('图集字段串模式用例完成')
 
 
 if __name__ == '__main__':
