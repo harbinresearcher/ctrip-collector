@@ -345,7 +345,7 @@ with patch.object(ThreadingHTTPServer, 'serve_forever', interrupted):
                 page = conn.getresponse()
                 self.assertEqual(page.status, 200)
                 page_text = page.read().decode('utf-8')
-                self.assertIn('采集工作台', page_text)
+                self.assertIn('数据挖掘工作台', page_text)
                 self.assertIn('value="auto_discovery"', page_text)
                 conn.request('GET', '/api/state')
                 response = conn.getresponse()
