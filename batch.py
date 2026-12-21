@@ -52,11 +52,13 @@ def verified_target(result, hashes, output, limit):
     return valid
 
 
-def collect_batch(urls, output, limit, collector, stop=None, emit=None, *, refresh=False):
+def collect_batch(urls, output, limit, collector, stop=None, emit=None, *, refresh=False, max_new=None):
     # /* ===== 步骤3：建立持久任务；数据源：用户清单；操作：1) 去重 2) 按目标条数隔离状态 ===== */
     logger.info('开始批量任务')
     if limit < 1:
         raise ValueError('目标条数必须大于零')
+    if max_new is not None and (type(max_new) is not int or max_new < 1):
+        raise ValueError('允许新增条数必须是正整数')
     if type(refresh) is not bool:
         raise ValueError('刷新选项必须为布尔值')
     urls = list(dict.fromkeys(canonical_url(url) for url in urls))
@@ -89,7 +91,13 @@ def collect_batch(urls, output, limit, collector, stop=None, emit=None, *, refre
             for attempt in (1, 2):
                 try:
                     # 3.1.1 显式刷新跳过旧完成证据，并传递刷新语义给底层采集器。
-                    result = (collector(url, output, limit, stop, emit, refresh=True) if refresh
+                    # 3.1.1 刷新与新增上限都只是转发给底层采集器，目标条数 limit 保持不变。
+                    options = {}
+                    if refresh:
+                        options['refresh'] = True
+                    if max_new is not None:
+                        options['max_new'] = max_new
+                    result = (collector(url, output, limit, stop, emit, **options) if options
                               else collector(url, output, limit, stop, emit))
                     break
                 except Exception as exc:
@@ -148,4 +156,3 @@ def collect_batch(urls, output, limit, collector, stop=None, emit=None, *, refre
         temporary.unlink(missing_ok=True)
     logger.info('批量任务结束：%s', report['reason'])
     return report
-

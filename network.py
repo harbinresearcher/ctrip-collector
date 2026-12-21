@@ -435,11 +435,16 @@ def write_report_pair(stem, pairs):
     logger.info('成对报告写入完成：%s', stem.name)
 
 
-def collect_network(target, output, limit=500, stop=None, emit=None, fetch=None, delay=0.8, max_pages=10000, *, refresh=False):
+def collect_network(target, output, limit=500, stop=None, emit=None, fetch=None, delay=0.8, max_pages=10000, *, refresh=False, max_new=None):
     # /* ===== 步骤7：分页持久化；数据源：指定对象；操作：1) 按服务端 ID 去重 2) 中止仍留报告 ===== */
     logger.info('开始网络采集')
     if limit < 1 or max_pages < 1:
         raise ValueError('目标条数和页数必须大于零')
+    # 7.0.0 允许新增量是「这次最多能写入多少条新评论」，与读取目标 limit 相互独立：
+    #       额度不足时仍按 limit 读取，靠这条上限卡住入库，不把读取目标直接改小
+    #       （改小会让续采只翻到已有记录，变成空跑）。
+    if max_new is not None and (type(max_new) is not int or max_new < 1):
+        raise ValueError('允许新增条数必须是正整数')
     if type(refresh) is not bool:
         raise ValueError('刷新选项必须为布尔值')
     stop = stop or Event()
@@ -456,6 +461,7 @@ def collect_network(target, output, limit=500, stop=None, emit=None, fetch=None,
               'complete': False, 'reason': 'capture_exhausted' if target.get('source_method') == 'app_proxy_capture' else 'page_budget_reached',
               'error': '', 'export_error': '', 'blocked': False, 'blocked_status': '',
               'pages': 0, 'count': 0, 'new_count': 0, 'read_unique': 0,
+              'max_new': max_new, 'quota_limited': False,
               'jsonl': None, 'csv': None, 'observations_jsonl': None,
               'sort_type': None if target['kind'] == 'hotel' else 3,
               'page_size': target.get('page_size') if target['kind'] == 'hotel' else 10 if uses_restaurant_poi(target) else 20,
@@ -509,6 +515,8 @@ def collect_network(target, output, limit=500, stop=None, emit=None, fetch=None,
             temporary_object.unlink(missing_ok=True)
         seen = set()
         repeated = 0
+        inserted = 0
+        capped = False
         for index in range(1, max_pages + 1):
             if stop.is_set():
                 report['reason'] = 'cancelled'
@@ -558,6 +566,10 @@ def collect_network(target, output, limit=500, stop=None, emit=None, fetch=None,
                         raise ValueError('评论响应包含其他对象，已停止')
             with db:
                 for item in items:
+                    # 7.2.3 达到本次允许的新增量就停手：剩下的条目留给下一轮，读取目标不变。
+                    if max_new is not None and inserted >= max_new:
+                        capped = True
+                        break
                     identity = str(item['commentId'])
                     if (len(seen) if count_current_run else saved_count) >= limit:
                         break
@@ -566,6 +578,7 @@ def collect_network(target, output, limit=500, stop=None, emit=None, fetch=None,
                     cursor = db.execute('INSERT OR IGNORE INTO network_reviews VALUES (?,?,?,?)',
                                         (key, identity, json.dumps(clean_item, ensure_ascii=False), fetched_at))
                     saved_count += cursor.rowcount
+                    inserted += cursor.rowcount
                     if not cursor.rowcount:
                         # 7.2.1 旧库尚无观察历史时先留原值；冲突字段不覆盖。
                         raw, original_time = db.execute('SELECT data, fetched_at FROM network_reviews WHERE object_key=? AND comment_id=?',
@@ -584,6 +597,12 @@ def collect_network(target, output, limit=500, stop=None, emit=None, fetch=None,
             report['read_unique'] = len(seen)
             repeated = repeated + 1 if len(seen) == old_seen else 0
             emit(f"{target['name']}：第 {index} 页，本次读取 {len(seen)} 个不同评论 ID")
+            if capped:
+                # 7.2.4 因当日额度停手：不是「已到目标」，如实标成 quota_limited，
+                #       避免批任务把它当成完成证据，下一轮才不会空跑。
+                report['quota_limited'] = True
+                report['reason'] = 'quota_limited'
+                break
             if report['source_method'] == 'hotel_public_html_snapshot':
                 report['reason'] = 'public_snapshot_only'
                 break
