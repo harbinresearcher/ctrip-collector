@@ -328,8 +328,18 @@ def export_records(db, object_key, folder):
         with jsonl_temp.open('w', encoding='utf-8') as jf, csv_temp.open('w', encoding='utf-8-sig', newline='') as cf:
             writer = csv.writer(cf)
             writer.writerow(['object_key', 'fetched_at', *fields, 'full_json'])
-            for _, raw, fetched_at in rows:
-                data = sanitize(json.loads(raw))
+            for rowid, raw, fetched_at in rows:
+                # 6.1.2 单行 data 解析失败仍然让导出失败（不生成残缺文件），但要说清是哪一行、
+                #       哪个评论 ID，否则使用者只看到「Expecting value: line 1 column 12」无从下手。
+                try:
+                    data = sanitize(json.loads(raw))
+                except ValueError as exc:
+                    identity = db.execute('SELECT comment_id FROM network_reviews WHERE rowid=?',
+                                          (rowid,)).fetchone()
+                    raise ValueError(
+                        f'{object_key} 的数据行无法解析（rowid={rowid}，'
+                        f'comment_id={identity[0] if identity else "?"}）：{exc}。'
+                        '请先修复或删除该行再重试；本次未覆盖已有导出。') from exc
                 jf.write(json.dumps({'object_key': object_key, 'fetched_at': fetched_at, 'data': data}, ensure_ascii=False) + '\n')
                 values = [object_key, fetched_at, *[data.get(field) for field in fields], data]
                 cells = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else '' if v is None else str(v) for v in values]
@@ -392,8 +402,15 @@ def export_review_observations(db, object_key, folder):
         with temporary.open('w', encoding='utf-8') as stream:
             rows = db.execute('SELECT comment_id, source_method, data, fetched_at FROM network_review_observations WHERE object_key=? ORDER BY rowid', (object_key,))
             for identity, source, raw, fetched_at in rows:
+                try:
+                    payload = sanitize(json.loads(raw))
+                except ValueError as exc:
+                    # 1.2 观察行坏掉同样失败退出，但带上是哪个评论：否则只看到 JSON 解析器的报错位置。
+                    raise ValueError(
+                        f'{object_key} 的观察记录无法解析（comment_id={identity}，来源={source}）：{exc}。'
+                        '请先修复或删除该行再重试；本次未覆盖已有导出。') from exc
                 stream.write(json.dumps({'object_key': object_key, 'comment_id': identity, 'source_method': source,
-                                         'fetched_at': fetched_at, 'data': sanitize(json.loads(raw))},
+                                         'fetched_at': fetched_at, 'data': payload},
                                         ensure_ascii=False) + '\n')
         temporary.replace(path)
     finally:
