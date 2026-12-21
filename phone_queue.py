@@ -32,7 +32,7 @@ def command_prefix():
 
 
 def quoted_path(value):
-    # 0.2 数据目录常见于 %LOCALAPPDATA%\CtripCollector\data，可能带空格；不加引号会被拆成两个参数。
+    # 0.2 数据目录常见于 %LOCALAPPDATA%\OpenDatamine\data，可能带空格；不加引号会被拆成两个参数。
     return f'"{value}"'
 
 

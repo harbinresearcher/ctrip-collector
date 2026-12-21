@@ -3,7 +3,7 @@
 在窗口选择“统计本地数据覆盖”，把输出目录设为已有采集结果的目录，点击开始。也可运行：
 
 ```text
-CtripCollector.exe --coverage --output 数据目录
+OpenDatamine.exe --coverage --output 数据目录
 ```
 
 报告文件名为 `coverage-随机编号.json`。程序读取目录内的网络评论数据库及对象文件，按对象统计评论数、来源状态，以及正文、图片、视频、回复、评分和发表时间的字段覆盖。报告不包含评论正文。

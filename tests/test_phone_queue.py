@@ -230,7 +230,7 @@ class QueueCommandTests(unittest.TestCase):
     def test_frozen_run_points_at_the_executable(self):
         # /* ===== 步骤2：打包运行；数据源：安装目录 exe；操作：1) 命令里不出现 python/app.py ===== */
         logger.info('开始打包命令用例')
-        executable = r'C:\Users\u\AppData\Local\Programs\CtripCollector\versions\0.71.0\CtripCollector.exe'
+        executable = r'C:\Users\u\AppData\Local\Programs\OpenDatamine\versions\0.71.0\OpenDatamine.exe'
         with tempfile.TemporaryDirectory() as base:
             folder = Path(base) / 'data'
             folder.mkdir()

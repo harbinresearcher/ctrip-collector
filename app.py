@@ -38,7 +38,7 @@ HOME = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__
 
 
 def default_output_dir(*, frozen=None, home=None, localappdata=None):
-    # 打包版固定用 %LOCALAPPDATA%\CtripCollector\data：开始菜单快捷方式就是这么传的。
+    # 打包版固定用 %LOCALAPPDATA%\OpenDatamine\data：开始菜单快捷方式就是这么传的。
     # 直接双击 exe 时若不这样处理，数据会落到 versions\<版本>\data，
     # 与快捷方式看到的不是同一个目录，卸载时还会被一起清掉。
     frozen = getattr(sys, 'frozen', False) if frozen is None else frozen
@@ -46,7 +46,7 @@ def default_output_dir(*, frozen=None, home=None, localappdata=None):
     if not frozen:
         return home / 'data'
     base = os.environ.get('LOCALAPPDATA') if localappdata is None else localappdata
-    return (Path(base) / 'CtripCollector' / 'data') if base else home / 'data'
+    return (Path(base) / 'OpenDatamine' / 'data') if base else home / 'data'
 
 
 DEFAULT_OUTPUT = default_output_dir()
@@ -402,7 +402,7 @@ def main():
     parser.add_argument('--url-file', type=Path, help='每行一个对象详情链接的 UTF-8 文件')
     parser.add_argument('--kind', choices=['hotel', 'sight'], default='hotel')
     parser.add_argument('--place', default='')
-    parser.add_argument('--output', type=Path, default=None, help='输出目录；打包版默认 %%LOCALAPPDATA%%\\CtripCollector\\data，源码版默认 ./data')
+    parser.add_argument('--output', type=Path, default=None, help='输出目录；打包版默认 %%LOCALAPPDATA%%\\OpenDatamine\\data，源码版默认 ./data')
     parser.add_argument('--limit', type=int, default=None,
                         help='每个对象本次最多再补这么多条；--drive 默认 200（每个对象每轮最多再补这么多条，实测约 230 条/分钟），其他模式默认 500')
     parser.add_argument('--max-swipes', type=int, default=1500)

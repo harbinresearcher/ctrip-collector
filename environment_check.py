@@ -27,7 +27,7 @@ def entry(ident, title, required, state, detail, fix=None):
 
 def local_app_folder():
     base = Path(os.environ.get('LOCALAPPDATA') or Path.home())
-    return base / 'CtripCollector'
+    return base / 'OpenDatamine'
 
 
 def _run(command, timeout=25):

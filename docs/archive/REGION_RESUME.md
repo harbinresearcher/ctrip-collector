@@ -5,7 +5,7 @@
 命令行示例：
 
 ```text
-CtripCollector.exe --resume-regions 地区报告.json --output 数据目录
+OpenDatamine.exe --resume-regions 地区报告.json --output 数据目录
 ```
 
 续跑使用报告内原地区清单、每地区页数上限和对象上限。已按原预算结束且快照校验通过的地区会复用；失败或未处理的地区会重新发现。前次得到的对象保留并去重，窗口显示当前地区进度。

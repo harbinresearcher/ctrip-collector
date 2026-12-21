@@ -193,7 +193,7 @@ class Adb:
         #       转场动画未结束、或 uiautomator 服务抖动）。重试一次，仍失败再报错，并说清可能原因。
         attempt = 0
         while True:
-            remote = '/sdcard/Download/ctrip-collector-' + uuid.uuid4().hex + '.xml'
+            remote = '/sdcard/Download/open-datamine-' + uuid.uuid4().hex + '.xml'
             try:
                 # 2.1 不依赖退出码判断 dump 成功，避免复用旧文件。
                 message = self.run('shell', 'uiautomator', 'dump', remote)

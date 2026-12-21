@@ -1,4 +1,4 @@
-"""打包版的默认数据目录必须与开始菜单快捷方式一致（%LOCALAPPDATA%\\CtripCollector\\data）。
+"""打包版的默认数据目录必须与开始菜单快捷方式一致（%LOCALAPPDATA%\\OpenDatamine\\data）。
 
 旧实现按 exe 所在目录推，直接双击 exe 时数据落到 versions\\<版本>\\data，
 与快捷方式看到的目录不同，卸载还会跟着版本目录一起删掉。
@@ -24,7 +24,7 @@ class DefaultOutputTests(unittest.TestCase):
         logger.info('开始打包默认目录用例')
         result = default_output_dir(frozen=True, home=r'C:\Program\versions\0.71.0',
                                     localappdata=r'C:\Users\u\AppData\Local')
-        self.assertEqual(str(result), r'C:\Users\u\AppData\Local\CtripCollector\data')
+        self.assertEqual(str(result), r'C:\Users\u\AppData\Local\OpenDatamine\data')
         logger.info('打包默认目录用例完成')
 
     def test_packaged_without_localappdata_falls_back(self):
@@ -38,8 +38,8 @@ class DefaultOutputTests(unittest.TestCase):
         # /* ===== 步骤4：与安装脚本里快捷方式的 --output 保持同一口径 ===== */
         logger.info('开始安装脚本一致性用例')
         from pathlib import Path
-        script = (Path(__file__).resolve().parent.parent / 'installer' / 'CtripCollector.iss').read_text(encoding='utf-8')
-        self.assertIn('--output ""{localappdata}\\CtripCollector\\data""', script)
+        script = (Path(__file__).resolve().parent.parent / 'installer' / 'OpenDatamine.iss').read_text(encoding='utf-8')
+        self.assertIn('--output ""{localappdata}\\OpenDatamine\\data""', script)
         logger.info('安装脚本一致性用例完成')
 
 

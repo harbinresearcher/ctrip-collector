@@ -7,8 +7,8 @@
 | 形态 | 用途 | 产物 |
 | --- | --- | --- |
 | 源码运行 | 开发与自用 | `.venv` + `python app.py --desktop --output data` |
-| 现有便携打包 | 本地验证和维护备用 | `package_release.py` 打出的 ZIP（含 `CtripCollector.exe` 与 SHA256SUMS） |
-| Windows 教师安装包 | 已有构建方法，待正式验收 | 一个 `CtripCollector-Setup-x64.exe`，包含工作台、可随包分发的依赖和桌面启动入口 |
+| 现有便携打包 | 本地验证和维护备用 | `package_release.py` 打出的 ZIP（含 `OpenDatamine.exe` 与 SHA256SUMS） |
+| Windows 教师安装包 | 已有构建方法，待正式验收 | 一个 `OpenDatamine-Setup-x64.exe`，包含工作台、可随包分发的依赖和桌面启动入口 |
 | 输出目录 | 数据与安装文件分开保存 | 工作台中可查看和选择。数据库、CSV、报告和证据可整体备份 |
 
 ### Windows 交付入口
@@ -35,21 +35,21 @@
 在 Windows x64 仓库根目录运行。开发环境准备包含可用 Tcl/Tk 的 Python 3.12、`requirements.txt` 中的依赖、Inno Setup 6.7.4 和同版本简体中文资源。将示例路径和版本号换成本次构建的值。 [Inno Setup 发布](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) · [简体中文资源](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl)
 
 ```powershell
-$installerVersion = '0.71.0'
+$installerVersion = '0.72.0'
 $installerCompiler = 'C:\构建工具\Inno Setup 6\ISCC.exe'
 $installerMessages = 'C:\构建工具\ChineseSimplified.isl'
 .\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm CtripCollector.spec
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm OpenDatamine.spec
 if ($LASTEXITCODE -ne 0) { throw 'Windows 程序构建失败' }
-$installerRuntime = (Resolve-Path '.\dist\CtripCollector').Path
-& $installerCompiler "/DCollectorVersion=$installerVersion" "/DCollectorBuildDir=$installerRuntime" "/DCollectorChineseMessages=$installerMessages" .\installer\CtripCollector.iss
+$installerRuntime = (Resolve-Path '.\dist\OpenDatamine').Path
+& $installerCompiler "/DCollectorVersion=$installerVersion" "/DCollectorBuildDir=$installerRuntime" "/DCollectorChineseMessages=$installerMessages" .\installer\OpenDatamine.iss
 if ($LASTEXITCODE -ne 0) { throw 'Windows 安装包构建失败' }
-Get-FileHash -Algorithm SHA256 .\dist\installer\CtripCollector-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\dist\installer\OpenDatamine-Setup-x64.exe
 ```
 
-如果 Inno Setup 在深层 Playwright 路径报告找不到文件，将完整的 PyInstaller 输出目录复制到较短位置，例如 `C:\Build\CtripCollector`，再将该目录传给 `CollectorBuildDir`。保留其中的目录结构。
+如果 Inno Setup 在深层 Playwright 路径报告找不到文件，将完整的 PyInstaller 输出目录复制到较短位置，例如 `C:\Build\OpenDatamine`，再将该目录传给 `CollectorBuildDir`。保留其中的目录结构。
 
-桌面和开始菜单入口指向本次安装的版本，默认数据位于 `%LOCALAPPDATA%\CtripCollector\data`。安装程序将各版本运行文件放在独立目录，并在卸载时清理。用户数据在安装目录之外。工作台会识别已装在 PATH、Android SDK 配置目录或 Windows 默认 SDK 目录中的连接工具。找不到时，安装版使用内置的 Windows ADB。Android 模拟器和携程 App 从各自官方入口安装。
+桌面和开始菜单入口指向本次安装的版本，默认数据位于 `%LOCALAPPDATA%\OpenDatamine\data`。安装程序将各版本运行文件放在独立目录，并在卸载时清理。用户数据在安装目录之外。工作台会识别已装在 PATH、Android SDK 配置目录或 Windows 默认 SDK 目录中的连接工具。找不到时，安装版使用内置的 Windows ADB。Android 模拟器和携程 App 从各自官方入口安装。
 
 ## 2. 备份与迁移
 

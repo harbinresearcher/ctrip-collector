@@ -95,12 +95,12 @@ def reserve_android_device(serial):
         raise ValueError('需要已连接设备的序列号')
     digest = hashlib.sha256(serial.encode('utf-8')).hexdigest()
     if os.name == 'nt':
-        with _windows_device_mutex('Global\\CtripCollector.AndroidDevice.' + digest):
+        with _windows_device_mutex('Global\\OpenDatamine.AndroidDevice.' + digest):
             yield
         return
     local_appdata = os.environ.get('LOCALAPPDATA')
     state = Path(local_appdata) if local_appdata else Path.home() / '.local' / 'state'
-    folder = state / 'CtripCollector' / 'android-device-locks'
+    folder = state / 'OpenDatamine' / 'android-device-locks'
     folder.mkdir(parents=True, exist_ok=True)
     with exclusive_file_lock(folder / f'{digest}.lock'):
         yield

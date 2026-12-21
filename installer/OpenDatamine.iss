@@ -9,7 +9,7 @@
 #endif
 
 #define BuildDir AddBackslash(CollectorBuildDir)
-#if !FileExists(BuildDir + "CtripCollector.exe") || !FileExists(BuildDir + "_internal\workbench.html")
+#if !FileExists(BuildDir + "OpenDatamine.exe") || !FileExists(BuildDir + "_internal\workbench.html")
   #error CollectorBuildDir must contain the executable and workbench resources
 #endif
 #if !FileExists(BuildDir + "_internal\uiautomator2\assets\u2.jar") || !FileExists(BuildDir + "_internal\playwright\driver\node.exe")
@@ -26,21 +26,21 @@
 #define RuntimeDir "{app}\versions\" + CollectorVersion
 
 [Setup]
-AppId=CtripCollector.Desktop
-AppName=携程采集工作台
+AppId=OpenDatamine.Desktop
+AppName=数据挖掘工作台
 AppVersion={#CollectorVersion}
 AppPublisher=harbinresearcher
-AppPublisherURL=https://github.com/harbinresearcher/ctrip-collector
+AppPublisherURL=https://github.com/harbinresearcher/open-datamine
 VersionInfoVersion={#CollectorVersion}
-DefaultDirName={localappdata}\Programs\CtripCollector
+DefaultDirName={localappdata}\Programs\OpenDatamine
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={#RuntimeDir}\CtripCollector.exe
+UninstallDisplayIcon={#RuntimeDir}\OpenDatamine.exe
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0
 OutputDir=..\dist\installer
-OutputBaseFilename=CtripCollector-Setup-x64
+OutputBaseFilename=OpenDatamine-Setup-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -51,9 +51,9 @@ RestartApplications=no
 Name: "zhcn"; MessagesFile: "{#CollectorChineseMessages}"
 
 [Files]
-Source: "{#BuildDir}CtripCollector.exe"; DestDir: "{#RuntimeDir}"; Flags: ignoreversion
+Source: "{#BuildDir}OpenDatamine.exe"; DestDir: "{#RuntimeDir}"; Flags: ignoreversion
 Source: "{#BuildDir}_internal\*"; DestDir: "{#RuntimeDir}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\携程采集工作台"; Filename: "{#RuntimeDir}\CtripCollector.exe"; Parameters: "--desktop --output ""{localappdata}\CtripCollector\data"""; WorkingDir: "{#RuntimeDir}"
-Name: "{autodesktop}\携程采集工作台"; Filename: "{#RuntimeDir}\CtripCollector.exe"; Parameters: "--desktop --output ""{localappdata}\CtripCollector\data"""; WorkingDir: "{#RuntimeDir}"
+Name: "{autoprograms}\数据挖掘工作台"; Filename: "{#RuntimeDir}\OpenDatamine.exe"; Parameters: "--desktop --output ""{localappdata}\OpenDatamine\data"""; WorkingDir: "{#RuntimeDir}"
+Name: "{autodesktop}\数据挖掘工作台"; Filename: "{#RuntimeDir}\OpenDatamine.exe"; Parameters: "--desktop --output ""{localappdata}\OpenDatamine\data"""; WorkingDir: "{#RuntimeDir}"
