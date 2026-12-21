@@ -28,8 +28,12 @@ def pending_gallery_path(output, run_id):
 
 
 def open_pending(path, mode):
+    # 只拒绝真正的越界：末级是链接，或解析后父目录/文件名变了。
+    # 不再要求 `path.resolve() == path`——输出目录带 8.3 短名（如 RUNNER~1）时
+    # resolve 会给出另一种写法，旧写法会把合法中断库一律拒掉（CI 上实测 6 项全红）。
+    resolved = path.resolve()
     if (path.is_symlink() or path.is_junction() or not path.is_file()
-            or path.resolve() != path):
+            or resolved.parent != path.parent.resolve() or resolved.name != path.name):
         raise ValueError(CHECKPOINT_ERROR)
     return sqlite3.connect(f'{path.as_uri()}?mode={mode}', uri=True)
 

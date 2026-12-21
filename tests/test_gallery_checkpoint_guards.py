@@ -7,9 +7,12 @@ import hashlib
 import io
 import json
 import logging
+import os
 import sqlite3
+import subprocess
 import tempfile
 import unittest
+import uuid
 from contextlib import closing
 from pathlib import Path
 
@@ -138,6 +141,36 @@ class PendingZipTests(unittest.TestCase):
                     write_pending_zip(db, Path(other) / 'out.zip', payload,
                                       gallery_members(dict(payload)), None)
         logger.info('尺寸不符用例完成')
+
+
+class AliasPathTests(unittest.TestCase):
+    """8.3 短名 / junction 别名：同一目录的另一种写法，open_pending 不该因此拒绝。
+
+    GitHub runner 的临时目录是 `C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\...` 这种短名，
+    `Path.resolve()` 会给出另一种写法；旧代码要求 `resolve() == path`，把合法中断库一律拒掉
+    （2026-12-21 CI 上 6 项 ERROR）。这里用 junction 别名在本机复现同一情形。
+    """
+
+    def test_directory_alias_is_accepted(self):
+        # /* ===== 步骤7：目录别名；数据源：junction 指向真实目录；操作：1) 仍能打开中断库 ===== */
+        logger.info('开始目录别名用例')
+        with tempfile.TemporaryDirectory() as folder:
+            real = Path(folder)
+            seed(real, report())
+            alias = real.parent / ('od-alias-' + uuid.uuid4().hex[:12])
+            made = subprocess.run(['cmd', '/c', 'mklink', '/J', str(alias), str(real)],
+                                  capture_output=True)
+            if made.returncode != 0:
+                self.skipTest('本机无法创建 junction')
+            try:
+                # 7.1 别名与规范名不同——旧代码正是在这里被拒。
+                self.assertNotEqual(alias.resolve(), alias)
+                with closing(open_pending(pending_gallery_path(alias, RUN_ID), 'ro')) as db:
+                    row = db.execute('SELECT report FROM checkpoint WHERE id = 1').fetchone()
+                self.assertIsNotNone(row)
+            finally:
+                os.rmdir(alias)
+        logger.info('目录别名用例完成')
 
 
 if __name__ == '__main__':
